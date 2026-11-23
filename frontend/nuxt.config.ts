@@ -8,6 +8,7 @@ export default defineNuxtConfig({
   routeRules: {
     '/': { prerender: true },
     '/legal': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/legal/releases/**': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/terms': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/privacy': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/acceptable-use': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },

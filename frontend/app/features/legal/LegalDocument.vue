@@ -2,10 +2,35 @@
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import LegalLinks from './LegalLinks.vue'
 import { LEGAL_DRAFT_NOTE, LEGAL_VERSION, type LegalDocumentData } from '~/entities/legal/documents'
+import { LEGAL_LINKS } from '~/entities/legal/routes'
 
-const props = defineProps<{ document: LegalDocumentData }>()
+const props = defineProps<{
+  document: LegalDocumentData
+  releaseMetadata?: { version: string; status: 'draft' | 'published'; effectiveAt: string | null; contentHash: string }
+}>()
+const draft = computed(() => (props.releaseMetadata?.status ?? 'draft') === 'draft')
+const version = computed(() => props.releaseMetadata?.version ?? LEGAL_VERSION)
+const effectiveDate = computed(() => {
+  const value = props.releaseMetadata?.effectiveAt
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC') : value
+})
+const statusNote = computed(() => !props.releaseMetadata ? LEGAL_DRAFT_NOTE : draft.value
+  ? 'This is a saved draft for review. Acknowledging it does not make it an effective agreement or waive your statutory rights.'
+  : 'This is the saved text of a published release. It may differ from the latest legal documents.')
+function documentHref(href: string) {
+  if (!/^(?:https?:\/\/|mailto:|\/(?!\/)|#)/i.test(href)) return undefined
+  if (!props.releaseMetadata) return href
+  const [path, fragment] = href.split('#', 2)
+  const linked = LEGAL_LINKS.find(link => link.path === path)
+  const base = `/legal/releases/${encodeURIComponent(props.releaseMetadata.contentHash)}`
+  if (linked) return `${base}?document=${linked.id}${fragment ? `#${encodeURIComponent(fragment)}` : ''}`
+  if (path === '/legal') return `${base}#release-documents`
+  return href
+}
 useSeoMeta({
-  title: () => `${props.document.title} (draft) — Vela`,
+  title: () => `${props.document.title}${draft.value ? ' (draft)' : ''}${props.releaseMetadata ? ` · ${version.value}` : ''} — Vela`,
   description: () => props.document.summary,
   robots: 'noindex, nofollow',
 })
@@ -16,18 +41,21 @@ useSeoMeta({
     <a href="#legal-content" class="legal-skip">Skip to document</a>
     <header class="legal-header">
       <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
-      <NuxtLink to="/legal" class="legal-back">All legal documents</NuxtLink>
+      <NuxtLink to="/legal" class="legal-back">{{ releaseMetadata ? 'Latest legal documents' : 'All legal documents' }}</NuxtLink>
     </header>
     <main id="legal-content" class="legal-main" tabindex="-1">
       <div class="legal-intro">
-        <p class="legal-label">Legal documents · Draft for review</p>
+        <p class="legal-label">{{ releaseMetadata ? 'Legal archive' : 'Legal documents' }} · {{ draft ? 'Draft for review' : 'Published release' }}</p>
         <h1 class="legal-title">{{ document.title }}</h1>
         <p class="legal-summary">{{ document.summary }}</p>
-        <aside class="legal-draft" aria-label="Draft status">
-          <strong class="legal-draft-title">Draft — not yet in effect</strong>
-          <p>{{ LEGAL_DRAFT_NOTE }}</p>
-          <span class="legal-version">Version {{ LEGAL_VERSION }}</span>
+        <aside class="legal-draft" :aria-label="draft ? 'Draft status' : 'Release status'">
+          <strong class="legal-draft-title">{{ draft ? 'Draft — not yet in effect' : 'Published release' }}</strong>
+          <p>{{ statusNote }}</p>
+          <span class="legal-version">Version {{ version }}</span>
+          <span v-if="effectiveDate" class="legal-effective">Effective date: {{ effectiveDate }}</span>
+          <span v-else-if="releaseMetadata && !draft" class="legal-effective">Effective date not recorded.</span>
         </aside>
+        <slot name="release-navigation" />
       </div>
       <div class="legal-body">
         <aside class="legal-toc-desktop">
@@ -56,13 +84,13 @@ useSeoMeta({
               </table>
             </div>
             <ul v-if="section.links?.length" class="legal-related">
-              <li v-for="link in section.links" :key="link.href"><a :href="link.href" class="legal-text-link">{{ link.label }}</a></li>
+              <li v-for="link in section.links" :key="link.href"><a :href="documentHref(link.href)" class="legal-text-link">{{ link.label }}</a></li>
             </ul>
           </section>
         </article>
       </div>
     </main>
-    <footer class="legal-footer"><LegalLinks /><NuxtLink to="/" class="legal-back">Back to Vela</NuxtLink></footer>
+    <footer class="legal-footer"><NuxtLink v-if="releaseMetadata" to="/legal" class="legal-back">Latest legal documents</NuxtLink><LegalLinks v-else /><NuxtLink to="/" class="legal-back">Back to Vela</NuxtLink></footer>
   </div>
 </template>
 
@@ -80,6 +108,7 @@ useSeoMeta({
 .legal-draft-title { display: block; margin-bottom: 8px; font-weight: 600; }
 .legal-draft p { color: var(--ink-2); }
 .legal-version { display: block; margin-top: 14px; color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.legal-effective { display: block; margin-top: 5px; color: var(--ink-2); font-size: 12px; }
 .legal-body { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 48px; align-items: start; margin-top: 48px; }
 .legal-toc-desktop { position: sticky; top: 28px; max-height: calc(100dvh - 56px); overflow-y: auto; }
 .legal-toc { display: flex; flex-direction: column; align-items: stretch; }

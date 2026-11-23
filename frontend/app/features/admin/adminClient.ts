@@ -41,7 +41,8 @@ export function createAdminClient(request: Request, session: () => number) {
     const error = cause as { status?: number; code?: string }
     if (error?.status !== 403 && error?.status !== 401) return false
     clear()
-    accessError.value = error.code === 'account_blocked' ? 'Your account is blocked.'
+    accessError.value = error.code === 'legal_acceptance_required' ? 'Reload Vela to review and confirm the current legal documents.'
+      : error.code === 'account_blocked' ? 'Your account is blocked.'
       : error.status === 401 ? 'Your session expired. Sign in again.'
         : 'This account does not have administrator access.'
     return true

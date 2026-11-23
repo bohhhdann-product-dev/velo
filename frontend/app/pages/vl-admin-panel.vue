@@ -105,7 +105,7 @@ async function retry() {
     </header>
     <main class="admin-main">
       <div v-if="!enabled" class="admin-access-state"><h1>Sign in to manage accounts</h1><p>Administration requires a live Vela workspace and an authorized account.</p><NuxtLink to="/studio" class="access-link">Open sign-in</NuxtLink></div>
-      <div v-else-if="accessError" class="admin-access-state"><h1>Administrator access required</h1><p role="alert">{{ accessError }}</p><NuxtLink to="/studio" class="access-link">Back to studio</NuxtLink></div>
+      <div v-else-if="accessError" class="admin-access-state"><h1>We couldn’t open admin</h1><p role="alert">{{ accessError }}</p><a href="/vl-admin-panel" class="access-link">Reload Vela</a><NuxtLink to="/studio" class="access-link">Back to studio</NuxtLink></div>
       <template v-else>
         <div class="admin-heading"><div><h1>Users<span v-if="directory">{{ directory.stats.totalUsers }}</span></h1><p v-if="directory">{{ directory.stats.activeUsers }} active accounts · {{ money(directory.stats.totalDepositedCents) }} deposited in total</p></div><VButton variant="ghost" size="sm" :disabled="locked || listLoading || detailLoading" @click="refresh"><RefreshCw class="size-3.5" />Refresh</VButton></div>
         <p v-if="listError" class="admin-error" role="alert">{{ listError }} <button type="button" @click="loadDirectory">Try again</button></p>

@@ -5,6 +5,7 @@ import type { AdminActionState, AdminActivity, AdminTransaction, AdminUser } fro
 import VButton from '~/shared/ui/VButton.vue'
 import VModal from '~/shared/ui/VModal.vue'
 import AdminGrantTokens from './AdminGrantTokens.vue'
+import AdminLegalHistory from './AdminLegalHistory.vue'
 
 const props = defineProps<{
   user: Readonly<AdminUser>
@@ -140,6 +141,7 @@ async function tabKey(event: KeyboardEvent) {
       </div>
       <p v-if="historyTruncated" class="history-limit">Showing the most recent records. Deposit totals include all payments.</p>
     </section>
+    <AdminLegalHistory :user-id="user.id" :actor-id="actorId" />
     <footer class="user-access"><div><h3>{{ user.blocked ? 'Restore access' : 'Account access' }}</h3><p>{{ protectedAccount ? 'Administrator accounts cannot be blocked here.' : user.blocked ? 'Restore access and keep account settings.' : 'Block access while keeping balance and history.' }}</p></div><VButton :variant="user.blocked ? 'soft' : 'danger'" size="sm" :disabled="locked || action.conflict || protectedAccount" @click="openBlockDialog"><component :is="user.blocked ? LockKeyholeOpen : Ban" class="size-4" />{{ user.blocked ? 'Unblock' : 'Block user' }}</VButton></footer>
   </section>
 

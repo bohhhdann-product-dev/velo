@@ -3,7 +3,7 @@
 > **Draft — not yet in effect.**
 > Working documents for review. The operator, contact details and launch territories are not final. These drafts do not establish a live payment service, worldwide model availability or an agreement you have accepted.
 
-Version: 2026-11-23-draft-1
+Version: 2026-11-24-draft-2
 
 The proposed agreement for using Vela to organise references and create images and videos.
 
@@ -17,7 +17,7 @@ Vela is a creative studio operated by [LEGAL ENTITY NAME], registered in [COUNTR
 
 These terms, the Acceptable Use Policy and the Tokens, Payments & Refunds Policy form the proposed service agreement. The Privacy Notice explains personal-data processing; acknowledging it is not blanket consent to every kind of processing. Any signed enterprise agreement or data-processing addendum takes priority on the matters it specifically covers.
 
-These pages are currently drafts. The production service must identify the effective version and obtain agreement through an appropriate account or purchase flow. Viewing a draft is not acceptance.
+These pages are currently drafts. Where the preview asks you to acknowledge them, Vela records that acknowledgement separately from acceptance of an effective agreement. Viewing a page alone is not acceptance. A published agreement will require a separate explicit confirmation of its effective version.
 
 ## 2. What the studio offers
 
@@ -107,7 +107,7 @@ Please send a complaint to [SUPPORT EMAIL] so we can investigate and try to reso
 
 Proposed governing law and court: [GOVERNING LAW AND COMPETENT COURT — CONFIRM AFTER OPERATOR IS CHOSEN]. Any choice must preserve mandatory protections and jurisdiction rights available to consumers where they live. This draft imposes no mandatory arbitration or class-action waiver.
 
-Material changes will be communicated before they take effect, with renewed agreement where required. Changes apply prospectively and do not rewrite a completed purchase or accepted generation quote. The effective version, notice period and agreement record must be established before production launch.
+Material changes will be communicated before they take effect, with renewed agreement where required. Changes apply prospectively and do not rewrite a completed purchase or accepted generation quote. Vela keeps the document version, a snapshot of the text, the confirmation statement and the time and technical context of an explicit confirmation. The effective date and notice process must be established before production launch.
 
 - [Privacy notice](privacy.md)
 - [All legal documents](README.md)

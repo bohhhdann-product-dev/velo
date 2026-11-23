@@ -3,7 +3,7 @@
 > **Draft — not yet in effect.**
 > Working documents for review. The operator, contact details and launch territories are not final. These drafts do not establish a live payment service, worldwide model availability or an agreement you have accepted.
 
-Version: 2026-11-23-draft-1
+Version: 2026-11-24-draft-2
 
 Authentication technology and local recovery of your work, without an invented advertising-cookie consent flow.
 

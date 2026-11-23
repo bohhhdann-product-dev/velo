@@ -3,6 +3,7 @@ import { createClerkClient } from '@clerk/backend'
 import { createError, getHeader, getHeaders, getRequestURL, setHeader, type H3Event } from 'h3'
 import { getDb } from './db'
 import { assertAccountActive, isAdminUser } from '../services/account-policy'
+import { assertLegalAcceptance } from '../services/legal'
 
 const writes = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
@@ -53,7 +54,7 @@ function localUser(event: H3Event): string {
 }
 
 /** Only verified session identity is accepted; request payloads never select an owner. */
-export async function requireUser(event: H3Event): Promise<{ id: string }> {
+export async function requireIdentity(event: H3Event): Promise<{ id: string }> {
   setHeader(event, 'Cache-Control', 'private, no-store')
   const origins = allowedOrigins()
   assertWriteOrigin(event, origins)
@@ -92,6 +93,14 @@ export async function requireUser(event: H3Event): Promise<{ id: string }> {
   await getDb()`INSERT INTO app_users (id) VALUES (${id}) ON CONFLICT (id) DO NOTHING`
   await assertAccountActive(getDb(), id)
   return { id }
+}
+
+/** Workspace access is separate from identity so the review/acceptance endpoints
+ * remain reachable without accepting anything on the user's behalf. */
+export async function requireUser(event: H3Event): Promise<{ id: string }> {
+  const user = await requireIdentity(event)
+  await assertLegalAcceptance(user.id)
+  return user
 }
 
 export async function requireAdmin(event: H3Event): Promise<{ id: string }> {

@@ -122,6 +122,20 @@ assert.equal(restricted.selectedId.value, null)
 assert.match(restricted.accessError.value, /administrator access/)
 assert.equal(restricted.confirmed.value, null)
 
+// A new legal version is a review requirement, not a revoked administrator role.
+let legalRequired = false
+const legalReview = createAdminClient(async (path) => {
+  if (legalRequired) throw new ApiError(403, 'Review required', 'legal_acceptance_required')
+  return path.includes('?') ? listing('private') : detail('private')
+}, () => 1)
+await legalReview.loadUsers(query); await legalReview.loadUser('private')
+legalRequired = true
+await legalReview.loadUsers(query)
+assert.equal(legalReview.directory.value, null)
+assert.equal(legalReview.detail.value, null)
+assert.match(legalReview.accessError.value, /Reload Vela.*legal documents/)
+assert.doesNotMatch(legalReview.accessError.value, /does not have administrator access/)
+
 // Concurrent submit/retry cannot issue two requests, including an in-flight response after logout.
 const mutationResponse = deferred()
 let mutations = 0, owner = 1

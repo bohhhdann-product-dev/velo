@@ -4,6 +4,8 @@ import RecoveryNotice from './RecoveryNotice.vue'
 import { createDraftRecovery, type RecoveryDraft } from '~/shared/persistence/recovery'
 import { UserButton } from '@clerk/nuxt/components'
 import StudioEntrance from '~/features/marketing/StudioEntrance.vue'
+import LegalAcceptance from '~/features/legal/LegalAcceptance.vue'
+import type { LegalAcceptanceStatus } from '~/entities/legal/acceptance'
 import { useAuth } from '@clerk/nuxt/composables'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { useStudioStore } from '~/stores/studio'
@@ -19,6 +21,8 @@ const recovery = createDraftRecovery()
 const recoverable = ref<RecoveryDraft[]>([])
 let confirmedUser: string | null = null
 const ready = shallowRef(false)
+const legalStatus = shallowRef<LegalAcceptanceStatus | null>(null)
+const legalNotice = shallowRef('')
 const error = shallowRef('')
 const authTimedOut = shallowRef(false)
 let authTimer: ReturnType<typeof setTimeout> | undefined
@@ -45,10 +49,14 @@ let epoch = 0
 async function load() {
   const current = ++epoch
   ready.value = false
+  legalStatus.value = null
   error.value = ''
   if (isLoaded.value) {
     const nextUser = isSignedIn.value ? (userId.value ?? null) : null
-    if (confirmedUser && confirmedUser !== nextUser) recovery.clearUser(confirmedUser)
+    if (confirmedUser !== nextUser) {
+      if (confirmedUser) recovery.clearUser(confirmedUser)
+      legalNotice.value = ''
+    }
     confirmedUser = nextUser
   }
   recoverable.value = []
@@ -58,6 +66,11 @@ async function load() {
   if (!isLoaded.value || !isSignedIn.value || !userId.value) return
   workspace.connect(userId.value, () => getToken.value())
   try {
+    const acceptance = await workspace.request<LegalAcceptanceStatus>('/api/legal/acceptance')
+    if (current !== epoch) return
+    legalStatus.value = acceptance
+    if (acceptance.required) return
+    // Do not request private workspace data until the current legal release is acknowledged.
     const [bootstrap, assets, people] = await Promise.all([
       workspace.request<{
         user: { id: string }
@@ -80,12 +93,17 @@ async function load() {
       bootstrap.generation,
     )
     characters.hydrateLive(people.characters)
+    legalNotice.value = ''
     ready.value = true
   } catch (cause) {
     if (current === epoch)
       error.value =
         cause instanceof Error ? cause.message : 'Could not open your workspace.'
   }
+}
+function refreshLegal() {
+  legalNotice.value = 'The documents have changed. Review the latest version and select the checkbox again.'
+  void load()
 }
 watch([isLoaded, isSignedIn, userId, sessionId], load, {
   immediate: true,
@@ -123,6 +141,10 @@ onBeforeUnmount(() => {
     <button class="gate-retry" @click="load">Try again</button>
     <UserButton />
   </div>
+  <div v-else-if="legalStatus?.required" class="workspace-gate acceptance-gate">
+    <LegalAcceptance :key="workspace.sessionVersion" :status="legalStatus" :notice="legalNotice" @accepted="load" @stale="refreshLegal" />
+    <div class="gate-account"><span>Signed-in account</span><UserButton /></div>
+  </div>
   <div v-else-if="!ready" class="workspace-gate" role="status">Loading your workspace…</div>
   <template v-else>
     <slot :key="userId" />
@@ -157,4 +179,7 @@ onBeforeUnmount(() => {
 .entrance-loading .gate-retry {
   border-color: var(--line-strong);
 }
+.acceptance-gate { gap: 24px; background: var(--canvas); padding-block: 48px; }
+.gate-account { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; }
+@media (max-width: 540px) { .acceptance-gate { padding: 28px 22px; } }
 </style>

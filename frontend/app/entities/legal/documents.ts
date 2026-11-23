@@ -1,6 +1,6 @@
 import type { LegalDocumentId } from './routes'
 
-export const LEGAL_VERSION = '2026-11-23-draft-1'
+export const LEGAL_VERSION = '2026-11-24-draft-2'
 export const LEGAL_DRAFT_NOTE = 'Working documents for review. The operator, contact details and launch territories are not final. These drafts do not establish a live payment service, worldwide model availability or an agreement you have accepted.'
 
 export type LegalDocumentData = {
@@ -27,7 +27,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
           'Vela is a creative studio operated by [LEGAL ENTITY NAME], registered in [COUNTRY], registration number [REGISTRATION NUMBER], at [REGISTERED ADDRESS]. Contact: [SUPPORT EMAIL]. These details must be completed before these terms take effect.',
           '“You” means the account holder or, when the account is used for an organisation, the organisation you are authorised to represent. “We” means the operator identified above. “Materials” means prompts, references and other content you submit; “outputs” means results returned for your generation requests.',
           'These terms, the Acceptable Use Policy and the Tokens, Payments & Refunds Policy form the proposed service agreement. The Privacy Notice explains personal-data processing; acknowledging it is not blanket consent to every kind of processing. Any signed enterprise agreement or data-processing addendum takes priority on the matters it specifically covers.',
-          'These pages are currently drafts. The production service must identify the effective version and obtain agreement through an appropriate account or purchase flow. Viewing a draft is not acceptance.',
+          'These pages are currently drafts. Where the preview asks you to acknowledge them, Vela records that acknowledgement separately from acceptance of an effective agreement. Viewing a page alone is not acceptance. A published agreement will require a separate explicit confirmation of its effective version.',
         ],
       },
       {
@@ -116,7 +116,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
         paragraphs: [
           'Please send a complaint to [SUPPORT EMAIL] so we can investigate and try to resolve it. You retain the right to approach a competent court, regulator or other available dispute-resolution body.',
           'Proposed governing law and court: [GOVERNING LAW AND COMPETENT COURT — CONFIRM AFTER OPERATOR IS CHOSEN]. Any choice must preserve mandatory protections and jurisdiction rights available to consumers where they live. This draft imposes no mandatory arbitration or class-action waiver.',
-          'Material changes will be communicated before they take effect, with renewed agreement where required. Changes apply prospectively and do not rewrite a completed purchase or accepted generation quote. The effective version, notice period and agreement record must be established before production launch.',
+          'Material changes will be communicated before they take effect, with renewed agreement where required. Changes apply prospectively and do not rewrite a completed purchase or accepted generation quote. Vela keeps the document version, a snapshot of the text, the confirmation statement and the time and technical context of an explicit confirmation. The effective date and notice process must be established before production launch.',
         ],
         links: [{ label: 'Privacy notice', href: '/privacy' }, { label: 'All legal documents', href: '/legal' }],
       },
@@ -131,7 +131,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
         paragraphs: [
           'The proposed operator and controller is [LEGAL ENTITY NAME], [REGISTERED ADDRESS], [COUNTRY]. Privacy contact: [PRIVACY EMAIL]. Any required EU/UK representative and data-protection officer details must be added after the operating entity and launch scope are confirmed.',
           'For account administration, service security and our own transaction records, Vela determines the processing purposes. Where an agency uses Vela to process people’s data on its instructions, the agency may be the controller and Vela its processor under an agreed data-processing addendum. Each provider’s role depends on the applicable contract and processing purpose. This notice alone is not a signed processor agreement.',
-          'This draft describes the implementation reviewed on 23 November 2026. It is not a claim that all production privacy processes, contracts or international transfer arrangements have been completed.',
+          'This draft describes the implementation reviewed on 24 November 2026. It is not a claim that all production privacy processes, contracts or international transfer arrangements have been completed.',
         ],
       },
       {
@@ -143,6 +143,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
             ['Projects and references', 'Prompts, canvas layouts, reference images, character photos and notes, reference approvals and saved versions that you submit.'],
             ['Generation activity', 'Selected model and settings, references sent with a request, provider request identifiers, status, error details and returned images or videos.'],
             ['Wallet and administration', 'Token grants, reservations and charges, simulated purchases, discounts, account restrictions and administrator audit records. Real card data is not collected by the current checkout.'],
+            ['Legal confirmations', 'Your authenticated account identifier, document version and text hash, confirmation statement, server-recorded time, network address visible to the server, and browser user-agent information. Device type, browser and operating system are inferred from that reported user agent and are not verified device identity.'],
             ['Technical and support data', 'Request and security information handled by the application and hosting/sign-in providers; information you choose to include in a support or rights request. Production log fields and retention remain to be finalised.'],
             ['Browser drafts', 'Unsaved editor data stored on your device to recover work, including prompts, notes and reference identifiers.'],
           ],
@@ -159,6 +160,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
             ['Create an account, save work and fulfil requested generations', 'Performance of our contract with an individual customer; documented customer instructions for processing on behalf of an agency. The agency establishes its own lawful basis for the people depicted.'],
             ['Account security, abuse prevention and service reliability', 'Legitimate interests balanced against individual rights, or a specific legal obligation where applicable.'],
             ['Billing, tax, dispute and compliance records', 'Contract and applicable legal obligations; legitimate interests for proportionate claim handling. Paid billing is not yet live.'],
+            ['Evidence of legal confirmation', 'Legitimate interests in demonstrating which text a user explicitly confirmed and handling disputes, subject to applicable law. Draft acknowledgement is recorded separately from acceptance of published terms; no advertising consent is inferred.'],
             ['Optional publicity, non-essential tracking or new sensitive-data uses', 'Separate permission or consent where required. These activities are not authorised merely by accepting general service terms.'],
           ],
         },
@@ -168,6 +170,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
         paragraphs: [
           'A generation sends the prompt, selected references and necessary settings to the provider for that model. Providers can involve infrastructure, moderation and safety services. Access is not necessarily limited to the generative model itself. Authorised staff may also need access for a support request, security investigation or legal obligation.',
           'Vela does not currently operate a public gallery or sell customer content. We may disclose information where legally required or necessary to protect rights and safety. Any business transfer involving personal data would remain subject to applicable safeguards and notice requirements.',
+          'Authorised administrators can inspect legal-confirmation history for support, audit and dispute handling. We do not collect hardware serial numbers, precise location or a cross-site device fingerprint for this record. A browser user agent and network address can be shared or changed and do not prove the identity of a physical device.',
         ],
         table: {
           headers: ['Service', 'Purpose and current qualification'],
@@ -219,6 +222,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentData> = {
           rows: [
             ['Project media', 'Deletion may be refused while projects, saved versions or active requests depend on an asset. Once deletion is accepted, the asset is hidden from normal use. Eligible unreferenced media can be purged by a maintenance task after a seven-day grace period; that task is not yet an automatic deletion guarantee.'],
             ['Projects, prompts and records', 'No complete account-erasure workflow or approved expiry schedule yet covers all database records, token ledgers and administrator audits. A deletion request needs review across these systems.'],
+            ['Legal-confirmation evidence', 'Kept separately from editable profile data to preserve the original confirmation. The production retention period and controlled erasure process must be established according to applicable obligations and dispute needs; no indefinite-retention entitlement is claimed.'],
             ['Provider copies', 'Temporary Voplica reference cleanup is attempted after terminal requests. Provider run history, outputs, safety holds and ModelArk task records have separate retention; deleting an item in Vela does not prove every provider copy has been erased.'],
             ['Browser recovery drafts', 'Remain until acknowledged saving, explicit discard, applicable account-change/sign-out cleanup, or browser storage removal. There is no time-based expiry.'],
             ['Backups and operational logs', 'Production retention, access and deletion propagation must be established before launch.'],
