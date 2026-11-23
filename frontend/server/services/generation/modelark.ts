@@ -1,4 +1,4 @@
-import { generationConfig } from './config'
+import { generationConfig, modelArkModelConfig } from './config'
 import { ProviderFailure, type GenerationManifest, type GenerationProvider } from './provider'
 export { ProviderFailure, type GenerationManifest, type GenerationProvider, type GenerationReference, type ProviderOutput, type VideoResult } from './provider'
 const IMAGE_SIZES = { '1k': { '1:1': '1024x1024', '16:9': '1424x800', '9:16': '800x1424' },
@@ -10,19 +10,26 @@ export function imageRequest(manifest: GenerationManifest, references: string[])
 }
 export function videoRequest(manifest: GenerationManifest, references: string[]) {
   const frames = manifest.references.some(ref => ref.role !== 'reference_image')
+  // Account-specific ep-* endpoints do not identify the family; the frozen draft does.
+  const seedance25 = ['seedance-2-5', 'seedance-2-5-flash'].includes(manifest.draft.modelId)
   return { model: manifest.providerModel,
     content: [ ...(manifest.prompt ? [{ type: 'text', text: manifest.prompt }] : []),
       ...references.map((url, index) => ({ type: 'image_url', image_url: { url }, role: manifest.references[index]!.role })) ],
     resolution: manifest.draft.videoQuality, ratio: frames ? 'adaptive' : manifest.draft.aspect,
-    duration: manifest.draft.durationS, generate_audio: true, output_format: 'mp4',
+    duration: manifest.draft.durationS, generate_audio: true,
     return_last_frame: true, watermark: true,
-    ...(!frames && references.length ? { omni_reference_task_type: 'reference' } : {}) }
+    ...(seedance25 ? { output_format: 'mp4' } : {}),
+    ...(seedance25 && !frames && references.length ? { omni_reference_task_type: 'reference' } : {}) }
 }
 function outputUrl(value: unknown): value is string { return typeof value === 'string' && value.length <= 8192 && value.startsWith('https://') }
 function safeCode(value: unknown) { return typeof value === 'string' && /^[\w.-]{1,100}$/.test(value) ? value : 'provider_error' }
 
 // No SDK automatic retry: a lost paid POST response cannot safely be submitted twice.
 export function modelArkProvider(fetcher: typeof fetch = fetch): GenerationProvider {
+  function assertSubmission(manifest: GenerationManifest, mode: 'image' | 'video') {
+    if (manifest.draft.mode !== mode || !modelArkModelConfig(manifest.draft.modelId)?.enabled)
+      throw new ProviderFailure('rejected', 'model_disabled')
+  }
   async function request(path: string, body?: unknown) {
     const config = generationConfig()
     if (body ? !config.modelArkEnabled : !config.modelArkConfigured) throw new ProviderFailure('rejected', 'generation_disabled')
@@ -41,12 +48,14 @@ export function modelArkProvider(fetcher: typeof fetch = fetch): GenerationProvi
   }
   return {
     async image(manifest, references) {
+      assertSubmission(manifest, 'image')
       const result = await request('/images/generations', imageRequest(manifest, references))
       const url = result?.data?.[0]?.url
       if (!outputUrl(url)) throw new ProviderFailure(result?.error || result?.data?.[0]?.error ? 'rejected' : 'unknown', safeCode(result?.error?.code ?? result?.data?.[0]?.error?.code))
       return { mode: 'image', url }
     },
     async video(manifest, references) {
+      assertSubmission(manifest, 'video')
       const result = await request('/contents/generations/tasks', videoRequest(manifest, references))
       if (typeof result?.id !== 'string' || !/^[\w-]{1,160}$/.test(result.id)) throw new ProviderFailure('unknown', 'provider_missing_task_id')
       return result.id

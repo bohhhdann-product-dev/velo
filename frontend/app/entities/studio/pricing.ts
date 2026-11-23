@@ -2,7 +2,7 @@ import type { Draft } from './types'
 
 /** Vela usage tokens are not provider tokens or a withdrawable currency. */
 export const BILLING_TOKEN_USD = 0.001
-export const PRICING_VERSION = '2026-11-23-v1'
+export const PRICING_VERSION = '2026-11-23-v2'
 export const MARKUP_PERCENT = 75
 
 export interface GenerationQuote {
@@ -57,7 +57,12 @@ export function quoteGeneration(draft: Draft, referenceCount = 0, discountPercen
     const maxDuration = draft.modelId.startsWith('seedance-2-5') ? 30 : 15
     if (!rate || !Number.isSafeInteger(duration) || duration < 4 || duration > maxDuration
       || !['480p', '720p'].includes(quality)) return null
-    const tokensPerSecond = quality === '480p' ? 9_600 : 21_600
+    if (!['1:1', '16:9', '9:16'].includes(draft.aspect)) return null
+    // Published dimensions differ at 480p: 2.0 wide/tall is 864×496;
+    // 2.5 is 854×480. Square is 640×640. Frames can choose an adaptive
+    // output ratio, so this remains an estimate; the accepted retail price is fixed.
+    const tokensPerSecond = quality === '720p' ? 21_600 : draft.aspect === '1:1' ? 9_600
+      : draft.modelId.startsWith('seedance-2-5') ? 9_607.5 : 10_044
     baseMicros = costMicros = Math.round(tokensPerSecond * duration * rate)
     estimated = true
   } else return null

@@ -252,7 +252,7 @@ function disconnectReference(referenceId: string) {
     <div class="generator-settings" @pointerdown.stop>
       <div class="setting">
         <span>Format</span
-        ><span v-if="studio.live && hasFrames && node.draft.modelId === 'seedance-2-5'" class="fixed-parameter">From first frame</span><VPillMenu
+        ><span v-if="studio.live && hasFrames && node.draft.modelId.startsWith('seedance-2-')" class="fixed-parameter">From first frame</span><VPillMenu
           v-else
           :model-value="node.draft.aspect"
           :options="aspectOptions"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -97,14 +97,37 @@ test('private media and character lifecycle against PostgreSQL', {
       oversized.set('clientMutationId', randomUUID())
       assert.equal((await fetch(`${origin}/api/assets`, { method: 'POST', headers: auth, body: oversized })).status, 413)
       // No Content-Length: the body must also be capped while streaming.
-      async function* chunks() {
-        for (let index = 0; index < 14; index++) yield Buffer.alloc(1024 * 1024)
-      }
-      const streamed = await fetch(`${origin}/api/assets`, { method: 'POST',
-        headers: { ...auth, 'content-type': 'multipart/form-data; boundary=test' },
-        body: chunks() as unknown as BodyInit, duplex: 'half',
-      } as RequestInit)
+      // Finish at precisely one byte beyond the whole-body limit. An eager 14 MiB
+      // Undici upload races the intentional early 413/close with still-pending
+      // writes and can report EPIPE instead of exposing the response on Node.
+      const streamed = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        let receivedResponse = false
+        const request = httpRequest(`${origin}/api/assets`, { method: 'POST', headers: {
+          ...auth, 'content-type': 'multipart/form-data; boundary=test', 'transfer-encoding': 'chunked',
+        } }, response => {
+          receivedResponse = true
+          const chunks: Buffer[] = []
+          response.on('data', chunk => chunks.push(Buffer.from(chunk)))
+          response.once('error', reject)
+          response.once('end', () => resolve({ status: response.statusCode!, body: Buffer.concat(chunks).toString() }))
+        })
+        request.once('error', reject)
+        request.setTimeout(10_000, () => request.destroy(new Error('Chunked upload response timed out')))
+        const chunk = Buffer.alloc(64 * 1024)
+        let remaining = MAX_UPLOAD_BYTES + 64 * 1024
+        const writeNext = () => {
+          if (receivedResponse) return
+          if (!remaining) { request.end(Buffer.alloc(1)); return }
+          remaining -= chunk.length
+          request.write(chunk, error => {
+            if (error) { request.destroy(error); return }
+            writeNext()
+          })
+        }
+        writeNext()
+      })
       assert.equal(streamed.status, 413)
+      assert.equal(JSON.parse(streamed.body).data.code, 'upload_too_large')
       assert.equal((await listAssets('alice')).length, 1)
       assert.equal((await listAssets('bob')).length, 0)
       await assert.rejects(deleteAsset('bob', first.id), { statusCode: 404 })

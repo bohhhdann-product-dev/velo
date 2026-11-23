@@ -15,6 +15,8 @@ No Encore or separate microservices are required.
 
 The generation adapters and worker are implemented. See [ModelArk setup](docs/modelark-setup.md) and [Voplica / MiniMax setup](docs/voplica-setup.md) for activation, supported models and recovery. Character-video requirements differ by provider.
 
+ModelArk supports Seedream 5 Pro and Seedance 2.5, 2.5 Flash, 2.0, 2.0 Fast and 2.0 Mini with separate model routing and limits. From `frontend/`, `pnpm modelark:check` checks key/catalog access without generating or charging; it does not certify account activation or paid inference.
+
 Tokens are non-transferable Vela usage units: 1 token represents $0.001 of retail usage, with 500 welcome tokens granted once per account. Server-side quotes include output count and applicable image-reference costs. Generation reserves tokens, successful delivery spends them, and confirmed failure or cancellation returns the hold. Real payment processing is not connected; Voplica generation remains blocked pending a verified tariff.
 
 ## Local setup

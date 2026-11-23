@@ -30,12 +30,17 @@ export const DURATION = { min: 4, max: 12, step: 2, default: 6 }
 /** Live limits and availability come from the server; these are display names only. */
 export const LIVE_VIDEO_MODELS = [
   { value: 'seedance-2-5', label: 'Seedance 2.5' },
+  { value: 'seedance-2-5-flash', label: 'Seedance 2.5 Flash' },
+  { value: 'seedance-2-0', label: 'Seedance 2.0' },
+  { value: 'seedance-2-0-fast', label: 'Seedance 2.0 Fast' },
+  { value: 'seedance-2-0-mini', label: 'Seedance 2.0 Mini' },
   { value: 'minimax-h3', label: 'MiniMax H3' },
   { value: 'h3-eros-max', label: 'H3 Eros Max · Beta7' },
 ]
 
 export const VIDEO_MODELS = [
   { value: 'seedance-2-5', label: 'Seedance 2.5', maxDuration: 30, maxReferences: 15, rates: { '480p': 5, '720p': 8 } },
+  { value: 'seedance-2-5-flash', label: 'Seedance 2.5 Flash', maxDuration: 30, maxReferences: 10, rates: { '480p': 4, '720p': 6 } },
   { value: 'seedance-2-0', label: 'Seedance 2.0', maxDuration: 15, maxReferences: 9, rates: { '480p': 4, '720p': 6 } },
   { value: 'seedance-2-0-fast', label: 'Seedance 2.0 Fast', maxDuration: 15, maxReferences: 9, rates: { '480p': 3, '720p': 4 } },
   { value: 'seedance-2-0-mini', label: 'Seedance 2.0 Mini', maxDuration: 15, maxReferences: 9, rates: { '480p': 2, '720p': 3 } },

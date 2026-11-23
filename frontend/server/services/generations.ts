@@ -10,7 +10,7 @@ import { assetUrl, fail, lockOwner, ownedAsset, assertMediaQuota, type Db } from
 import { projectSnapshot, hydrateProject, type DurableProject, type ProjectRow } from './projects'
 import { validateProjectReferences } from './project-media'
 import { replayReceipt } from './mutation-receipts'
-import { generationConfig, generationCapabilities } from './generation/config'
+import { generationConfig, generationCapabilities, modelArkModelConfig } from './generation/config'
 import { capabilitiesForModel } from '../../app/entities/studio/generation'
 import { VOPLICA_MODELS, voplicaConfig } from './generation/voplica-config'
 import { generatedMediaReservation } from './generated-media'
@@ -95,7 +95,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
   const prompt = draft.prompt.replace(/(^|[^\p{L}\p{N}_@-])@([\p{L}\p{N}_-]+)/gu,
     (match, boundary: string, handle: string) => handles.has(handle) ? `${boundary}${handles.get(handle)}` : match).trim()
   return { draft, prompt, references, provider: voplicaModel ? 'voplica' : 'modelark',
-    providerModel: voplicaModel ? voplicaModel.variant : draft.mode === 'image' ? config.imageModel : config.videoModel,
+    providerModel: voplicaModel ? voplicaModel.variant : modelArkModelConfig(draft.modelId, config)?.providerModel ?? '',
     ...(voplicaModel ? { providerWorkflow: voplicaConfig().workflow } : {}) }
 }
 export async function quoteSavedGeneration(ownerId: string, projectId: string, input: unknown) {

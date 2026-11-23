@@ -12,7 +12,7 @@ test('ModelArk payload uses verified image sizes and separate reference/frame vi
   assert.equal(image.size, '2816x1584')
   assert.equal(image.output_format, 'png')
   assert.equal('n' in image, false, 'Each take is one paid image call; unsupported batch options must not be sent')
-  const video = { ...manifest, providerModel: 'dreamina-seedance-2-5-260628', references: [
+  const video = { ...manifest, draft: { ...manifest.draft, mode: 'video' as const, modelId: 'seedance-2-5' }, providerModel: 'dreamina-seedance-2-5-260628', references: [
     { nodeId: 'frame', assetId: 'asset', role: 'first_frame' as const },
     { nodeId: 'end', assetId: 'asset2', role: 'last_frame' as const },
   ] }
@@ -23,6 +23,21 @@ test('ModelArk payload uses verified image sizes and separate reference/frame vi
   assert.equal(references.ratio, '16:9')
   assert.equal(references.omni_reference_task_type, 'reference')
   assert.equal(references.return_last_frame, true)
+  for (const modelId of ['seedance-2-0', 'seedance-2-0-fast', 'seedance-2-0-mini']) {
+    const v20 = { ...video, draft: { ...video.draft, modelId }, providerModel: 'ep-synthetic-account-endpoint' }
+    for (const role of ['reference_image', 'first_frame'] as const) {
+      const payload = videoRequest({ ...v20, references: [{ nodeId: 'ref', assetId: 'asset', role }] }, ['ref'])
+      assert.equal('output_format' in payload, false, '2.0 does not accept the 2.5 output format field')
+      assert.equal('omni_reference_task_type' in payload, false, '2.0 does not accept the 2.5 task type')
+      assert.equal(payload.model, v20.providerModel)
+      assert.equal(payload.ratio, role === 'first_frame' ? 'adaptive' : '16:9')
+      assert.equal(payload.generate_audio, true)
+    }
+  }
+  const flash = videoRequest({ ...video, draft: { ...video.draft, modelId: 'seedance-2-5-flash' }, providerModel: 'ep-flash',
+    references: [{ nodeId: 'ref', assetId: 'asset', role: 'reference_image' }] }, ['ref'])
+  assert.equal(flash.output_format, 'mp4')
+  assert.equal(flash.omni_reference_task_type, 'reference')
 })
 
 test('paid POSTs never auto-retry and ambiguous responses remain unknown', async () => {
@@ -45,7 +60,7 @@ test('paid POSTs never auto-retry and ambiguous responses remain unknown', async
         if (outcome === 'malformed') return new Response('not json', { status: 200 })
         return new Response('{}', { status: 200 })
       }) as typeof fetch)
-      await assert.rejects(provider.video(manifest, []), error => error instanceof ProviderFailure && error.outcome === 'unknown')
+      await assert.rejects(provider.video({ ...manifest, draft: { ...manifest.draft, mode: 'video', modelId: 'seedance-2-5' } }, []), error => error instanceof ProviderFailure && error.outcome === 'unknown')
       assert.equal(calls, 1)
     }
     const rejected = modelArkProvider((async () => new Response('{"error":{"code":"AccessDenied"}}', { status: 403 })) as typeof fetch)

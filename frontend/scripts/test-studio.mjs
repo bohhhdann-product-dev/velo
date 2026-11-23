@@ -47,9 +47,10 @@ assert.ok(!s.project(id).nodes.some((v) => v.id === n.id))
 s.travel(id, 'future')
 assert.ok(s.project(id).nodes.some((v) => v.id === n.id))
 assert.equal(priceCredits({ ...n.draft, trial: true }), 1440)
-const videoTokenTotals = [4854, 3176, 2542, 1588]
-for (const [index, model] of VIDEO_MODELS.entries())
-  assert.equal(priceCredits({ ...n.draft, modelId: model.value }), videoTokenTotals[index])
+const videoTokenTotals = { 'seedance-2-5': 4854, 'seedance-2-5-flash': 3176,
+  'seedance-2-0': 3176, 'seedance-2-0-fast': 2542, 'seedance-2-0-mini': 1588 }
+for (const model of VIDEO_MODELS)
+  assert.equal(priceCredits({ ...n.draft, modelId: model.value }), videoTokenTotals[model.value])
 s.updateDraft(id, n.id, { durationS: 30 })
 s.updateDraft(id, n.id, { modelId: 'seedance-2-0-mini' })
 assert.equal(s.project(id).nodes.find((v) => v.id === n.id).draft.durationS, 15)
