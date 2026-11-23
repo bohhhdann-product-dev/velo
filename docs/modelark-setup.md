@@ -12,6 +12,12 @@ Generation remains disabled by default. Project editing, uploads, character shee
 4. Run `pnpm modelark:check` from `frontend/`. It uses only authenticated GET requests to the model catalog and each configured video's task list. It prints visibility and HTTP status, never keys, prompts, task IDs or output URLs. Success proves read access; model activation, balance and paid inference still need verification in the console or a paid acceptance test.
 5. Stop older workers, apply all migrations through `008_admin_accounts.sql`, and deploy matching app/worker versions before enabling admission. Enabling generation authorizes paid provider requests when users press Generate. Keep it disabled until account access, current pricing and limits have been reviewed.
 
+### Check activation and the asset library
+
+Keep BytePlus `ARK_ACCESS_KEY_ID` and `ARK_SECRET_ACCESS_KEY` in the same server-only environment. They are separate from `ARK_API_KEY` (inference) and AWS storage credentials. Run `pnpm modelark:check-account`: signed read actions report activation, inference status, overdue/limited flags and access to AIGC/real-person group listings in the `default` project. Only read actions are allowed by this client. The command does not activate services, create groups, upload images or start a paid generation. No keys, group identities, portrait URLs or raw provider messages are printed.
+
+The control-plane client uses the fixed `ark.ap-southeast-1.byteplusapi.com` host, `ap-southeast-1` region, `ark` service, version `2024-01-01` and HMAC-SHA256 signing. It rejects redirects and unsupported actions, uses a 15-second timeout and makes no automatic retries. A successful library list proves read permission only; it does not establish creation rights or a verified person's identity.
+
 ```dotenv
 VELA_GENERATION_ENABLED=true
 ARK_API_KEY=<server secret>
@@ -69,6 +75,10 @@ The current Seedance 2.x real-person flow requires authorized portrait assets, w
 
 The portrait authorization flow is a separate integration: confirm access in the BytePlus account, choose the documented verification method, then implement storage of the authorized provider asset identity and its lifecycle. Asset management uses signed control-plane requests with a separate BytePlus Access Key / Secret Key; the inference Bearer key cannot substitute for these. Real-person entitlement must belong to Vela's account. It cannot honestly be reduced to adding the generation API key.
 
+For real photos, the documented flow is `CreateVisualValidateSession` → the person completes BytePlus H5 verification → server-side `GetVisualValidateResult` → a `LivenessFace` group. The callback alone must never count as proof. Only then can that person's images be registered, polled until `Active`, and used as `asset://` references. `CreateAssetGroup` creates **AIGC** groups for virtual portraits; it is not a substitute for real-person verification. A signed, temporary HTTPS URL to an owned image is needed for upload; a private localhost URL or base64 data is not supported by CreateAsset. These registration and verification mutations are not implemented by the read-only account client.
+
+The current rights guide lists a **free Advanced Creation Rights Entry** tier with Asset API access and small quotas; a paid enterprise tier is not automatically necessary. Basic Free and Advanced Entry have different API access. Check the actual account's Advanced Creation Rights and required organization verification/terms in the console. Do not infer these from AK/SK validity, or activate/purchase a tier automatically. No public read-only entitlement endpoint was verified.
+
 ## First paid acceptance, after connection
 
 Use one small image output, then one short video with a non-portrait reference. Verify the result in ModelArk, Vela's private storage, reload, playback, source download and account isolation. Confirm actual charges in BytePlus. Do not use a second Generate click to investigate an unconfirmed request.
@@ -83,6 +93,10 @@ Before inviting external users, complete the deployment/backups/account-deletion
 - [Model list](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-list.md)
 - [Read-only model catalog API](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/models-api.md)
 - [Read-only video task list](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/list-video-generation-tasks-api.md)
+- [Model activation status](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/list-model-activations-api.md)
+- [List asset groups](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/list-asset-groups-api.md)
+- [Real-human library and verification](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/guide-preview)
+- [Asset library creation rights](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-purchase-guide.md)
 - [Model pricing](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing)
 - [Seedance portrait asset guide](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedance-portrait-asset-guide)
 - [Upload real-person portrait assets](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/upload-real-person-portrait-assets)
