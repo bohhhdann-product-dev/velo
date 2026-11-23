@@ -175,6 +175,7 @@ const questions = [
     <footer class="landing-footer public-wrap">
       <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
       <span>SFW content for creators and teams.</span>
+      <NuxtLink to="/legal" class="landing-legal-link">Legal documents (draft)</NuxtLink>
       <a href="#questions">What’s available <ArrowUpRight aria-hidden="true" /></a>
     </footer>
   </div>
@@ -332,6 +333,8 @@ const questions = [
 .landing-footer > a:last-child { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; }
 .landing-footer > a:last-child:hover { color: var(--ink); }
 .landing-footer > a:last-child svg { width: 14px; height: 14px; }
+.landing-legal-link { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 5px; }
+.landing-legal-link:hover { color: var(--ink); text-decoration: underline; }
 @media (max-width: 1100px) {
   .hero-intro { gap: 40px; grid-template-columns: minmax(0, 1fr) 280px; }
   .character-layout { gap: 48px; }

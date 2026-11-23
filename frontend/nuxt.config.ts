@@ -7,6 +7,12 @@ export default defineNuxtConfig({
   // Public content is readable before JavaScript; the editor keeps its client-only lifecycle.
   routeRules: {
     '/': { prerender: true },
+    '/legal': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/terms': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/privacy': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/acceptable-use': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/refunds': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/cookies': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/studio': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/p/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/characters': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },

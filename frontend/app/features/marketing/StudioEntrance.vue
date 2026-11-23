@@ -62,7 +62,7 @@ const appearance = {
           Prepare your next Reel, Story or Short.<br />Generation is coming soon; you can set up characters and references now.
         </p>
       </main>
-      <footer class="entrance-bottom">SFW content for creators and teams.</footer>
+      <footer class="entrance-bottom"><span>SFW content for creators and teams.</span><NuxtLink to="/legal" class="entrance-legal-link">Legal documents (draft)</NuxtLink></footer>
     </div>
     <aside class="entrance-art" aria-label="Vela concept artwork">
       <img
@@ -126,9 +126,16 @@ const appearance = {
   margin-top: 24px;
 }
 .entrance-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
   font-size: 12px;
   color: var(--print-muted);
 }
+.entrance-legal-link { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 5px; }
+.entrance-legal-link:hover { color: var(--ink); text-decoration: underline; }
 .entrance-art {
   position: relative;
   min-height: 100%;
