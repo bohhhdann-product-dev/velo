@@ -10,6 +10,7 @@ import {
   Trash2,
   UsersRound,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
@@ -133,6 +134,9 @@ async function removeProject(id: string) {
         </button>
       </div>
       <div class="sidebar-bottom">
+        <NuxtLink to="/help" class="nav-item" title="Help center">
+          <BookOpen class="size-[17px] shrink-0" /><span class="sidebar-label">Help center</span>
+        </NuxtLink>
         <NuxtLink v-if="billing.wallet?.isAdmin" to="/vl-admin-panel" class="nav-item" title="Admin panel">
           <ShieldCheck class="size-[17px] shrink-0" /><span class="sidebar-label">Admin panel</span>
         </NuxtLink>

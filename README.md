@@ -57,10 +57,13 @@ Secrets belong in the ignored `.env` file or the deployment's secret store. Neve
 
 The [integration roadmap](docs/integrations/README.md) covers the local developer API/MCP foundation, offline Figma prototype and stock licensing research. These are separate from live generation: the developer API is disabled by default and cannot dispatch paid jobs, and the Figma demo has no network connection.
 
+Open `/help` in the running app for the public help center: local setup, API authentication and endpoint reference, MCP configuration, and troubleshooting. It is linked from the landing footer and workspace sidebar and does not require sign-in. The guides describe the current development preview; they do not enable the API or create credentials.
+
 ```sh
 cd frontend
 pnpm test:studio
 pnpm test:live
+pnpm test:help
 pnpm test:server
 pnpm typecheck
 pnpm build

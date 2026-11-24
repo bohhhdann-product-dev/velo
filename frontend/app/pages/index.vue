@@ -175,6 +175,7 @@ const questions = [
     <footer class="landing-footer public-wrap">
       <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
       <span>SFW content for creators and teams.</span>
+      <NuxtLink to="/help" class="landing-legal-link">Help center · API & MCP</NuxtLink>
       <NuxtLink to="/legal" class="landing-legal-link">Legal documents (draft)</NuxtLink>
       <a href="#questions">What’s available <ArrowUpRight aria-hidden="true" /></a>
     </footer>

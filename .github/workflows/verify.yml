@@ -47,6 +47,7 @@ jobs:
       - run: pnpm test:live
       - run: pnpm test:admin
       - run: pnpm test:legal
+      - run: pnpm test:help
       - run: pnpm legal:export --check
       - run: pnpm test:server
       - run: pnpm typecheck

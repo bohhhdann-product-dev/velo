@@ -3,6 +3,7 @@ import { Toaster } from 'vue-sonner'
 import 'vue-sonner/style.css'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { isPublicLegalRoute } from '~/entities/legal/routes'
+import { isPublicHelpRoute } from '~/entities/help/routes'
 const WorkspaceGate = defineAsyncComponent(
   () => import('~/features/workspace/WorkspaceGate.vue'),
 )
@@ -10,7 +11,7 @@ const config = useRuntimeConfig()
 // Nuxt's page route waits for NuxtPage to mount. The auth gate can intentionally
 // withhold that page, so this boundary must follow the router immediately.
 const route = useRouter().currentRoute
-const publicPage = computed(() => route.value.path === '/' || isPublicLegalRoute(route.value.path))
+const publicPage = computed(() => route.value.path === '/' || isPublicLegalRoute(route.value.path) || isPublicHelpRoute(route.value.path))
 const workspace = useWorkspaceStore()
 workspace.live = config.public.appMode === 'live'
 const configured = Boolean(config.public.clerkPublishableKey)

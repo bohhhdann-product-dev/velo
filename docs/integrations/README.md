@@ -2,6 +2,8 @@
 
 Updated 2026-11-24. All delivery in this pass is local. Hosting, public OAuth connections, paid API dispatch and plugin publication are separate release steps.
 
+User-facing documentation is available in the app at `/help`, with API and MCP guides, searchable articles and copyable examples. Its source is `frontend/app/entities/help/articles.ts`; the pages share the product's design tokens. These architecture notes remain the deeper implementation reference.
+
 ## Five workstreams
 
 | Workstream | Delivered boundary | Remaining boundary |
