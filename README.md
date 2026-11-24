@@ -55,6 +55,8 @@ Secrets belong in the ignored `.env` file or the deployment's secret store. Neve
 
 ## Checks
 
+The [integration roadmap](docs/integrations/README.md) covers the local developer API/MCP foundation, offline Figma prototype and stock licensing research. These are separate from live generation: the developer API is disabled by default and cannot dispatch paid jobs, and the Figma demo has no network connection.
+
 ```sh
 cd frontend
 pnpm test:studio
