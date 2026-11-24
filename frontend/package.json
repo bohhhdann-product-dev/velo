@@ -18,6 +18,7 @@
     "test:live": "node scripts/test-live.mjs",
     "test:legal": "node --import tsx --test tests/legal*.test.ts",
     "test:help": "node --import tsx --test tests/help.test.ts",
+    "test:developer": "node --import tsx --test tests/developer-*.test.ts && node --import tsx scripts/test-developer-ui.mjs",
     "legal:export": "node --import tsx scripts/export-legal.mjs",
     "test:admin": "node scripts/test-admin-client.mjs",
     "voplica:check": "node --env-file-if-exists=.env --import tsx scripts/voplica-check.ts",

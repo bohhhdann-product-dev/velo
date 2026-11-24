@@ -1,14 +1,12 @@
-import { createError, getHeader, getRequestURL, setHeader, type H3Event } from 'h3'
+import { createError, getHeader, setHeader, type H3Event } from 'h3'
 import { requireIdentity, requireUser } from './auth'
 import { authenticateCredential, type Scope } from '../services/developer/credentials'
+import { isDeveloperLocalRequest } from './developer-local'
 
 export function assertDeveloperApiEnabled(event: H3Event) {
   setHeader(event, 'Cache-Control', 'private, no-store')
-  const address = event.node.req.socket.remoteAddress
-  const host = getRequestURL(event, { xForwardedHost: false, xForwardedProto: false }).hostname
   if (process.env.VELA_DEVELOPER_API_ENABLED !== 'true' || process.env.NODE_ENV === 'production'
-    || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address ?? '')
-    || !['localhost', '127.0.0.1', '[::1]'].includes(host)) {
+    || !isDeveloperLocalRequest(event)) {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
 }

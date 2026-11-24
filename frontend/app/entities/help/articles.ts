@@ -30,10 +30,12 @@ export const HELP_ARTICLES: HelpArticle[] = [
           'Set VELA_DEVELOPER_API_ENABLED=true in frontend/.env and restart the development server, bound to 127.0.0.1. Do not expose it through a tunnel or reverse proxy.',
           'Set NUXT_PUBLIC_APP_MODE=live and use verified Clerk sign-in (VELA_AUTH_MODE=clerk). Local auth and the seeded demo cannot issue credentials. VELA_ALLOWED_ORIGINS must include your exact browser origin.',
           'Open /studio, sign in and complete any required legal review yourself. Save a project with a generator to request a quote.',
+          'Open API & MCP in the workspace sidebar to manage keys and prepare a client configuration. Demo mode and a disabled developer API cannot create working keys.',
         ] },
         { type: 'code', label: 'From the Vela repository root', language: 'sh', value: 'cd frontend\npnpm db:migrate\npnpm dev --host 127.0.0.1 --port 3457' },
         { type: 'paragraph', text: 'Examples use http://127.0.0.1:3457. Change the port consistently if needed. Enabling the developer API does not enable provider generation.' },
         { type: 'links', items: [
+          { label: 'Open API & MCP settings', href: '/integrations' },
           { label: 'Create a credential and make your first request', href: '/help/api' },
           { label: 'Connect an MCP client', href: '/help/mcp' },
         ] },
@@ -49,34 +51,15 @@ export const HELP_ARTICLES: HelpArticle[] = [
         { type: 'paragraph', text: 'Use narrow scopes and an expiry of 1–90 days. Each account can have 10 active and 100 lifetime stored credentials. Revocation or expiry denies subsequent requests; a previously admitted read may finish.' },
       ] },
       { id: 'create-a-credential', title: 'Create a credential', blocks: [
-        { type: 'note', title: 'Developer setup', text: 'There is no API-key settings screen yet. Creation is a development integration step using your signed-in Vela frontend. The help pages never create credentials.' },
-        { type: 'paragraph', text: 'Use this Vue setup example on your allowed Vela origin. Call the function from an explicit user action. It returns a private, once-only result; connect it to a private reveal/save interface. Never log the result, put it in a URL or send it to an assistant.' },
-        { type: 'code', label: 'Inside a signed-in Vue component’s setup', language: 'ts', value: `import { useAuth } from '@clerk/nuxt/composables'
-
-const { getToken } = useAuth()
-
-async function createApiCredential() {
-  const sessionToken = await getToken.value()
-  if (!sessionToken) throw new Error('Sign in to Vela first.')
-  const response = await fetch('/api/developer/credentials', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      Authorization: 'Bearer ' + sessionToken,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      name: 'Local assistant',
-      scopes: ['models:read', 'balance:read', 'projects:read',
-        'assets:read', 'generations:quote'],
-      expiresInDays: 7,
-    }),
-  })
-  if (!response.ok) throw new Error('Request failed: ' + response.status)
-  // Reveal/save privately once. Never console.log this result.
-  return await response.json() // { credential, token }
-}` },
+        { type: 'list', ordered: true, items: [
+          'Open API & MCP in the workspace sidebar, then API keys. Sign in with your Vela account and complete any required legal review.',
+          'Enter a name that identifies the intended script or client. Choose only the permissions it needs and an expiry of 7, 30 or 90 days.',
+          'Create the key. Copy it from the once-only reveal into a private secret store, or use it immediately to prepare an MCP client configuration.',
+          'Use Test API access to check the key against Vela. This does not connect Claude or ChatGPT and does not generate media.',
+        ] },
+        { type: 'note', title: 'Save the key before closing', text: 'The key is held only in the current UI session. Vela does not retain it in browser storage. Once the reveal is dismissed, the page is left or the account changes, the original secret cannot be recovered from the key list. Never put it in a URL, source control or an assistant conversation.' },
         { type: 'paragraph', text: 'Remove unnecessary scopes. The server stores a hash and cannot reveal the token again. If the creation response is lost, list and revoke the unused credential before creating another. Do not blindly retry creation.' },
+        { type: 'links', items: [{ label: 'Manage API keys', href: '/integrations' }] },
       ] },
       { id: 'first-request', title: 'Make a request', blocks: [
         { type: 'paragraph', text: 'In a private Bash or Zsh terminal, enter the issued token at the hidden prompt. Its value is not part of the command or shell history. Disable shell tracing and shared recording. curl receives its authorization header through standard input rather than a literal secret in process arguments.' },
@@ -96,12 +79,15 @@ vela_get balance` },
         { type: 'paragraph', text: 'This read does not grant welcome tokens; an account without ledger entries returns zero. Treat responses as private data. When finished, run unset VELA_API_TOKEN and close assistant processes that inherited it.' },
       ] },
       { id: 'manage-access', title: 'List, rotate and revoke', blocks: [
+        { type: 'paragraph', text: 'API & MCP lists your key names, permissions, expiry and last API use. Revoke a key when it is lost or no longer needed. Last API use means a request was admitted; it does not identify a connected assistant or prove that its last operation succeeded.' },
+        { type: 'paragraph', text: 'To rotate, create a replacement, update your private client configuration, then revoke the old key. To prepare a new MCP configuration after closing the reveal, create a dedicated new key; the list cannot recover an existing secret.' },
+        { type: 'paragraph', text: 'For developers building their own credential interface, these management endpoints remain available:' },
         { type: 'table', columns: ['Method and path', 'Result'], rows: [
           ['GET /api/developer/credentials', '{ credentials: [...] } — metadata only'],
           ['POST /api/developer/credentials', '{ credential, token } — token returned once'],
           ['DELETE /api/developer/credentials/:id', '{ revoked: true, id }'],
         ] },
-        { type: 'paragraph', text: 'Use a fresh Clerk session bearer as above. A personal access token cannot manage credentials. Metadata includes id, name, scopes, createdAt, expiresAt, revokedAt and lastUsedAt. Rotate by creating a replacement, updating private client configuration, then revoking the old credential. Repeated revocation of the same owned credential is safe.' },
+        { type: 'paragraph', text: 'Management requires a fresh verified Clerk session bearer and an allowed origin. A personal access token cannot manage credentials. POST accepts name, scopes and expiresInDays (1–90); metadata includes id, name, scopes, createdAt, expiresAt, revokedAt and lastUsedAt. Repeated revocation of the same owned credential is safe.' },
         { type: 'links', items: [{ label: 'All endpoints, scopes and limits', href: '/help/api-reference' }] },
       ] },
     ],
@@ -158,16 +144,28 @@ vela_get balance` },
   },
   {
     slug: 'mcp', title: 'Connect an assistant with MCP',
-    summary: 'Run the local adapter and connect a supported Claude Code or ChatGPT desktop client.',
+    summary: 'Prepare a client configuration in Vela, then connect a supported local assistant.',
     category: 'MCP', updated: '2026-11-24', sections: [
       { id: 'how-it-connects', title: 'How it connects', blocks: [
         { type: 'paragraph', text: 'A compatible client launches the adapter as a local stdio process. It calls your local Vela API with a scoped token. The assistant receives requested account metadata, so use a client you trust with that information.' },
-        { type: 'note', title: 'Local and remote connections differ', text: 'Supported Claude Code, ChatGPT desktop and Codex configurations can run local stdio servers. Availability depends on client and version. A remote web connector needs a hosted endpoint; Vela does not provide hosted HTTPS MCP or OAuth account linking yet.' },
+        { type: 'note', title: 'Local and remote connections differ', text: 'Supported Claude Desktop, Claude Code, ChatGPT desktop and Codex configurations can run local stdio servers. Availability depends on client and version. A remote web connector needs a hosted endpoint; Vela does not provide hosted HTTPS MCP or OAuth account linking yet.' },
       ] },
-      { id: 'install-and-configure', title: 'Install and configure', blocks: [
-        { type: 'paragraph', text: 'Complete API setup and issue a narrow credential first. Install the adapter from your existing checkout:' },
+      { id: 'setup-in-vela', title: 'Prepare your configuration in Vela', blocks: [
+        { type: 'list', ordered: true, items: [
+          'Open API & MCP → MCP setup and choose Claude Desktop or ChatGPT / Codex.',
+          'Create a dedicated key with the permissions your assistant needs. Keep its once-only reveal open while preparing the configuration.',
+          'Vela fills in the local API origin, Node executable and adapter path from the running server. Copy or download the generated configuration.',
+          'Merge the Vela entry into your private client configuration, preserving other servers. Keep Vela running on this same computer and reconnect or restart the client.',
+          'Ask the assistant to list your Vela projects. Check its own MCP status if the tools do not appear.',
+        ] },
+        { type: 'note', title: 'The generated configuration contains your key', text: 'Treat the copied or downloaded JSON/TOML as a secret. Keep it outside version control and shared folders; restrict local file access. Vela holds it in memory for this reveal, but your saved client configuration contains the key in plain text. Never paste it into a chat or overwrite your entire existing configuration with the generated fragment.' },
+        { type: 'paragraph', text: 'Claude Desktop uses an entry under mcpServers in its JSON configuration. ChatGPT desktop and Codex share entries under mcp_servers in config.toml on the same local host. Do not create a duplicate vela entry; update the existing one deliberately. A successful Test API access result verifies the Vela key, not the external client connection.' },
+        { type: 'links', items: [{ label: 'Open MCP setup', href: '/integrations?tab=mcp' }] },
+      ] },
+      { id: 'install-and-configure', title: 'Adapter prerequisites and CLI alternative', blocks: [
+        { type: 'paragraph', text: 'The generated configuration assumes the local adapter dependencies are installed. On a fresh checkout, install them from the Vela repository root:' },
         { type: 'code', label: 'From the Vela repository root', language: 'sh', value: 'cd integrations/vela-mcp\nnpm ci --ignore-scripts\nnpm test' },
-        { type: 'paragraph', text: 'Create a private file outside Git, for example ~/.config/vela/mcp.env, containing only VELA_API_URL and VELA_API_TOKEN. Set owner-only permissions (chmod 600). Replace the placeholder with your issued token using a private editor. Never use the frontend’s entire .env: it contains unrelated server secrets.' },
+        { type: 'paragraph', text: 'For a CLI setup that keeps the token out of command arguments and the client configuration, create a private file outside Git, for example ~/.config/vela/mcp.env, containing only VELA_API_URL and VELA_API_TOKEN. Set owner-only permissions (chmod 600). Replace the placeholder with your issued token using a private editor. Never use the frontend’s entire .env: it contains unrelated server secrets.' },
         { type: 'code', label: 'Private mcp.env — replace the token placeholder', language: 'dotenv', value: 'VELA_API_URL=http://127.0.0.1:3457\nVELA_API_TOKEN=YOUR_ISSUED_VELA_TOKEN' },
         { type: 'table', columns: ['Client setting', 'Value'], rows: [
           ['Transport', 'stdio'],
@@ -179,9 +177,11 @@ vela_get balance` },
         { type: 'paragraph', text: 'Use an HTTP numeric loopback origin: 127.0.0.1 or [::1], with an optional port and no path, credentials, query or fragment. The adapter rejects localhost. Its default port is 3000 if VELA_API_URL is omitted. Launch the node entry point directly; stdout is reserved for MCP messages.' },
       ] },
       { id: 'client-setup', title: 'Connect your client', blocks: [
+        { type: 'paragraph', text: 'For the generated Claude Desktop JSON, merge the Vela entry through its local MCP developer configuration and restart the client. For the generated ChatGPT / Codex TOML, merge the Vela table into your private config.toml, or use the client’s MCP settings. The browser does not install or activate the external client for you.' },
         { type: 'code', label: 'Claude Code — replace the two absolute paths', language: 'sh', value: 'claude mcp add --transport stdio --scope local vela -- node \\\n  --env-file=/absolute/private/path/mcp.env \\\n  /absolute/path/to/Vela/integrations/vela-mcp/src/index.mjs' },
         { type: 'paragraph', text: 'For a supported ChatGPT desktop client, open Settings → MCP servers → Add server, select STDIO and enter the command and arguments above. Save and restart or reconnect as the client requires. Check its current guide if these controls differ or are unavailable. A localhost URL entered into a remote web connector is not this setup.' },
         { type: 'links', items: [
+          { label: 'Official Claude Desktop local MCP guide', href: 'https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop' },
           { label: 'Official Claude Code local MCP guide', href: 'https://code.claude.com/docs/en/mcp#option-3-add-a-local-stdio-server' },
           { label: 'Official ChatGPT MCP connection guide', href: 'https://learn.chatgpt.com/docs/extend/mcp#configure-in-the-chatgpt-desktop-app' },
         ] },
@@ -231,13 +231,14 @@ vela_get balance` },
         ] },
       ] },
       { id: 'mcp-startup', title: 'The adapter will not start', blocks: [
-        { type: 'paragraph', text: 'Check Node 22+, dependencies, absolute paths, the private env file and its permissions. Supply the correct loopback origin and issued token. A configuration failure writes a generic stderr message without echoing secrets.' },
+        { type: 'paragraph', text: 'Check Node 22+, adapter dependencies and the generated absolute paths. If using the CLI alternative, also check the private env file and its permissions. Supply the correct loopback origin and issued token. A configuration failure writes a generic stderr message without echoing secrets.' },
         { type: 'paragraph', text: 'If tools appear but calls fail, test the API directly. Check scope, expiry, account/legal status, rate limits and revision. Use a smaller page if the response exceeds the output limit. MCP tool errors are generic and do not include the HTTP status; no generation was dispatched.' },
       ] },
       { id: 'common-questions', title: 'Common questions', blocks: [
         { type: 'note', title: 'Can I generate through the API or MCP?', text: 'Not in this preview. A quote estimates a saved generator; it does not reserve tokens. No paid dispatch tool or endpoint is exposed.' },
         { type: 'note', title: 'Why are asset names visible but images unavailable?', text: 'Only metadata is exposed. Personal access tokens cannot unlock Studio’s private file routes. Downloads require a future capability.' },
-        { type: 'note', title: 'Can I recover a lost token?', text: 'No. Use your Clerk session to list credentials, revoke the lost one and issue a replacement. Tokens are returned only once.' },
+        { type: 'note', title: 'Can I recover a lost token?', text: 'No. Open API & MCP → API keys, revoke the lost key and create a replacement. The list contains metadata only; tokens are returned once.' },
+        { type: 'note', title: 'Why is key creation unavailable?', text: 'Key creation requires live mode, a verified Clerk sign-in, current legal review and an enabled local developer API. The seeded demo cannot issue working credentials. Production and remote connector setup remain unavailable.' },
         { type: 'note', title: 'Can a web assistant reach my localhost?', text: 'A remote connector cannot use your machine’s localhost as a hosted endpoint. Use a supported local stdio client; hosted Vela MCP and OAuth are still to come.' },
         { type: 'links', items: [{ label: 'Return to the setup checklist', href: '/help/getting-started' }] },
       ] },

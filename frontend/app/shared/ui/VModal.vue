@@ -3,6 +3,7 @@ import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } f
 import { X } from 'lucide-vue-next'
 
 const props = defineProps<{ title?: string; wide?: boolean; initialFocus?: string }>()
+const emit = defineEmits<{ closeAutoFocus: [event: Event] }>()
 function focusContent(event: Event) {
   if (!props.initialFocus) return
   const field = document.getElementById(props.initialFocus)
@@ -22,6 +23,7 @@ const open = defineModel<boolean>('open', { required: true })
       <DialogContent
         :aria-describedby="undefined"
         @open-auto-focus="focusContent"
+        @close-auto-focus="emit('closeAutoFocus', $event)"
         class="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-(--radius-lg) bg-surface border border-line shadow-float p-5 outline-none vela-rise"
         :class="wide ? 'max-w-3xl' : 'max-w-md'"
       >

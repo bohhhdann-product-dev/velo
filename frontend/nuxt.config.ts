@@ -1,5 +1,6 @@
 import { env } from 'node:process'
 import tailwindcss from '@tailwindcss/vite'
+import { createDeveloperDevIngress } from './server/utils/developer-local'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
@@ -23,10 +24,22 @@ export default defineNuxtConfig({
     '/library': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/favorites': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/billing': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
+    '/integrations': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/billing/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/vl-admin-panel': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
   },
   devtools: { enabled: false },
+  hooks: {
+    'nitro:config'(config) {
+      if (!config.dev) return
+      const handler = createDeveloperDevIngress()
+      config.devHandlers = [
+        { route: '/api/developer', handler },
+        { route: '/api/v1', handler },
+        ...(config.devHandlers ?? []),
+      ]
+    },
+  },
   modules: [
     '@pinia/nuxt',
     '@vueuse/nuxt',

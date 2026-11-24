@@ -7,7 +7,7 @@ import { searchHelp } from '../app/entities/help/navigation'
 test('public help routing never includes account, workspace or API paths', () => {
   for (const path of ['/help', '/help/', '/help/api', '/help/mcp/', '/help/not-an-article'])
     assert.equal(isPublicHelpRoute(path), true, path)
-  for (const path of ['/', '/studio', '/p/demo', '/vl-admin-panel', '/api/v1/models', '/api/developer/credentials', '/helpdesk', '/help/api/private', '/help/../studio', '//help', '/HELP', '/help/%2e%2e', '/help/api?token=value'])
+  for (const path of ['/', '/integrations', '/integrations?tab=mcp', '/studio', '/p/demo', '/vl-admin-panel', '/api/v1/models', '/api/developer/credentials', '/helpdesk', '/help/api/private', '/help/../studio', '//help', '/HELP', '/help/%2e%2e', '/help/api?token=value'])
     assert.equal(isPublicHelpRoute(path), false, path)
 })
 
@@ -37,7 +37,7 @@ test('documentation links and search anchors resolve to real articles and sectio
       assert.match(section.id, /^[a-z0-9-]+$/)
       for (const block of section.blocks) {
         if (block.type === 'links') for (const link of block.items) {
-          assert.ok(link.href.startsWith('/help') || link.href.startsWith('https://'), link.href)
+          assert.ok(link.href.startsWith('/help') || link.href.startsWith('https://') || ['/integrations', '/integrations?tab=mcp'].includes(link.href), link.href)
           if (link.href.startsWith('/help')) resolve(link.href)
         }
         if (block.type === 'table') for (const row of block.rows) assert.equal(row.length, block.columns.length)

@@ -11,6 +11,7 @@ import {
   UsersRound,
   ShieldCheck,
   BookOpen,
+  Plug,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
@@ -134,6 +135,9 @@ async function removeProject(id: string) {
         </button>
       </div>
       <div class="sidebar-bottom">
+        <NuxtLink to="/integrations" class="nav-item" :class="{ active: route.path === '/integrations' }" title="API & MCP">
+          <Plug class="size-[17px] shrink-0" /><span class="sidebar-label">API & MCP</span>
+        </NuxtLink>
         <NuxtLink to="/help" class="nav-item" title="Help center">
           <BookOpen class="size-[17px] shrink-0" /><span class="sidebar-label">Help center</span>
         </NuxtLink>
