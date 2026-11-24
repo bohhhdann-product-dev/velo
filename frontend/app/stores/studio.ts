@@ -23,6 +23,7 @@ import type {
 } from '~/entities/studio/types'
 import type { MentionAsset } from '~/entities/studio/prompt'
 import { appendTakes, takePointer, takePointers } from '~/entities/studio/takes'
+import { imageCropMutationKey, type ImageCrop } from '~/entities/studio/imageCrop'
 import { defaultDraft, priceCredits, videoModel } from '~/entities/studio/catalog'
 import { GENERATOR_W, nodeSize, takeBodySize, intersects } from '~/entities/studio/geometry'
 import {
@@ -402,6 +403,21 @@ export const useStudioStore = defineStore('studio', () => {
     workspace.assertSession(session)
     const index = library.value.findIndex((item) => item.id === id)
     if (index !== -1) library.value[index] = asset
+  }
+
+  async function cropLibraryItem(assetId: string, crop: ImageCrop): Promise<LibraryItem> {
+    if (!workspace.live) throw new Error('Demo images are edited locally.')
+    const session = workspace.sessionVersion
+    const { asset } = await workspace.mutate<{ asset: LibraryItem }>(
+      imageCropMutationKey(assetId, crop), `/api/assets/${encodeURIComponent(assetId)}/crop`, {
+        method: 'POST', body: { crop, clientMutationId: crypto.randomUUID() },
+      },
+    )
+    workspace.assertSession(session)
+    const existing = library.value.find((item) => item.id === asset.id)
+    if (existing) return existing
+    library.value.unshift(asset)
+    return asset
   }
   async function removeLibraryItemAsync(id: string) {
     const session = workspace.sessionVersion
@@ -1426,6 +1442,7 @@ export const useStudioStore = defineStore('studio', () => {
     createProjectAsync,
     deleteProjectAsync,
     uploadLibraryItem,
+    cropLibraryItem,
     removeLibraryItemAsync,
     saveStates,
     reloads,

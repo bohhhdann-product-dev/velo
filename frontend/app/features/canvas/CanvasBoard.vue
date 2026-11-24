@@ -43,6 +43,7 @@ const props = defineProps<{ projectId: string }>()
 const emit = defineEmits<{
   pickReference: [generatorId: string | null, point?: Point, slot?: 'start' | 'end']
   openTake: [takeId: string]
+  editImage: [nodeId: string]
 }>()
 const studio = useStudioStore()
 const project = computed(() => studio.project(props.projectId)!)
@@ -730,6 +731,7 @@ onBeforeUnmount(() => {
           @resize-step="resizeStep(node, $event)"
           @open="emit('openTake', node.takeId)"
           @step="studio.stepTake(projectId, node.id, $event)"
+          @edit-image="emit('editImage', node.id)"
           @continue="continueNode(node)"
         />
       </div>

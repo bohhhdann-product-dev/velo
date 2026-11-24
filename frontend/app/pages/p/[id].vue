@@ -4,9 +4,11 @@ import { toast } from 'vue-sonner'
 import ProjectSaveStatus from '~/features/workspace/ProjectSaveStatus.vue'
 import CanvasBoard from '~/features/canvas/CanvasBoard.vue'
 import TakeViewer from '~/features/feed/TakeViewer.vue'
+import ImageCropDialog from '~/features/canvas/ImageCropDialog.vue'
+import type { ImageCropSource } from '~/entities/studio/imageCrop'
 import VModal from '~/shared/ui/VModal.vue'
-import type { Generation, Take } from '~/entities/studio/types'
-import { REFERENCE_W } from '~/entities/studio/geometry'
+import type { Generation, Take, LibraryItem } from '~/entities/studio/types'
+import { REFERENCE_W, nodeSize } from '~/entities/studio/geometry'
 import { useStudioStore } from '~/stores/studio'
 import { capabilitiesForModel } from '~/entities/studio/generation'
 
@@ -121,6 +123,27 @@ function openTake(takeId: string) {
   viewerTake.value = found.take
   viewerGeneration.value = found.generation
 }
+
+const imageEditorSource = shallowRef<ImageCropSource | null>(null)
+function editImage(nodeId: string) {
+  const node = project.value?.nodes.find((node) => node.id === nodeId)
+  if (node?.type !== 'take') return
+  const found = studio.findTake(node.takeId)
+  if (!found || found.generation.draft.mode !== 'image' || found.take.status !== 'done' || !found.take.url) return
+  imageEditorSource.value = { projectId: projectId.value, nodeId, assetId: found.take.assetId,
+    url: found.take.url, name: node.title || `Image ${found.generation.takes.findIndex((take) => take.id === node.takeId) + 1}` }
+}
+function placeEditedImage(asset: LibraryItem, source: ImageCropSource) {
+  const target = studio.project(source.projectId)
+  if (!target) return
+  const original = target.nodes.find((node) => node.id === source.nodeId)
+  const found = original?.type === 'take' ? studio.findTake(original.takeId) : null
+  const position = studio.freePosition(target.id, original ? original.x + nodeSize(original, found?.generation.draft.aspect).w + 48 : 80,
+    original?.y ?? 80, REFERENCE_W, REFERENCE_W + 40)
+  const node = studio.addReferenceNode(target.id, asset, position.x, position.y)
+  if (projectId.value === target.id) nextTick(() => board.value?.focusNodes([node.id]))
+  toast('Edited copy added to your library and canvas')
+}
 </script>
 
 <template>
@@ -162,6 +185,7 @@ function openTake(takeId: string) {
           :project-id="project.id"
           @pick-reference="openPicker"
           @open-take="openTake"
+          @edit-image="editImage"
         />
       </div>
     </div>
@@ -204,6 +228,7 @@ function openTake(takeId: string) {
       </div>
     </VModal>
 
+    <ImageCropDialog :source="imageEditorSource" @close="imageEditorSource = null" @saved="placeEditedImage" />
     <TakeViewer
       :take="viewerTake"
       :generation="viewerGeneration"

@@ -3,6 +3,7 @@ import {
   Clapperboard,
   ChevronLeft,
   ChevronRight,
+  Crop,
   Download,
   Expand,
   Heart,
@@ -21,6 +22,7 @@ const props = defineProps<{ node: TakeNode; selected: boolean }>()
 defineEmits<{
   remove: []
   open: []
+  editImage: []
   rename: [title: string]
   resizeStep: [delta: number]
   continue: []
@@ -155,6 +157,14 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             class="take-actions absolute inset-x-0 top-0 flex items-center justify-end gap-1 p-2"
             @pointerdown.stop
           >
+            <button
+              v-if="!isVideo && take.status === 'done' && take.url"
+              type="button"
+              class="take-action flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70"
+              aria-label="Edit image copy"
+              title="Crop or resize a copy"
+              @click.stop="$emit('editImage')"
+            ><Crop class="size-3.5" /></button>
             <button
               type="button"
               class="take-action flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70"
