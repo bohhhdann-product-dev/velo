@@ -4,6 +4,7 @@ import { toast } from 'vue-sonner'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import CharacterPhotoStage from './CharacterPhotoStage.vue'
 import CharacterSheet from './CharacterSheet.vue'
+import CharacterOutputs from './CharacterOutputs.vue'
 import { characterAsset, useCharacterPlacement } from './useCharacterPlacement'
 import VButton from '~/shared/ui/VButton.vue'
 import { CHARACTER_STEPS, characterStep, type CharacterStep } from '~/entities/character/types'
@@ -290,6 +291,7 @@ function saved() {
           />
         </div>
       </fieldset>
+      <CharacterOutputs v-if="character.savedAt" :character="character" />
     </div>
     <div v-else class="collection-empty">
       <h2>This character isn’t here</h2>

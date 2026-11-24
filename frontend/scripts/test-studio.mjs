@@ -667,11 +667,14 @@ const groupedProjectId = groupedStore.projects[0].id
 const groupedProject = () => groupedStore.project(groupedProjectId)
 const groupedGenerator = groupedStore.addGeneratorNode(groupedProjectId, 4000, 0, 'image')
 groupedStore.updateDraft(groupedProjectId, groupedGenerator.id, { prompt: 'Group these takes', count: 2 })
+const groupedCharacter = { id: 'character:grouped-test', kind: 'character', name: 'Character', handle: 'hero', url: '/hero.png' }
+assert.equal(groupedStore.mentionAsset(groupedProjectId, groupedGenerator.id, groupedCharacter, '', { start: 0, end: 0 }).ok, true)
 const groupTimers = [], groupTimeout = globalThis.setTimeout
 try {
   globalThis.setTimeout = (callback) => { groupTimers.push(callback); return 0 }
   assert.equal(groupedStore.generateFromNode(groupedProjectId, groupedGenerator.id).ok, true)
   const firstRun = groupedStore.generations[0]
+  assert.deepEqual(firstRun.characterReferences, [groupedCharacter.id], 'Generation pins the character independently of later canvas edits')
   for (const take of firstRun.takes) { take.status = 'done'; take.url = `/test/${take.id}.png` }
   const resultCard = groupedProject().nodes.find(node => node.type === 'take' && node.generationId === firstRun.id)
   assert.equal(resultCard.takes.length, 2)
@@ -708,6 +711,9 @@ try {
   assert.equal(saved.edges.find(edge => edge.id === pinned.id).takeId, chosen)
   const copy = groupedStore.pasteNodes(groupedProjectId, groupedStore.copyNodes(groupedProjectId, [groupedResult.id, other.id]), { x: 6000, y: 0 })
   assert.equal(copy.find(node => node.type === 'take').takes.length, 4)
+  const characterNode = groupedProject().nodes.find(node => node.type === 'reference' && node.assetId === groupedCharacter.id)
+  groupedStore.removeNode(groupedProjectId, characterNode.id)
+  assert.deepEqual(firstRun.characterReferences, [groupedCharacter.id], 'Removing a reference cannot rewrite the generation character history')
   assert.equal(groupedProject().edges.find(edge => copy.some(node => node.id === edge.from) && copy.some(node => node.id === edge.to)).takeId, chosen)
 } finally { globalThis.setTimeout = groupTimeout }
 console.log('PASS: grouped runs, pinned take references, multiple takes per input, atomic reconnect/no-op/refusal/undo, save and clipboard membership')

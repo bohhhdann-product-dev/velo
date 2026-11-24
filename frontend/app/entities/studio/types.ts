@@ -41,6 +41,7 @@ export interface Generation {
   priceCredits: number | null
   priceTokens?: number | null
   generatorId?: string
+  characterReferences?: string[]
   takes: Take[]
 }
 

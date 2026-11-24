@@ -50,3 +50,14 @@ export function characterPhotos(character: Character, stage: PhotoStage) {
     return photo ? [{ ...photo, label: angle[stage], angle: angle.id }] : []
   })
 }
+
+export interface CharacterOutput {
+  id: string
+  generationId: string
+  projectId: string
+  projectTitle: string
+  mode: 'image' | 'video'
+  aspect: '1:1' | '16:9' | '9:16'
+  previewUrl: string | null
+  createdAt: number
+}

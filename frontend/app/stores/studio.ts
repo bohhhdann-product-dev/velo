@@ -1175,6 +1175,10 @@ export const useStudioStore = defineStore('studio', () => {
       generatorId,
       projectId,
       createdAt: Date.now(),
+      characterReferences: [...new Set(target.edges.filter((edge) => edge.to === generatorId).flatMap((edge) => {
+        const source = target.nodes.find((node) => node.id === edge.from)
+        return source?.type === 'reference' && source.assetKind === 'character' && source.assetId ? [source.assetId] : []
+      }))],
       draft: {
         ...generator.draft,
         prompt,
