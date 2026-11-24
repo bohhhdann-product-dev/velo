@@ -77,6 +77,39 @@ test('exact frames keep both roles and adaptive ratio, including identical first
   assert.throws(() => videoRequest({ ...exact, references: [...exact.references, reference('ref', 'other')] }, ['first', 'last', 'ref']), /invalid_reference_mode/)
 })
 
+test('deduplicated images retain their character identity regardless of source order or frame priority', () => {
+  const ordinary = reference('picture', 'shared')
+  const character = { ...reference('hero', 'shared'), characterVersionId: 'hero-version' }
+  for (const sources of [[ordinary, character], [character, ordinary],
+    [{ ...ordinary, role: 'first_frame' as const }, character]]) {
+    const prepared = modelArkInputs('@picture and @hero', sources, true)
+    assert.equal(prepared.references.length, 1)
+    assert.equal(prepared.references[0]?.characterVersionId, 'hero-version')
+    assert.equal(prepared.references[0]?.role, 'reference_image')
+    assert.match(prepared.prompt, /image 1 and image 1$/)
+  }
+  const separate = modelArkInputs('', [ordinary,
+    { ...character, assetId: 'different' }], true)
+  assert.equal(separate.references[0]?.characterVersionId, undefined, 'Identity cannot migrate to another asset')
+  assert.equal(separate.references[1]?.characterVersionId, 'hero-version')
+  const image = modelArkInputs('', [ordinary, character], false)
+  assert.deepEqual(image.references.map(item => item.characterVersionId), [undefined, 'hero-version'], 'Image inputs are not collapsed')
+})
+
+test('deduplication rejects conflicting character identities instead of silently selecting one', () => {
+  const first = { ...reference('one', 'shared'), characterVersionId: 'version-one' }
+  const second = { ...reference('two', 'shared'), characterVersionId: 'version-two' }
+  assert.throws(() => modelArkInputs('', [first, second], true), (error: any) => {
+    assert.equal(error.statusCode, 400)
+    assert.equal(error.data.code, 'ambiguous_character_reference')
+    return true
+  })
+  const exact = modelArkInputs('', [{ ...first, role: 'first_frame' }, { ...second, role: 'last_frame' }], true)
+  assert.deepEqual(exact.references.map(item => [item.role, item.characterVersionId]), [
+    ['first_frame', 'version-one'], ['last_frame', 'version-two'],
+  ], 'Separate exact frame roles preserve both explicit identities')
+})
+
 test('durable boards retain sound off, accept supported mixing, and reject unsupported models and malformed sound', () => {
   const board = (modelId: string, sound?: unknown) => ({ title: 'Model controls', clientMutationId: 'test',
     nodes: [{ id: 'generator', type: 'generator', x: 0, y: 0, draft: { ...draft, modelId, ...(sound !== undefined ? { sound } : {}) } },
