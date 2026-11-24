@@ -230,7 +230,9 @@ export async function assetIsUsed(tx: postgres.TransactionSql, ownerId: string, 
       WHERE g.owner_id = ${ownerId} AND t.output_asset_id::text = ${id} AND (g.deleted_at IS NULL
         OR EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.board->'nodes') n
           WHERE p.owner_id = ${ownerId} AND p.deleted_at IS NULL AND n->>'type' = 'take'
-            AND n->>'takeId' = t.id::text AND n->>'generationId' = g.id::text))) AS used`
+            AND ((n->>'takeId' = t.id::text AND n->>'generationId' = g.id::text)
+              OR EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(n->'takes', '[]'::jsonb)) held
+                WHERE held->>'takeId' = t.id::text AND held->>'generationId' = g.id::text))))) AS used`
   return Boolean(result!.used)
 }
 async function unusedVersions(db: Db, ownerId: string | null, limit: number) {

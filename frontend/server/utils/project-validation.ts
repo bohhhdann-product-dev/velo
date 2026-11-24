@@ -35,16 +35,19 @@ const referenceSchema = z.object({
   name: z.string().min(1).max(240),
 }).strict()
 
+const takePointerSchema = z.object({ takeId: idSchema, generationId: idSchema }).strict()
+
 const nodeSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('generator'), number: z.number().int().min(1).max(100_000).optional(), draft: draftSchema }).strict(),
   referenceSchema,
-  z.object({ ...base, type: z.literal('take'), takeId: idSchema, generationId: idSchema }).strict(),
+  z.object({ ...base, type: z.literal('take'), takeId: idSchema, generationId: idSchema, takes: z.array(takePointerSchema).min(1).max(2000).optional() }).strict(),
 ])
 const edgeSchema = z.object({
   id: idSchema,
   from: idSchema,
   to: idSchema,
   slot: z.enum(['start', 'end']).optional(),
+  takeId: idSchema.optional(),
 }).strict()
 export const viewportSchema = z.object({ x: position, y: position, scale: z.number().finite().min(0.05).max(8) }).strict()
 const documentFields = {
@@ -80,6 +83,10 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
   if (new Set(document.edges.map((edge) => edge.id)).size !== document.edges.length) invalid('Edge IDs must be unique.')
   const handles = new Set<string>()
   for (const node of document.nodes) {
+    if (node.type === 'take' && node.takes) {
+      if (new Set(node.takes.map((take) => take.takeId)).size !== node.takes.length) invalid('Result takes must be unique.')
+      if (!node.takes.some((take) => take.takeId === node.takeId && take.generationId === node.generationId)) invalid('The shown take must belong to its result card.')
+    }
     if (node.type === 'reference') {
       if (node.assetKind === 'character' && !node.characterVersionId) invalid('Character references must pin a published version.')
       if (node.assetKind === 'image' && node.characterVersionId) invalid('Image references cannot claim character versions.')
@@ -100,9 +107,10 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
     const input = (from?.type === 'reference' || from?.type === 'take') && to?.type === 'generator'
     const output = from?.type === 'generator' && to?.type === 'take' && !edge.slot
     if ((!input && !output) || edge.from === edge.to) invalid('Connect a reference or result to a generator, or a generator to its result.')
+    if (edge.takeId && (from?.type !== 'take' || !(from.takes ?? [from]).some((take) => take.takeId === edge.takeId))) invalid('An edge must reference a take held by its result card.')
     if (output) continue
     if (edge.slot && (to?.type !== 'generator' || to.draft.mode !== 'video')) invalid('Frame slots require a video generator.')
-    const key = `${edge.from}:${edge.to}:${edge.slot ?? ''}`
+    const key = `${edge.from}:${edge.to}:${edge.slot ?? ''}:${edge.takeId ?? (from?.type === 'take' ? from.takeId : '')}`
     if (connections.has(key)) invalid('Duplicate connections are not allowed.')
     connections.add(key)
     const incoming = inputs.get(edge.to) ?? []

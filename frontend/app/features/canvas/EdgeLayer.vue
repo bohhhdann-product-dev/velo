@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { takePointers } from '~/entities/studio/takes'
 import type { Project } from '~/entities/studio/types'
 import { edgePath, inPort, outPort } from '~/entities/studio/geometry'
 import { useStudioStore } from '~/stores/studio'
@@ -6,6 +7,7 @@ import { useStudioStore } from '~/stores/studio'
 const props = defineProps<{
   project: Project
   hoveredEdgeId?: string
+  hiddenEdgeId?: string
   selectedEdgeId: string | null
   tempEdge: {
     from: { x: number; y: number }
@@ -18,6 +20,7 @@ const emit = defineEmits<{
   disconnectEdge: [id: string]
   hoverEdge: [id: string, event: PointerEvent]
   leaveEdge: []
+  showTake: [nodeId: string, takeId: string]
 }>()
 
 let pointerStart = { x: 0, y: 0 }
@@ -47,12 +50,19 @@ const edges = computed(() =>
   props.project.edges.flatMap((edge) => {
     const from = props.project.nodes.find((n) => n.id === edge.from)
     const to = props.project.nodes.find((n) => n.id === edge.to)
-    if (!from || !to) return []
+    if (!from || !to || edge.id === props.hiddenEdgeId) return []
+    const takeId = from.type === 'take' ? edge.takeId ?? from.takeId : undefined
+    const takes = from.type === 'take' ? takePointers(from) : []
+    const first = outPort(from, aspectOf(from.id)), last = inPort(to, edge.slot)
     return [
       {
         id: edge.id,
         path: edgePath(outPort(from, aspectOf(from.id)), inPort(to, edge.slot)),
         accent: to.type === 'take',
+        fromId: from.id, takeId,
+        takeNumber: takes.length > 1 ? takes.findIndex((take) => take.takeId === takeId) + 1 : 0,
+        shown: from.type !== 'take' || !takeId || from.takeId === takeId,
+        midpoint: { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 },
       },
     ]
   }),
@@ -92,10 +102,18 @@ const edges = computed(() =>
         "
         :stroke-width="hoveredEdgeId === edge.id ? 3.5 : selectedEdgeId === edge.id ? 2.5 : 1.5"
         class="wire-path"
-        :opacity="selectedEdgeId === edge.id || hoveredEdgeId === edge.id ? 1 : 0.7"
+        :opacity="selectedEdgeId === edge.id || hoveredEdgeId === edge.id ? 1 : edge.shown ? 0.7 : 0.25"
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
       />
+      <g v-if="edge.takeNumber && edge.takeId" class="pointer-events-auto cursor-pointer" role="button" tabindex="0"
+        :aria-label="`Show take ${edge.takeNumber}`" :transform="`translate(${edge.midpoint.x}, ${edge.midpoint.y})`"
+        @pointerdown.stop @click.stop="$emit('showTake', edge.fromId, edge.takeId)"
+        @keydown.enter.stop.prevent="$emit('showTake', edge.fromId, edge.takeId)"
+        @keydown.space.stop.prevent="$emit('showTake', edge.fromId, edge.takeId)">
+        <rect x="-28" y="-11" width="56" height="22" rx="11" fill="var(--surface)" stroke="var(--line)" />
+        <text text-anchor="middle" dominant-baseline="central" fill="var(--ink-2)" font-size="10">Take {{ edge.takeNumber }}</text>
+      </g>
     </g>
     <path
       v-if="tempEdge"

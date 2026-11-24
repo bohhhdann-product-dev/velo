@@ -104,6 +104,7 @@ const palette = ref<{
   y: number
   world: Point
   sourceId?: string
+  sourceTakeId?: string
   sourceMode?: Mode
 } | null>(null)
 const popover = ref<HTMLElement | null>(null)
@@ -119,6 +120,7 @@ async function showPalette(point: Point, sourceId?: string, world?: Point) {
     ...point,
     world: world ?? toWorld(point),
     sourceId,
+    sourceTakeId: source?.type === 'take' ? source.takeId : undefined,
     sourceMode:
       source?.type === 'take' ? studio.findTake(source.takeId)?.generation.draft.mode : 'image',
   }
@@ -161,7 +163,7 @@ async function insert(kind: Mode | 'reference') {
     return
   }
   const node = current.sourceId
-    ? studio.continueFrom(props.projectId, current.sourceId, kind)
+    ? studio.continueFrom(props.projectId, current.sourceId, kind, undefined, current.sourceTakeId)
     : studio.addGeneratorNode(props.projectId, current.world.x, current.world.y, kind)
   if (!node) return
   select([node.id])
@@ -183,7 +185,8 @@ type Gesture = { start: Point; moved: boolean } & (
   | { kind: 'pan'; origin: Point }
   | { kind: 'drag'; origins: Map<string, Point>; titleTarget: HTMLElement | null }
   | { kind: 'resize'; id: string; scale: number; size: { w: number; h: number } }
-  | { kind: 'connect'; fromId: string }
+  | { kind: 'connect'; fromId: string; edgeId?: string; takeId?: string }
+  | { kind: 'pickup'; edgeId: string }
   | { kind: 'marquee'; origin: Point; initial: string[] }
 )
 const gesture = shallowRef<Gesture | null>(null)
@@ -198,12 +201,18 @@ function onPointerDown(event: PointerEvent) {
   const wrapper = target.closest<HTMLElement>('[data-node-wrapper]')
   const node = project.value.nodes.find((n) => n.id === wrapper?.dataset.id)
   const port = target.closest<HTMLElement>('[data-port="out"]')
+  const input = target.closest<HTMLElement>('[data-port="in"]')
   if (spaceDown.value || event.button === 1 || tool.value === 'pan') {
     event.preventDefault()
     gesture.value = { kind: 'pan', start, origin: { x: view.x, y: view.y }, moved: false }
+  } else if (input) {
+    const incoming = project.value.edges.filter((edge) => edge.to === input.dataset.nodeId && edge.slot === input.dataset.slot)
+    const edge = incoming.find((edge) => edge.id === selectedEdge.value) ?? incoming.at(-1)
+    if (edge) gesture.value = { kind: 'pickup', edgeId: edge.id, start, moved: false }
+    return
   } else if (port && node && studio.sourceMedia(props.projectId, node.id)) {
     event.preventDefault()
-    gesture.value = { kind: 'connect', fromId: node.id, start, moved: false }
+    gesture.value = { kind: 'connect', fromId: node.id, ...(node.type === 'take' ? { takeId: node.takeId } : {}), start, moved: false }
   } else if (node && target.closest('[data-resize]')) {
     event.preventDefault()
     select(unitOf(node.id))
@@ -268,7 +277,15 @@ function onPointerMove(event: PointerEvent) {
   const active = gesture.value
   if (!active) return
   const delta = { x: event.clientX - active.start.x, y: event.clientY - active.start.y }
-  if (!active.moved && Math.hypot(delta.x, delta.y) < 3) return
+  if (!active.moved && Math.hypot(delta.x, delta.y) < (active.kind === 'pickup' ? 4 : 3)) return
+  if (active.kind === 'pickup') {
+    const edge = project.value.edges.find((item) => item.id === active.edgeId)
+    if (!edge || !studio.sourceMedia(props.projectId, edge.from, edge.takeId)) { cancelGesture(); return }
+    gesture.value = { kind: 'connect', fromId: edge.from, edgeId: edge.id, takeId: edge.takeId, start: active.start, moved: true }
+    container.value?.setPointerCapture(event.pointerId)
+    event.preventDefault()
+    return
+  }
   if (!active.moved && (active.kind === 'drag' || active.kind === 'resize'))
     studio.checkpoint(props.projectId)
   active.moved = true
@@ -336,11 +353,20 @@ function onPointerUp(event: PointerEvent) {
   if (!node) return
   const target = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null
   const drop = target?.closest<HTMLElement>('[data-port="in"]')
+  if (active.edgeId) {
+    if (drop?.dataset.nodeId) {
+      const error = studio.reconnect(props.projectId, active.edgeId, drop.dataset.nodeId, drop.dataset.slot as 'start' | 'end' | undefined)
+      if (error) toast.error(error)
+    } else if (target && container.value?.contains(target) && !target.closest('[data-node-wrapper], [data-canvas-ui]')) {
+      studio.disconnect(props.projectId, active.edgeId)
+    }
+    return
+  }
   if (active.moved && drop?.dataset.nodeId) {
     const slot = drop.dataset.slot as 'start' | 'end' | undefined
-    const error = studio.connectionError(props.projectId, node.id, drop.dataset.nodeId, slot)
+    const error = studio.connectionError(props.projectId, node.id, drop.dataset.nodeId, slot, active.takeId)
     if (error) toast.error(error)
-    else studio.connect(props.projectId, node.id, drop.dataset.nodeId, slot)
+    else studio.connect(props.projectId, node.id, drop.dataset.nodeId, slot, true, active.takeId)
   } else if (
     !active.moved ||
     (container.value?.contains(target) &&
@@ -524,6 +550,11 @@ function keyDown(event: KeyboardEvent) {
     event.preventDefault()
     shortcuts.value = !shortcuts.value
   }
+  if (!event.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(event.code) && selectedNodes.value.length === 1
+    && studio.stepTake(props.projectId, selectedNodes.value[0]!.id, event.code === 'ArrowLeft' ? -1 : 1)) {
+    event.preventDefault()
+    return
+  }
   if (
     event.code.startsWith('Arrow') &&
     selectedNodes.value.length &&
@@ -639,6 +670,8 @@ onBeforeUnmount(() => {
         :selected-edge-id="selectedEdge"
         :hovered-edge-id="hoverEdge?.id"
         :temp-edge="tempEdge"
+        :hidden-edge-id="gesture?.kind === 'connect' ? gesture.edgeId : undefined"
+        @show-take="(nodeId, takeId) => studio.showTake(projectId, nodeId, takeId)"
         @select-edge="
           (id) => {
             if (hoverEdge?.id === id) cutWire()
@@ -699,6 +732,7 @@ onBeforeUnmount(() => {
           @rename="studio.renameNode(projectId, node.id, $event)"
           @resize-step="resizeStep(node, $event)"
           @open="emit('openTake', node.takeId)"
+          @step="studio.stepTake(projectId, node.id, $event)"
           @continue="continueNode(node)"
         />
       </div>
@@ -887,6 +921,10 @@ onBeforeUnmount(() => {
         <p><span>Group / Ungroup</span><kbd>⌘G / ⌘⇧G</kbd></p>
         <p><span>Copy / Paste / Duplicate</span><kbd>⌘C / ⌘V / ⌘D</kbd></p>
         <p><span>Undo / Redo</span><kbd>⌘Z / ⌘⇧Z</kbd></p>
+        <p><span>Pan up / sideways</span><kbd>Wheel / ⇧ wheel</kbd></p>
+        <p><span>Zoom with mouse / trackpad</span><kbd>⌘ wheel / pinch</kbd></p>
+        <p><span>Selected card’s takes</span><kbd>← / →</kbd></p>
+        <p><span>Move a connection</span><kbd>Drag its input</kbd></p>
         <p><span>Zoom in / out / reset</span><kbd>⌘+ / ⌘− / ⌘0</kbd></p>
         <p><span>Fit all / selection</span><kbd>⇧1 / ⇧2</kbd></p>
         <p><span>Delete selected</span><kbd>⌫</kbd></p>

@@ -657,3 +657,57 @@ try {
 }
 console.log('PASS: mock timer cancellation, stale callback isolation, demo image/video funding and live refill exclusion')
 await import('./test-studio-prompt.mjs')
+
+
+// Multiple generations share one durable result card; edges keep their exact take.
+setActivePinia(createPinia())
+const groupedStore = useStudioStore()
+groupedStore.seed()
+const groupedProjectId = groupedStore.projects[0].id
+const groupedProject = () => groupedStore.project(groupedProjectId)
+const groupedGenerator = groupedStore.addGeneratorNode(groupedProjectId, 4000, 0, 'image')
+groupedStore.updateDraft(groupedProjectId, groupedGenerator.id, { prompt: 'Group these takes', count: 2 })
+const groupTimers = [], groupTimeout = globalThis.setTimeout
+try {
+  globalThis.setTimeout = (callback) => { groupTimers.push(callback); return 0 }
+  assert.equal(groupedStore.generateFromNode(groupedProjectId, groupedGenerator.id).ok, true)
+  const firstRun = groupedStore.generations[0]
+  for (const take of firstRun.takes) { take.status = 'done'; take.url = `/test/${take.id}.png` }
+  const resultCard = groupedProject().nodes.find(node => node.type === 'take' && node.generationId === firstRun.id)
+  assert.equal(resultCard.takes.length, 2)
+  const chosen = resultCard.takeId
+  const continued = groupedStore.continueFrom(groupedProjectId, resultCard.id, 'video')
+  const pinned = groupedProject().edges.find(edge => edge.from === resultCard.id && edge.to === continued.id)
+  assert.equal(pinned.takeId, chosen)
+  assert.equal(groupedStore.stepTake(groupedProjectId, resultCard.id, 1), true)
+  assert.notEqual(resultCard.takeId, chosen)
+  assert.equal(groupedStore.connectedReferences(groupedProjectId, continued.id)[0].url, `/test/${chosen}.png`)
+  assert.equal(groupedStore.connect(groupedProjectId, resultCard.id, continued.id), true, 'Two takes from one card can be references')
+  assert.equal(groupedStore.connectedReferences(groupedProjectId, continued.id).length, 2)
+  const other = groupedStore.addGeneratorNode(groupedProjectId, 4000, 1000, 'video')
+  const historyBefore = groupedStore.history[groupedProjectId].past.length
+  assert.equal(groupedStore.reconnect(groupedProjectId, pinned.id, other.id, 'start'), null)
+  assert.equal(groupedStore.history[groupedProjectId].past.length, historyBefore + 1)
+  assert.equal(pinned.takeId, chosen)
+  assert.equal(groupedStore.sourceMedia(groupedProjectId, pinned.from, pinned.takeId).url, `/test/${chosen}.png`)
+  const noOpHistory = groupedStore.history[groupedProjectId].past.length
+  assert.equal(groupedStore.reconnect(groupedProjectId, pinned.id, other.id, 'start'), null)
+  assert.equal(groupedStore.history[groupedProjectId].past.length, noOpHistory)
+  assert.match(groupedStore.reconnect(groupedProjectId, pinned.id, groupedGenerator.id, 'start'), /Frame|loop/)
+  assert.equal(groupedStore.history[groupedProjectId].past.length, noOpHistory, 'Invalid move leaves edge and undo untouched')
+  groupedStore.travel(groupedProjectId, 'past')
+  assert.equal(groupedProject().edges.find(edge => edge.id === pinned.id).to, continued.id)
+  groupedStore.travel(groupedProjectId, 'future')
+  assert.equal(groupedStore.generateFromNode(groupedProjectId, groupedGenerator.id).ok, true)
+  const groupedResult = groupedProject().nodes.find(node => node.id === resultCard.id)
+  assert.equal(groupedResult.takes.length, 4)
+  assert.equal(groupedProject().nodes.filter(node => node.type === 'take' && groupedProject().edges.some(edge => edge.from === groupedGenerator.id && edge.to === node.id)).length, 1)
+  assert.equal(groupedProject().edges.find(edge => edge.id === pinned.id).takeId, chosen)
+  const saved = JSON.parse(JSON.stringify(groupedProject()))
+  assert.deepEqual(saved.nodes.find(node => node.id === resultCard.id).takes, groupedResult.takes)
+  assert.equal(saved.edges.find(edge => edge.id === pinned.id).takeId, chosen)
+  const copy = groupedStore.pasteNodes(groupedProjectId, groupedStore.copyNodes(groupedProjectId, [groupedResult.id, other.id]), { x: 6000, y: 0 })
+  assert.equal(copy.find(node => node.type === 'take').takes.length, 4)
+  assert.equal(groupedProject().edges.find(edge => copy.some(node => node.id === edge.from) && copy.some(node => node.id === edge.to)).takeId, chosen)
+} finally { globalThis.setTimeout = groupTimeout }
+console.log('PASS: grouped runs, pinned take references, multiple takes per input, atomic reconnect/no-op/refusal/undo, save and clipboard membership')

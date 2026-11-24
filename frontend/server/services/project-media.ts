@@ -2,9 +2,13 @@ import type postgres from 'postgres'
 import { getDb } from '../utils/db'
 import { ASSET_ID, assetUrl, fail, lockOwner, ownedAsset, type Db } from './media'
 
-type ReferenceLike = { type: string; assetId?: string; assetKind?: string; characterVersionId?: string; takeId?: string; generationId?: string }
+type ReferenceLike = { type: string; assetId?: string; assetKind?: string; characterVersionId?: string; takeId?: string; generationId?: string; takes?: { takeId: string; generationId: string }[] }
 
 async function checkReference(db: Db, ownerId: string, node: ReferenceLike, allowDeleted = false) {
+  if (node.type === 'take' && node.takes) {
+    for (const take of node.takes) await checkReference(db, ownerId, { type: 'take', ...take }, allowDeleted)
+    return
+  }
   if (node.type === 'take') {
     if (!ASSET_ID.test(node.takeId ?? '') || !ASSET_ID.test(node.generationId ?? '')) fail(404, 'not_found', 'Generation result not found')
     const [take] = await db`SELECT t.id, t.status, t.output_asset_id, g.deleted_at FROM generation_takes t JOIN generations g ON g.id = t.generation_id

@@ -1,4 +1,5 @@
 import { onScopeDispose, ref, watch, type Ref, type WatchStopHandle } from 'vue'
+import { appendTakes, takePointers } from '~/entities/studio/takes'
 import type { Project } from '~/entities/studio/types'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { createDraftRecovery } from './recovery'
@@ -118,8 +119,14 @@ export function useProjectPersistence(projects: Ref<Project[]>) {
     // A generation appends outputs on the server; keep edits made while it was accepted.
     register(canonical)
     local.revision = canonical.revision
-    const outputs = canonical.nodes.filter((node) => node.type === 'take' && node.generationId === generationId)
-    for (const node of outputs) if (!local.nodes.some((current) => current.id === node.id)) local.nodes.push(node)
+    const outputs = canonical.nodes.filter((node) => node.type === 'take' && takePointers(node).some((take) => take.generationId === generationId))
+    for (const node of outputs) {
+      const current = local.nodes.find((item) => item.id === node.id)
+      if (!current) local.nodes.push(node)
+      else if (current.type === 'take' && node.type === 'take') {
+        appendTakes(current, takePointers(node).filter((take) => take.generationId === generationId), local.edges)
+      }
+    }
     const outputIds = new Set(outputs.map((node) => node.id))
     for (const edge of canonical.edges) {
       if (outputIds.has(edge.to) && local.nodes.some((node) => node.id === edge.from)

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   Clapperboard,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Expand,
   Heart,
@@ -9,6 +11,7 @@ import {
   RotateCcw,
 } from 'lucide-vue-next'
 import NodeFrame from './NodeFrame.vue'
+import { takePointers } from '~/entities/studio/takes'
 import type { TakeNode } from '~/entities/studio/types'
 import { takeBodySize, clampScale } from '~/entities/studio/geometry'
 import { useStudioStore } from '~/stores/studio'
@@ -21,11 +24,14 @@ defineEmits<{
   rename: [title: string]
   resizeStep: [delta: number]
   continue: []
+  step: [delta: number]
 }>()
 
 const studio = useStudioStore()
 
 const found = computed(() => studio.findTake(props.node.takeId))
+const takes = computed(() => takePointers(props.node).filter((item) => studio.findTake(item.takeId)))
+const takeIndex = computed(() => takes.value.findIndex((item) => item.takeId === props.node.takeId) + 1)
 const take = computed(() => found.value?.take ?? null)
 const generation = computed(() => found.value?.generation ?? null)
 
@@ -37,6 +43,7 @@ const body = computed(() => {
 const isVideo = computed(() => generation.value?.draft.mode === 'video')
 const video = useTemplateRef<HTMLVideoElement>('video')
 const mediaError = shallowRef(false)
+watch(() => props.node.takeId, () => { mediaError.value = false })
 function play() {
   void video.value?.play().catch(() => {})
 }
@@ -65,6 +72,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
   >
     <div
       class="group/take relative overflow-hidden rounded-[19px] bg-surface-2"
+      :class="{ 'take-selected': selected }"
       @dblclick.stop="take?.status === 'done' && $emit('open')"
       @mouseenter="play"
       @mouseleave="pause"
@@ -182,6 +190,11 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
           </div>
         </template>
       </template>
+      <div v-if="takes.length > 1" class="take-switcher" @pointerdown.stop @dblclick.stop @click.stop>
+        <button type="button" aria-label="Previous take" @click="$emit('step', -1)"><ChevronLeft class="size-3.5" /></button>
+        <span aria-live="polite" aria-atomic="true">{{ takeIndex }} / {{ takes.length }}</span>
+        <button type="button" aria-label="Next take" @click="$emit('step', 1)"><ChevronRight class="size-3.5" /></button>
+      </div>
     </div>
 
     <template #ports>
@@ -203,6 +216,10 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
 </template>
 
 <style scoped>
+.take-switcher { position: absolute; z-index: 2; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; border-radius: 18px; padding: 3px; color: white; background: rgb(0 0 0 / 65%); font-size: 11px; font-variant-numeric: tabular-nums; }
+.take-switcher button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
+.take-switcher button:hover, .take-switcher button:focus-visible { background: rgb(255 255 255 / 20%); }
+
 .take-action {
   opacity: 0;
   pointer-events: none;
@@ -212,7 +229,8 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
 }
 .group\/take:hover .take-action,
 .group\/take:focus-within .take-action,
-.take-action.is-favorite {
+.take-action.is-favorite,
+.take-selected .take-action {
   opacity: 1;
   pointer-events: auto;
 }

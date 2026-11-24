@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { Draft, GeneratorNode } from '../../app/entities/studio/types'
-import { nodeSize, takeBodySize } from '../../app/entities/studio/geometry'
+import { appendTakes, takePointer } from '../../app/entities/studio/takes'
+import { nodeSize } from '../../app/entities/studio/geometry'
 import { mentionedHandles, referenceHandle } from '../../app/entities/studio/mentions'
 import { getDb } from '../utils/db'
 import { idSchema, parseProjectUpdate, type ProjectBoard } from '../utils/project-validation'
@@ -80,8 +81,10 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       characterVersionId = node.characterVersionId
       handles.set(referenceHandle(node), voplicaModel ? `@[ref${references.length + 1}](reference:ref${references.length + 1})` : `image ${references.length + 1}`)
     } else if (node.type === 'take') {
+      const selected = takePointer(node, edge.takeId)
+      if (!selected) fail(400, 'invalid_reference', 'The connected take is no longer on this card.')
       const [take] = await tx`SELECT t.output_asset_id FROM generation_takes t JOIN generations g ON g.id = t.generation_id
-        WHERE t.id::text = ${node.takeId} AND g.id::text = ${node.generationId} AND g.owner_id = ${ownerId} AND t.status = 'done'`
+        WHERE t.id::text = ${selected.takeId} AND g.id::text = ${selected.generationId} AND g.owner_id = ${ownerId} AND t.status = 'done'`
       if (!take?.output_asset_id) fail(400, 'result_not_ready', 'Wait for the connected result to finish first.')
       assetId = take.output_asset_id
     } else fail(400, 'invalid_reference', 'Choose an image reference or a finished result.')
@@ -160,15 +163,20 @@ export async function createGeneration(ownerId: string, projectId: string, input
     await tx`INSERT INTO generations(id, owner_id, project_id, generator_id, draft, manifest, token_quote)
       VALUES (${generationId}, ${ownerId}, ${projectId}, ${generator.id}, ${tx.json(manifest.draft as unknown as postgres.JSONValue)}, ${tx.json(manifest as unknown as postgres.JSONValue)}, ${tx.json(quote as unknown as postgres.JSONValue)})`
     const board = structuredClone(row.board)
-    const size = takeBodySize(generator.draft.aspect)
-    let x = Math.max(generator.x + nodeSize(generator).w + 80, ...board.nodes.filter(node => node.type === 'take').map(node => node.x + 380))
+    const pointers: { takeId: string; generationId: string }[] = []
     for (let index = 0; index < generator.draft.count; index++) {
       const id = randomUUID()
       await tx`INSERT INTO generation_takes(id, generation_id, reserved_bytes) VALUES (${id}, ${generationId}, ${reservedBytes})`
       await reserveTakeTokens(tx, ownerId, id, quote.perTakeTokens)
-      board.nodes.push({ id: `take_${id}`, type: 'take', takeId: id, generationId, x, y: generator.y })
-      board.edges.push({ id: `output_${id}`, from: generator.id, to: `take_${id}` })
-      x += size.w + 40
+      pointers.push({ takeId: id, generationId })
+    }
+    const previous = [...board.nodes].reverse().find(node => node.type === 'take' && board.edges.some(edge => edge.from === generator.id && edge.to === node.id))
+    if (previous?.type === 'take') appendTakes(previous, pointers, board.edges)
+    else {
+      const first = pointers[0]!
+      const x = Math.max(generator.x + nodeSize(generator).w + 80, ...board.nodes.filter(node => node.type === 'take').map(node => node.x + 380))
+      board.nodes.push({ id: `take_${first.takeId}`, type: 'take', ...first, takes: pointers, x, y: generator.y })
+      board.edges.push({ id: `output_${first.takeId}`, from: generator.id, to: `take_${first.takeId}` })
     }
     parseProjectUpdate({ title: row.title, nodes: board.nodes, edges: board.edges, viewport: row.viewport,
       expectedRevision: row.revision, clientMutationId: value.clientMutationId })

@@ -73,11 +73,14 @@ export interface ReferenceNode extends CanvasNodeBase {
   name: string
 }
 
-/** one render result on the board */
+export interface TakePointer { takeId: string; generationId: string }
+
+/** A result card keeps the shown take and, for new cards, all its generator’s takes. */
 export interface TakeNode extends CanvasNodeBase {
   type: 'take'
   takeId: string
   generationId: string
+  takes?: TakePointer[]
 }
 
 export type CanvasNode = GeneratorNode | ReferenceNode | TakeNode
@@ -88,6 +91,7 @@ export interface CanvasEdge {
   from: string
   to: string
   slot?: 'start' | 'end'
+  takeId?: string
 }
 
 export interface Viewport {

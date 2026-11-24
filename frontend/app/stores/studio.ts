@@ -22,6 +22,7 @@ import type {
   ReferenceNode,
 } from '~/entities/studio/types'
 import type { MentionAsset } from '~/entities/studio/prompt'
+import { appendTakes, takePointer, takePointers } from '~/entities/studio/takes'
 import { defaultDraft, priceCredits, videoModel } from '~/entities/studio/catalog'
 import { GENERATOR_W, nodeSize, takeBodySize, intersects } from '~/entities/studio/geometry'
 import {
@@ -179,7 +180,7 @@ export const useStudioStore = defineStore('studio', () => {
     if (draft.mode === 'image' ? !caps.imageQualities.includes(draft.imageQuality) : !caps.videoQualities.includes(draft.videoQuality)) return 'Choose a supported quality.'
     if (draft.mode === 'image' && !draft.prompt.trim()) return 'Add a prompt describing the image to create.'
     if (!draft.prompt.trim() && !references.length) return 'Add a prompt or reference first.'
-    if (references.some((edge) => !sourceMedia(projectId, edge.from))) return 'A connected reference is not available yet.'
+    if (references.some((edge) => !sourceMedia(projectId, edge.from, edge.takeId))) return 'A connected reference is not available yet.'
     const frames = references.filter((edge) => edge.slot)
     if (frames.length && !caps.referenceModes.includes('start-end')) return 'This model does not support start/end frames.'
     if (references.some((edge) => !edge.slot) && !caps.referenceModes.includes('images')) return 'This model does not support reference images.'
@@ -467,7 +468,7 @@ export const useStudioStore = defineStore('studio', () => {
 
   function deleteProject(id: string) {
     projects.value = projects.value.filter((p) => p.id !== id)
-    generations.value = generations.value.filter((g) => g.projectId !== id || projects.value.some((p) => p.nodes.some((node) => node.type === 'take' && node.generationId === g.id)))
+    generations.value = generations.value.filter((g) => g.projectId !== id || projects.value.some((p) => p.nodes.some((node) => node.type === 'take' && takePointers(node).some((take) => take.generationId === g.id))))
   }
 
   /* ------------------------------- canvas -------------------------------- */
@@ -693,7 +694,7 @@ export const useStudioStore = defineStore('studio', () => {
     generator.draft.prompt = inserted.text
     return { ok: true as const, ...inserted, nodeId: node.id }
   }
-  function sourceMedia(projectId: string, nodeId: string) {
+  function sourceMedia(projectId: string, nodeId: string, pinnedTakeId?: string) {
     const node = project(projectId)?.nodes.find((n) => n.id === nodeId)
     if (workspace.live && node?.type === 'reference' && !node.assetId) return null
     if (node?.type === 'reference')
@@ -704,7 +705,8 @@ export const useStudioStore = defineStore('studio', () => {
         handle: referenceHandle(node),
       }
     if (node?.type !== 'take') return null
-    const found = findTake(node.takeId)
+    const selected = takePointer(node, pinnedTakeId)
+    const found = selected && findTake(selected.takeId)
     if (!found || found.take.status !== 'done' || (workspace.live && !found.take.assetId)) return null
     const url = found.generation.draft.mode === 'image' ? found.take.url : found.take.posterUrl
     return url
@@ -722,10 +724,12 @@ export const useStudioStore = defineStore('studio', () => {
     fromId: string,
     toId: string,
     slot?: 'start' | 'end',
+    takeId?: string,
+    ignoreEdgeId?: string,
   ) {
     const target = project(projectId)
     const to = target?.nodes.find((n) => n.id === toId)
-    if (!target || !sourceMedia(projectId, fromId) || to?.type !== 'generator')
+    if (!target || !sourceMedia(projectId, fromId, takeId) || to?.type !== 'generator')
       return 'Connect an image or a finished result to a generator.'
     const source = target.nodes.find((node) => node.id === fromId)
     const caps = capabilitiesForModel(generationCapabilities.value, to.draft)
@@ -740,10 +744,11 @@ export const useStudioStore = defineStore('studio', () => {
       if (id === fromId) return true
       if (seen.has(id)) return false
       seen.add(id)
-      return target.edges.filter((e) => e.from === id).some((e) => reachesSource(e.to))
+      return target.edges.filter((e) => e.from === id && e.id !== ignoreEdgeId).some((e) => reachesSource(e.to))
     }
     if (reachesSource(toId)) return 'This connection would create a loop.'
-    const other = target.edges.filter((e) => e.to === toId && e.from !== fromId)
+    const selectedTakeId = source?.type === 'take' ? (takeId ?? source.takeId) : undefined
+    const other = target.edges.filter((e) => e.to === toId && e.id !== ignoreEdgeId && (e.from !== fromId || e.takeId !== selectedTakeId))
     if (
       to.draft.mode === 'video' &&
       (slot ? other.some((e) => !e.slot) : other.some((e) => e.slot))
@@ -760,10 +765,13 @@ export const useStudioStore = defineStore('studio', () => {
     toId: string,
     slot?: 'start' | 'end',
     record = true,
+    pinnedTakeId?: string,
   ): boolean {
     const target = project(projectId)
-    if (!target || connectionError(projectId, fromId, toId, slot)) return false
-    if (target.edges.some((e) => e.from === fromId && e.to === toId && e.slot === slot))
+    const source = target?.nodes.find((node) => node.id === fromId)
+    const takeId = source?.type === 'take' ? (pinnedTakeId ?? source.takeId) : undefined
+    if (!target || connectionError(projectId, fromId, toId, slot, takeId)) return false
+    if (target.edges.some((e) => e.from === fromId && e.to === toId && e.slot === slot && e.takeId === takeId))
       return false
     if (record) checkpoint(projectId)
     target.edges = target.edges.filter(
@@ -771,11 +779,47 @@ export const useStudioStore = defineStore('studio', () => {
         !(
           e.to === toId &&
           ((slot && e.slot === slot) ||
-            (e.from === fromId && Boolean(e.slot) !== Boolean(slot)))
+            (e.from === fromId && e.takeId === takeId && Boolean(e.slot) !== Boolean(slot)))
         ),
     )
-    target.edges.push({ id: makeId('edge'), from: fromId, to: toId, slot })
+    target.edges.push({ id: makeId('edge'), from: fromId, to: toId, slot, ...(takeId ? { takeId } : {}) })
     return true
+  }
+
+  function reconnect(projectId: string, edgeId: string, toId: string, slot?: 'start' | 'end'): string | null {
+    const target = project(projectId)
+    const edge = target?.edges.find((item) => item.id === edgeId)
+    if (!target || !edge) return 'This connection is no longer available.'
+    if (edge.to === toId && edge.slot === slot) return null
+    const error = connectionError(projectId, edge.from, toId, slot, edge.takeId, edge.id)
+    if (error) return error
+    if (target.edges.some((item) => item.id !== edge.id && item.to === toId && (slot
+      ? item.slot === slot
+      : item.from === edge.from && !item.slot && item.takeId === edge.takeId))) return 'This input is already connected.'
+    checkpoint(projectId)
+    edge.to = toId
+    edge.slot = slot
+    return null
+  }
+
+  function showTake(projectId: string, nodeId: string, takeId: string): boolean {
+    const target = project(projectId)
+    const node = target?.nodes.find((item) => item.id === nodeId)
+    if (!target || node?.type !== 'take') return false
+    const pointer = takePointer(node, takeId)
+    if (!pointer || !findTake(pointer.takeId)) return false
+    for (const edge of target.edges) if (edge.from === node.id && !edge.takeId) edge.takeId = node.takeId
+    Object.assign(node, pointer)
+    return true
+  }
+
+  function stepTake(projectId: string, nodeId: string, delta: number) {
+    const node = project(projectId)?.nodes.find((item) => item.id === nodeId)
+    if (node?.type !== 'take') return false
+    const takes = takePointers(node).filter((take) => findTake(take.takeId))
+    if (takes.length < 2) return false
+    const at = takes.findIndex((take) => take.takeId === node.takeId)
+    return showTake(projectId, nodeId, takes[(at + delta + takes.length) % takes.length]!.takeId)
   }
 
   function freePosition(id: string, x: number, y: number, w: number, h: number) {
@@ -801,12 +845,13 @@ export const useStudioStore = defineStore('studio', () => {
     sourceId: string,
     mode: Mode,
     at?: { x: number; y: number },
+    pinnedTakeId?: string,
   ) {
     const target = project(id)
     const source = target?.nodes.find((n) => n.id === sourceId)
-    if (!source || !sourceMedia(id, sourceId)) return null
+    if (!source || !sourceMedia(id, sourceId, pinnedTakeId)) return null
     const aspect =
-      source.type === 'take' ? findTake(source.takeId)?.generation.draft.aspect : undefined
+      source.type === 'take' ? findTake(pinnedTakeId ?? source.takeId)?.generation.draft.aspect : undefined
     const position =
       at ??
       freePosition(
@@ -818,18 +863,18 @@ export const useStudioStore = defineStore('studio', () => {
       )
     const node = addGeneratorNode(id, position.x, position.y, mode)
     if (source.type === 'take') {
-      const previous = findTake(source.takeId)?.generation.draft
+      const previous = findTake(pinnedTakeId ?? source.takeId)?.generation.draft
       if (previous?.mode === mode) node.draft = { ...previous, prompt: '', referenceId: null }
     }
-    connect(id, sourceId, node.id, undefined, false)
+    connect(id, sourceId, node.id, undefined, false, pinnedTakeId)
     return node
   }
   function restoreTakeNode(projectId: string, takeId: string, at: { x: number; y: number }) {
     const target = project(projectId)
     const found = findTake(takeId)
     if (!target || !found || found.generation.projectId !== projectId) return null
-    const existing = target.nodes.find((n) => n.type === 'take' && n.takeId === takeId)
-    if (existing) return existing
+    const existing = target.nodes.find((n) => n.type === 'take' && takePointers(n).some((take) => take.takeId === takeId))
+    if (existing) { showTake(projectId, existing.id, takeId); return existing }
     const size = takeBodySize(found.generation.draft.aspect)
     const node: TakeNode = {
       id: makeId('node'),
@@ -884,7 +929,7 @@ export const useStudioStore = defineStore('studio', () => {
               (n.handle !== undefined && typeof n.handle !== 'string'))) ||
           (n.title !== undefined && typeof n.title !== 'string') ||
           (n.type === 'generator' && typeof n.draft?.prompt !== 'string') ||
-          (n.type === 'take' && !findTake(n.takeId)),
+          (n.type === 'take' && (!findTake(n.takeId) || (n.takes !== undefined && (!Array.isArray(n.takes) || !n.takes.length || n.takes.some((take) => !take || findTake(take.takeId)?.generation.id !== take.generationId))))),
       )
     )
       return []
@@ -1011,7 +1056,10 @@ export const useStudioStore = defineStore('studio', () => {
   function connectedReferences(projectId: string, generatorId: string) {
     return (project(projectId)?.edges ?? [])
       .filter((e) => e.to === generatorId && !e.slot)
-      .flatMap((e) => sourceMedia(projectId, e.from) ?? [])
+      .flatMap((e) => {
+        const media = sourceMedia(projectId, e.from, e.takeId)
+        return media ? [{ ...media, edgeId: e.id }] : []
+      })
   }
   function generationQuote(projectId: string, generatorId: string) {
     const target = project(projectId)
@@ -1148,38 +1196,17 @@ export const useStudioStore = defineStore('studio', () => {
 
     generations.value.unshift(generation)
 
-    /* lay take nodes out in a row to the right of the generator,
-       after its existing outputs (mirrors the reference studio) */
-    const existingOutputs = target.nodes.filter(
-      (n) =>
-        n.type === 'take' && target.edges.some((e) => e.from === generatorId && e.to === n.id),
-    )
-    const body = takeBodySize(generation.draft.aspect)
-    let nextX =
-      existingOutputs.length > 0
-        ? Math.max(
-            ...existingOutputs.map(
-              (n) =>
-                n.x +
-                nodeSize(
-                  n,
-                  n.type === 'take' ? findTake(n.takeId)?.generation.draft.aspect : undefined,
-                ).w,
-            ),
-          ) + SPAWN_GAP
-        : generator.x + nodeSize(generator).w + SPAWN_OFFSET
-
-    for (const take of generation.takes) {
+    const pointers = generation.takes.map((take) => ({ takeId: take.id, generationId }))
+    const previous = [...target.nodes].reverse().find((node) => node.type === 'take' && target.edges.some((edge) => edge.from === generatorId && edge.to === node.id))
+    if (previous?.type === 'take') appendTakes(previous, pointers, target.edges)
+    else {
+      const body = takeBodySize(generation.draft.aspect)
       const node: TakeNode = {
-        id: makeId('node'),
-        type: 'take',
-        takeId: take.id,
-        generationId,
-        ...freePosition(projectId, nextX, generator.y, body.w, body.h + 2),
+        id: makeId('node'), type: 'take', ...pointers[0]!, takes: pointers,
+        ...freePosition(projectId, generator.x + nodeSize(generator).w + SPAWN_OFFSET, generator.y, body.w, body.h + 2),
       }
       target.nodes.push(node)
       target.edges.push({ id: makeId('edge'), from: generatorId, to: node.id })
-      nextX += body.w + SPAWN_GAP
     }
 
     simulate(generations.value[0]!)
@@ -1387,6 +1414,9 @@ export const useStudioStore = defineStore('studio', () => {
     mentionAsset,
     promptReferenceError,
     sourceMedia,
+    showTake,
+    stepTake,
+    reconnect,
     connectionError,
     freePosition,
     continueFrom,

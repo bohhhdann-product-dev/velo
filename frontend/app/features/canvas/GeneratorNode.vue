@@ -92,7 +92,7 @@ function update(patch: Partial<GeneratorNode['draft']>) {
 function frame(slot: 'start' | 'end') {
   const p = studio.project(props.projectId)
   const edge = p?.edges.find((e) => e.to === props.node.id && e.slot === slot)
-  return edge ? studio.sourceMedia(props.projectId, edge.from) : null
+  return edge ? studio.sourceMedia(props.projectId, edge.from, edge.takeId) : null
 }
 function clearFrame(slot: 'start' | 'end') {
   const edge = studio
@@ -142,13 +142,6 @@ const blocked = computed(() => {
   return ''
 })
 
-function disconnectReference(referenceId: string) {
-  const project = studio.project(props.projectId)
-  const edge = project?.edges.find(
-    (e) => e.from === referenceId && e.to === props.node.id && !e.slot,
-  )
-  if (edge) studio.disconnect(props.projectId, edge.id)
-}
 </script>
 
 <template>
@@ -174,11 +167,11 @@ function disconnectReference(referenceId: string) {
         >
       </div>
       <div class="reference-strip" @pointerdown.stop @wheel.stop>
-        <div v-for="ref in references" :key="ref.id" class="reference-thumb" :title="ref.name">
+        <div v-for="ref in references" :key="ref.edgeId" class="reference-thumb" :title="ref.name">
           <img :src="ref.url" :alt="ref.name" draggable="false" />
           <button
             :aria-label="`Disconnect ${ref.name}`"
-            @click.stop="disconnectReference(ref.id)"
+            @click.stop="studio.disconnect(projectId, ref.edgeId)"
           >
             <X class="size-2.5" />
           </button>
@@ -339,11 +332,10 @@ function disconnectReference(referenceId: string) {
         :style="{ top: `${inPort(node).y - node.y - 8}px` }"
         data-port="in"
         :data-node-id="node.id"
-        :disabled="!supportsReferences || hasFrames || references.length >= referenceLimit"
+        :aria-disabled="!supportsReferences || hasFrames || references.length >= referenceLimit"
         aria-label="Choose reference input"
         title="Choose a reference · or drop a connection here"
-        @pointerdown.stop
-        @click.stop="$emit('pickReference')"
+        @click.stop="supportsReferences && !hasFrames && references.length < referenceLimit && $emit('pickReference')"
       />
       <button
         v-for="slot in supportsFrames ? (['start', 'end'] as const) : []"
@@ -353,10 +345,9 @@ function disconnectReference(referenceId: string) {
         data-port="in"
         :data-slot="slot"
         :data-node-id="node.id"
-        :disabled="references.length > 0"
+        :aria-disabled="references.length > 0"
         :aria-label="`Choose ${slot} frame`"
-        @pointerdown.stop
-        @click.stop="$emit('pickReference', slot)"
+        @click.stop="!references.length && $emit('pickReference', slot)"
       />
       <span
         class="node-port output-port"

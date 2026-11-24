@@ -63,3 +63,20 @@ test('requires revision and mutation identity for updates and deletes', () => {
   assert.throws(() => parseProjectDelete({ expectedRevision: 1 }), { statusCode: 400 })
   assert.equal(parseProjectDelete({ expectedRevision: 1, clientMutationId: 'delete' }).expectedRevision, 1)
 })
+
+
+test('round trips grouped results and exact edge pins; rejects forged membership', () => {
+  const first = { takeId: 't1', generationId: 'run1' }, second = { takeId: 't2', generationId: 'run2' }
+  const result = { id: 'result', type: 'take', x: 500, y: 0, ...second, takes: [first, second] }
+  const edge = { id: 'input', from: 'result', to: generator.id, takeId: first.takeId }
+  const document = { ...project, nodes: [generator, result], edges: [edge] }
+  const restored = parseProjectCreate(JSON.parse(JSON.stringify(document)))
+  assert.deepEqual(restored.nodes[1], result)
+  assert.equal(restored.edges[0]!.takeId, first.takeId)
+  assert.equal(parseProjectCreate({ ...document, edges: [edge, { ...edge, id: 'second', takeId: second.takeId }] }).edges.length, 2)
+  invalid({ ...document, edges: [{ ...edge, takeId: 'not-held' }] })
+  invalid({ ...document, nodes: [generator, { ...result, takeId: 'not-held' }] })
+  invalid({ ...document, nodes: [generator, { ...result, generationId: 'wrong-run' }] })
+  invalid({ ...document, nodes: [generator, { ...result, takes: [first, first, second] }] })
+  invalid({ ...document, nodes: [generator, { ...result, takes: [] }] })
+})

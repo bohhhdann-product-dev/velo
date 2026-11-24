@@ -19,7 +19,7 @@ export async function retireUnusedGenerations(tx: postgres.TransactionSql, owner
   const retired = await tx`UPDATE generations g SET deleted_at = now() WHERE g.owner_id = ${ownerId} AND g.deleted_at IS NULL
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.deleted_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.board->'nodes') n
-      WHERE p.owner_id = ${ownerId} AND p.deleted_at IS NULL AND n->>'generationId' = g.id::text)
+      WHERE p.owner_id = ${ownerId} AND p.deleted_at IS NULL AND (n->>'generationId' = g.id::text OR EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(n->'takes', '[]'::jsonb)) held WHERE held->>'generationId' = g.id::text)))
     RETURNING g.id`
   for (const generation of retired) {
     const cancelled = await tx`UPDATE generation_takes SET status = 'failed', reserved_bytes = 0, error_code = 'project_deleted', error_message = 'The project was deleted.', lease_token = NULL, lease_until = NULL
