@@ -780,7 +780,7 @@ export const useStudioStore = defineStore('studio', () => {
     if (reachesSource(toId)) return 'This connection would create a loop.'
     const selectedTakeId = source?.type === 'take' ? (takeId ?? source.takeId) : undefined
     const other = target.edges.filter((e) => e.to === toId && e.id !== ignoreEdgeId && !((slot && e.slot === slot)
-      || (e.from === fromId && e.takeId === selectedTakeId && Boolean(e.slot) !== Boolean(slot))))
+      || (e.from === fromId && (source?.type === 'take' ? e.takeId ?? source.takeId : undefined) === selectedTakeId && Boolean(e.slot) !== Boolean(slot))))
     if (
       to.draft.mode === 'video' &&
       !caps.mixedFrames &&
@@ -788,7 +788,7 @@ export const useStudioStore = defineStore('studio', () => {
     )
       return 'Use references or start/end frames. Disconnect the other inputs first.'
     const limit = referenceLimit(to.draft)
-    const candidate = [...other.filter(edge => !(edge.from === fromId && edge.takeId === selectedTakeId && edge.slot === slot)),
+    const candidate = [...other.filter(edge => !(edge.from === fromId && (source?.type === 'take' ? edge.takeId ?? source.takeId : undefined) === selectedTakeId && edge.slot === slot)),
       { id: 'candidate', from: fromId, to: toId, slot, ...(selectedTakeId ? { takeId: selectedTakeId } : {}) }]
     if ((to.draft.mode === 'video' ? generatorInputState(projectId, toId, candidate).count : candidate.length) > limit)
       return `This model accepts up to ${limit} references.`
@@ -806,7 +806,7 @@ export const useStudioStore = defineStore('studio', () => {
     const source = target?.nodes.find((node) => node.id === fromId)
     const takeId = source?.type === 'take' ? (pinnedTakeId ?? source.takeId) : undefined
     if (!target || connectionError(projectId, fromId, toId, slot, takeId)) return false
-    if (target.edges.some((e) => e.from === fromId && e.to === toId && e.slot === slot && e.takeId === takeId))
+    if (target.edges.some((e) => e.from === fromId && e.to === toId && e.slot === slot && (source?.type === 'take' ? e.takeId ?? source.takeId : undefined) === takeId))
       return false
     if (record) checkpoint(projectId)
     target.edges = target.edges.filter(
@@ -814,7 +814,7 @@ export const useStudioStore = defineStore('studio', () => {
         !(
           e.to === toId &&
           ((slot && e.slot === slot) ||
-            (e.from === fromId && e.takeId === takeId && Boolean(e.slot) !== Boolean(slot)))
+            (e.from === fromId && (source?.type === 'take' ? e.takeId ?? source.takeId : undefined) === takeId && Boolean(e.slot) !== Boolean(slot)))
         ),
     )
     target.edges.push({ id: makeId('edge'), from: fromId, to: toId, slot, ...(takeId ? { takeId } : {}) })
@@ -826,14 +826,17 @@ export const useStudioStore = defineStore('studio', () => {
     const edge = target?.edges.find((item) => item.id === edgeId)
     if (!target || !edge) return 'This connection is no longer available.'
     if (edge.to === toId && edge.slot === slot) return null
-    const error = connectionError(projectId, edge.from, toId, slot, edge.takeId, edge.id)
+    const source = target.nodes.find((node) => node.id === edge.from)
+    const takeId = source?.type === 'take' ? edge.takeId ?? source.takeId : undefined
+    const error = connectionError(projectId, edge.from, toId, slot, takeId, edge.id)
     if (error) return error
     if (target.edges.some((item) => item.id !== edge.id && item.to === toId && (slot
       ? item.slot === slot
-      : item.from === edge.from && !item.slot && item.takeId === edge.takeId))) return 'This input is already connected.'
+      : item.from === edge.from && !item.slot && (source?.type === 'take' ? item.takeId ?? source.takeId : undefined) === takeId))) return 'This input is already connected.'
     checkpoint(projectId)
     edge.to = toId
     edge.slot = slot
+    if (takeId) edge.takeId = takeId
     return null
   }
 

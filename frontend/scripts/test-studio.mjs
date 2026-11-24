@@ -717,6 +717,15 @@ try {
   const continued = groupedStore.continueFrom(groupedProjectId, resultCard.id, 'video')
   const pinned = groupedProject().edges.find(edge => edge.from === resultCard.id && edge.to === continued.id)
   assert.equal(pinned.takeId, chosen)
+  delete pinned.takeId // Legacy persisted edges predate explicit take pins.
+  assert.equal(groupedStore.connect(groupedProjectId, resultCard.id, continued.id), false, 'Legacy connection remains a no-op')
+  assert.equal(groupedStore.connectedReferences(groupedProjectId, continued.id).length, 1)
+  const legacyTarget = groupedStore.addGeneratorNode(groupedProjectId, 5000, 1000, 'video')
+  assert.equal(groupedStore.connect(groupedProjectId, resultCard.id, legacyTarget.id), true)
+  const legacyHistory = groupedStore.history[groupedProjectId].past.length
+  assert.equal(groupedStore.reconnect(groupedProjectId, pinned.id, legacyTarget.id), 'This input is already connected.')
+  assert.equal(groupedStore.history[groupedProjectId].past.length, legacyHistory, 'Legacy reconnect detects the same explicit take without changing undo')
+  groupedStore.removeNode(groupedProjectId, legacyTarget.id)
   assert.equal(groupedStore.stepTake(groupedProjectId, resultCard.id, 1), true)
   assert.notEqual(resultCard.takeId, chosen)
   assert.equal(groupedStore.connectedReferences(groupedProjectId, continued.id)[0].url, `/test/${chosen}.png`)
