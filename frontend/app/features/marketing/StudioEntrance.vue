@@ -4,8 +4,24 @@ import { SignIn, SignUp } from '@clerk/nuxt/components'
 import { ArrowLeft } from 'lucide-vue-next'
 import '~/assets/css/public.css'
 // This screen renders outside NuxtPage while authentication is pending.
-const route = useRouter().currentRoute
+const router = useRouter()
+const route = router.currentRoute
 const signingUp = computed(() => route.value.query.auth === 'sign-up')
+// Keep deep-link context through either Clerk form. The hash belongs to Clerk's
+// current authentication step and must not be copied into the workspace URL.
+const destinationQuery = computed(() => {
+  const query = { ...route.value.query }
+  delete query.auth
+  return query
+})
+const destinationUrl = computed(() => router.resolve({
+  path: route.value.path,
+  query: destinationQuery.value,
+}).href)
+const signUpUrl = computed(() => router.resolve({
+  path: route.value.path,
+  query: { ...destinationQuery.value, auth: 'sign-up' },
+}).href)
 const appearance = {
   variables: {
     colorPrimary: '#30d158',
@@ -46,16 +62,16 @@ const appearance = {
           v-if="signingUp"
           :key="`up:${route.path}`"
           routing="hash"
-          :sign-in-url="route.path"
-          :force-redirect-url="route.path"
+          :sign-in-url="destinationUrl"
+          :force-redirect-url="destinationUrl"
           :appearance="appearance"
         />
         <SignIn
           v-else
           :key="`in:${route.path}`"
           routing="hash"
-          :sign-up-url="`${route.path}?auth=sign-up`"
-          :force-redirect-url="route.path"
+          :sign-up-url="signUpUrl"
+          :force-redirect-url="destinationUrl"
           :appearance="appearance"
         />
         <p class="entrance-preview">

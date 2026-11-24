@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { ArrowUpRight } from 'lucide-vue-next'
 import type { LegalAcceptanceStatus } from '~/entities/legal/acceptance'
 import { LEGAL_LINKS } from '~/entities/legal/routes'
@@ -12,6 +12,7 @@ const props = defineProps<{ status: LegalAcceptanceStatus; notice?: string }>()
 const emit = defineEmits<{ accepted: []; stale: [] }>()
 const workspace = useWorkspaceStore()
 const checked = shallowRef(false)
+const title = useTemplateRef<HTMLHeadingElement>('title')
 const client = createLegalAcceptanceClient(workspace.request, () => workspace.sessionVersion)
 const { pending, error } = client
 const draft = computed(() => props.status.release.status === 'draft')
@@ -19,6 +20,10 @@ const documents = computed(() => props.status.release.documents.filter(document 
   LEGAL_LINKS.some(link => link.path === document.path),
 ))
 const snapshotUrl = computed(() => `/legal/releases/${encodeURIComponent(props.status.release.contentHash)}`)
+
+// The gate replaces an async loading or sign-in screen. Move focus to the new
+// step so keyboard and screen-reader users know what is required next.
+onMounted(() => title.value?.focus())
 
 watch([() => props.status.release.contentHash, () => workspace.sessionVersion], () => {
   checked.value = false
@@ -41,7 +46,7 @@ async function submit() {
     <VelaBrand class="acceptance-brand" />
     <header class="acceptance-header">
       <p class="acceptance-status">{{ draft ? 'Draft policies · not in effect' : 'Vela policies' }}</p>
-      <h1 id="acceptance-title" class="acceptance-title">{{ draft ? 'Review the draft policies' : 'Before you open your studio' }}</h1>
+      <h1 id="acceptance-title" ref="title" tabindex="-1" class="acceptance-title">{{ draft ? 'Review the draft policies' : 'Before you open your studio' }}</h1>
       <p class="acceptance-intro">{{ draft
         ? 'These documents are a preview for local testing. Acknowledging them does not make them binding terms or waive your statutory rights.'
         : 'Please review the documents below before continuing to Vela.' }}</p>

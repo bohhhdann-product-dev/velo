@@ -45,6 +45,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:studio
       - run: pnpm test:live
+      - run: pnpm test:onboarding
       - run: pnpm test:admin
       - run: pnpm test:legal
       - run: pnpm test:help

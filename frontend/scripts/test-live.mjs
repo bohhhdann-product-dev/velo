@@ -1381,3 +1381,42 @@ assert.equal(tokenWallet.error, '')
 assert.equal(tokenWallet.loading, false)
 globalThis.fetch = originalFetch
 console.log('PASS: token checkout lost-response idempotence, server-only credits, stale-wallet protection, repeated confirmation and account-switch isolation')
+
+// Editing one canvas must not serialize other projects. Keep the synchronous
+// save/recovery contract and rebind tracking when a project is reloaded.
+setActivePinia(createPinia())
+const isolatedWorkspace = useWorkspaceStore(), isolatedStudio = useStudioStore()
+isolatedWorkspace.live = true
+let inactiveReads = 0
+const activeCanvas = structuredClone(project)
+const inactiveCanvas = { ...structuredClone(project), id: 'inactive',
+  get title() { inactiveReads++; return 'Inactive canvas' },
+}
+isolatedStudio.hydrateLive([activeCanvas, inactiveCanvas], [])
+inactiveReads = 0
+isolatedStudio.moveNode('p', 'ref', 42, 24)
+assert.equal(inactiveReads, 0, 'dragging serializes only the changed project')
+const isolatedWrites = []
+isolatedWorkspace.request = async (path, options) => {
+  if (path === '/api/generations') return { generations: [] }
+  if (path === '/api/billing') return paidWallet
+  assert.equal(path, '/api/projects/p')
+  if (!options) return { project: { ...structuredClone(project), title: 'Reloaded', revision: 5 } }
+  isolatedWrites.push(structuredClone(options.body))
+  return { project: { ...structuredClone(project), ...options.body, revision: options.body.expectedRevision + 1 } }
+}
+await isolatedStudio.retryProjectSave('p')
+assert.equal(isolatedWrites.at(-1).nodes[0].x, 42, 'immediate flush sees the latest drag position')
+assert.equal(isolatedWrites.at(-1).nodes[0].y, 24)
+const retiredCanvas = isolatedStudio.project('p')
+await isolatedStudio.reloadProject('p')
+inactiveReads = 0
+isolatedStudio.renameProject('p', 'Edited replacement')
+await isolatedStudio.retryProjectSave('p')
+assert.equal(isolatedWrites.at(-1).title, 'Edited replacement', 'reloaded project keeps autosave tracking')
+assert.equal(inactiveReads, 0, 'reload and acknowledgement do not serialize unrelated projects')
+retiredCanvas.title = 'Retired object edit'
+assert.equal(isolatedStudio.saveStates.p.status, 'saved', 'replaced object no longer triggers saves')
+isolatedStudio.resetPrivate()
+isolatedStudio.$dispose()
+console.log('PASS: per-project persistence isolation, synchronous drag flush and reload subscription replacement')

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { useBillingStore } from '~/stores/billing'
@@ -44,6 +44,7 @@ function makeId(prefix: string): string {
 }
 
 const FAIL_RATE = 0.08
+const DEMO_TOKENS = 10_000
 
 const SPAWN_GAP = 28
 const SPAWN_OFFSET = 96
@@ -52,7 +53,7 @@ export const useStudioStore = defineStore('studio', () => {
   const workspace = useWorkspaceStore()
   const billing = useBillingStore()
   const live = computed(() => workspace.live)
-  const credits = ref(workspace.live ? 0 : 500)
+  const credits = ref(workspace.live ? 0 : DEMO_TOKENS)
   const tokens = computed(() => workspace.live ? billing.wallet?.availableTokens ?? 0 : credits.value)
   const projects = ref<Project[]>([])
   const generations = ref<Generation[]>([])
@@ -83,6 +84,7 @@ export const useStudioStore = defineStore('studio', () => {
   const generationPollError = ref('')
   const favoritePending = ref<Record<string, boolean>>({})
   let generationTimer: ReturnType<typeof setTimeout> | undefined
+  const simulationTimers = new Set<ReturnType<typeof setTimeout>>()
   let generationEpoch = 0
   let generationRequest = 0
   const copySnapshots = new Map<string, ReturnType<typeof projectPayload>>()
@@ -110,7 +112,7 @@ export const useStudioStore = defineStore('studio', () => {
     generations.value = []
     library.value = []
     history.value = {}
-    credits.value = workspace.live ? 0 : 500
+    credits.value = workspace.live ? 0 : DEMO_TOKENS
     generationSubmissions.value = {}
     favoritePending.value = {}
     generationCapabilities.value = { ...GENERATION_UNCONFIGURED }
@@ -118,7 +120,13 @@ export const useStudioStore = defineStore('studio', () => {
   function stopGenerationPolling() {
     generationEpoch++
     clearTimeout(generationTimer)
+    for (const timer of simulationTimers) clearTimeout(timer)
+    simulationTimers.clear()
     generationPollError.value = ''
+  }
+  onScopeDispose(stopGenerationPolling)
+  function resetDemoTokens() {
+    if (!workspace.live) credits.value = DEMO_TOKENS
   }
   function upsertGeneration(incoming: Generation) {
     const existing = generations.value.find((item) => item.id === incoming.id)
@@ -1040,6 +1048,14 @@ export const useStudioStore = defineStore('studio', () => {
   }
 
   function simulate(generation: Generation) {
+    const epoch = generationEpoch
+    function schedule(callback: () => void, delay: number) {
+      const timer = setTimeout(() => {
+        simulationTimers.delete(timer)
+        if (epoch === generationEpoch && !workspace.live) callback()
+      }, delay)
+      simulationTimers.add(timer)
+    }
     for (const take of generation.takes) {
       const startDelay = 500 + Math.random() * 1200
       const renderTime =
@@ -1047,10 +1063,10 @@ export const useStudioStore = defineStore('studio', () => {
           ? 2200 + Math.random() * 2600
           : 4200 + Math.random() * 4800
 
-      setTimeout(() => {
+      schedule(() => {
         if (take.status !== 'queued') return
         take.status = 'running'
-        setTimeout(() => {
+        schedule(() => {
           if (take.status !== 'running') return
           finishTake(take, generation)
         }, renderTime)
@@ -1336,6 +1352,7 @@ export const useStudioStore = defineStore('studio', () => {
     live,
     hydrateLive,
     resetPrivate,
+    resetDemoTokens,
     createProjectAsync,
     deleteProjectAsync,
     uploadLibraryItem,

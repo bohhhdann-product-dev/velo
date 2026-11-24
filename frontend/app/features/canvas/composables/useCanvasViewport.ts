@@ -81,19 +81,21 @@ export function useCanvasViewport(
       }
     }
     event.preventDefault()
-    // High-resolution trackpad scroll remains a pan, including fast vertical gestures.
-    const discreteWheel =
-      event.deltaMode !== 0 ||
-      (event.deltaX === 0 && Math.abs(event.deltaY) >= 100 && event.deltaY % 100 === 0)
-    if (event.ctrlKey || event.metaKey || discreteWheel) {
-      const delta = event.deltaMode === 1 ? event.deltaY * 20 : event.deltaY
+    // Wheel and trackpad share the same gestures; delta size does not identify hardware.
+    const unitX = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? container.value?.clientWidth ?? 1 : 1
+    const unitY = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? container.value?.clientHeight ?? 1 : 1
+    const dx = event.deltaX * unitX
+    const dy = event.deltaY * unitY
+    if (event.ctrlKey || event.metaKey) {
       zoomAt(
         screenPoint(event),
-        view.scale * Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.0015)),
+        view.scale * Math.exp(-dy * (event.ctrlKey ? 0.01 : 0.0015)),
       )
+    } else if (event.shiftKey) {
+      view.x -= dx || dy
     } else {
-      view.x -= event.deltaX
-      view.y -= event.deltaY
+      view.x -= dx
+      view.y -= dy
     }
   }
   watchEffect(() => {

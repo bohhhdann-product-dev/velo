@@ -599,4 +599,61 @@ for (const slot of ['start', 'end']) {
   assert.equal(JSON.stringify({ nodes: frameProject.nodes, edges: frameProject.edges, history: tags.history[frameProject.id] }), before, `${slot} re-selection is a no-op`)
 }
 console.log('PASS: repeated start/end frame selection preserves the connected card and undo history')
+
+// Timers from a retired demo must never complete or refund into the next workspace.
+const { useWorkspaceStore: useDemoWorkspaceStore } = await import('../app/stores/workspace.ts')
+const demoTimeout = globalThis.setTimeout, demoClearTimeout = globalThis.clearTimeout, demoRandom = Math.random
+let demoTimerId = 0
+const demoTimers = new Map()
+try {
+  globalThis.setTimeout = (callback) => { demoTimers.set(++demoTimerId, callback); return demoTimerId }
+  globalThis.clearTimeout = (timer) => { demoTimers.delete(timer) }
+  Math.random = () => 0
+  for (const transition of ['queued-reset', 'running-reset', 'hydrate-live', 'dispose']) {
+    setActivePinia(createPinia())
+    const workspace = useDemoWorkspaceStore(), demo = useStudioStore()
+    const canvas = demo.createProject('Retired mock job'), generator = canvas.nodes[0]
+    demo.updateDraft(canvas.id, generator.id, { prompt: 'A quiet scene', count: 1 })
+    assert.ok(demo.generateFromNode(canvas.id, generator.id).ok)
+    const take = demo.generations[0].takes[0]
+    if (transition === 'running-reset') {
+      const [timer, callback] = demoTimers.entries().next().value
+      demoTimers.delete(timer); callback()
+      assert.equal(take.status, 'running')
+    }
+    const retiredCallbacks = [...demoTimers.values()], retiredStatus = take.status
+    if (transition === 'hydrate-live') { workspace.live = true; demo.hydrateLive([], []) }
+    else if (transition === 'dispose') demo.$dispose()
+    else demo.resetPrivate()
+    const currentCredits = demo.credits
+    assert.equal(demoTimers.size, 0, `${transition}: scheduled mock work is cancelled`)
+    retiredCallbacks.forEach((callback) => callback())
+    assert.equal(demoTimers.size, 0, `${transition}: an already-queued callback cannot schedule more work`)
+    assert.equal(take.status, retiredStatus, `${transition}: retired result remains untouched`)
+    assert.equal(demo.credits, currentCredits, `${transition}: retired failure cannot refund current tokens`)
+    demo.resetDemoTokens()
+    assert.equal(demo.credits, workspace.live ? currentCredits : 10_000)
+    demo.$dispose()
+  }
+  setActivePinia(createPinia())
+  const demo = useStudioStore(), workspace = useDemoWorkspaceStore()
+  const canvas = demo.createProject('Try images and video')
+  demo.updateDraft(canvas.id, canvas.nodes[0].id, { prompt: 'An image', count: 1 })
+  assert.ok(demo.generateFromNode(canvas.id, canvas.nodes[0].id).ok)
+  const video = demo.addGeneratorNode(canvas.id, 800, 0, 'video')
+  demo.updateDraft(canvas.id, video.id, { prompt: 'A video', count: 1 })
+  assert.ok(demo.generateFromNode(canvas.id, video.id).ok, 'starting demo tokens cover both image and video')
+  demo.resetDemoTokens()
+  assert.equal(demo.credits, 10_000)
+  workspace.live = true
+  demo.hydrateLive([], [])
+  demo.resetDemoTokens()
+  assert.equal(demo.credits, 0, 'demo refill cannot grant live tokens')
+  demo.$dispose()
+} finally {
+  globalThis.setTimeout = demoTimeout
+  globalThis.clearTimeout = demoClearTimeout
+  Math.random = demoRandom
+}
+console.log('PASS: mock timer cancellation, stale callback isolation, demo image/video funding and live refill exclusion')
 await import('./test-studio-prompt.mjs')

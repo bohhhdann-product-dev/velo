@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Upload, ChevronRight, Layers, Zap } from 'lucide-vue-next'
+import { Upload, ChevronRight, Layers, Zap, RotateCcw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import ProjectSaveStatus from '~/features/workspace/ProjectSaveStatus.vue'
 import CanvasBoard from '~/features/canvas/CanvasBoard.vue'
@@ -146,9 +146,12 @@ function openTake(takeId: string) {
       <span class="canvas-label"><Layers class="size-3.5" /> Canvas</span>
       <div class="project-header-actions">
         <ProjectSaveStatus v-if="studio.live" :id="project.id" />
-        <span v-else class="credit-balance"
-          ><Zap class="size-3.5" />{{ studio.tokens }}<span>tokens</span></span
-        >
+        <template v-else>
+          <span class="credit-balance"><Zap class="size-3.5" />{{ studio.tokens }}<span>demo tokens</span></span>
+          <button type="button" class="rounded-md p-2 text-ink-2 hover:bg-surface-2 hover:text-ink-1 focus-visible:outline-2 focus-visible:outline-accent" title="Reset demo tokens" aria-label="Reset demo tokens" @click="studio.resetDemoTokens(); toast.success('Demo tokens reset')">
+            <RotateCcw class="size-3.5" />
+          </button>
+        </template>
       </div>
     </header>
     <div class="canvas-workspace">

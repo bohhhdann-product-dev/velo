@@ -87,6 +87,17 @@ async function input(el, value) {
   el.value = value; el.selectionStart = el.selectionEnd = value.length
   el.props.onInput({ target: el }); await nextTick()
 }
+async function typeRapidly(el, text, tickEvery) {
+  await input(el, '')
+  for (let index = 0; index < text.length; index++) {
+    el.value += text[index]
+    el.selectionStart = el.selectionEnd = el.value.length
+    el.props.onInput({ target: el })
+    if ((index + 1) % tickEvery === 0) await nextTick()
+  }
+  await nextTick()
+  assert.equal(el.value, text, `rapid input keeps every character (tick every ${tickEvery})`)
+}
 async function keydown(el, key, modifiers = {}) {
   const event = { key, target: el, defaultPrevented: false, ...modifiers,
     preventDefault() { this.defaultPrevented = true } }
@@ -94,6 +105,10 @@ async function keydown(el, key, modifiers = {}) {
   await nextTick()
   return event.defaultPrevented
 }
+const rapidPrompt = 'Slow cinematic push through the forest, soft sunlight, gentle leaves moving.'
+for (const tickEvery of [1, 3, Infinity]) await typeRapidly(fields()[0], rapidPrompt, tickEvery)
+assert.equal(node().draft.prompt, '', 'rapid demo typing stays local until commit')
+await input(fields()[0], '')
 assert.equal(await keydown(fields()[0], 'z', { metaKey: true }), false, 'ordinary native Undo remains available')
 assert.equal(buttons('Clear prompt').length, 0)
 await input(fields()[0], '  Uncommitted @\n')
@@ -164,6 +179,11 @@ workspace.request = async (path, options) => {
   return { project: { ...project, revision: options.body.expectedRevision + 1 } }
 }
 studio.hydrateLive([project], [])
+for (const tickEvery of [1, 3, Infinity]) {
+  await typeRapidly(fields()[1], rapidPrompt, tickEvery)
+  assert.equal(node().draft.prompt, rapidPrompt, 'live autosave sees the full rapid input')
+  assert.ok(fields().every((el) => el.value === rapidPrompt), 'inline and expanded prompts retain the same full text')
+}
 await input(fields()[1], 'Live scene')
 assert.equal(node().draft.prompt, 'Live scene', 'live edit reaches the store immediately')
 await studio.retryProjectSave(project.id)
@@ -175,4 +195,4 @@ await studio.retryProjectSave(project.id)
 assert.equal(saves.at(-1).nodes[0].draft.prompt, 'Live scene', 'undo is persisted too')
 app.unmount()
 studio.resetPrivate()
-console.log('PASS: mounted prompt clear, pending-edit commit, expanded editor sync, focus, mention dismissal, save payload, live autosave, keyboard undo/redo, selection restoration, typing/IME/graph-edit isolation')
+console.log('PASS: mounted rapid prompt input, pending-edit commit, clear, expanded editor sync, focus, mention dismissal, save payload, live autosave, keyboard undo/redo, selection restoration, typing/IME/graph-edit isolation')
