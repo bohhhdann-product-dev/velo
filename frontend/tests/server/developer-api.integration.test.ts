@@ -8,6 +8,7 @@ import { createApp, createRouter, toNodeListener } from 'h3'
 import { migrate } from '../../scripts/migrate.mjs'
 import { closeDb, getDb } from '../../server/utils/db'
 import { SCOPES, createCredential, listCredentials, revokeCredential, authenticateCredential } from '../../server/services/developer/credentials'
+import { developerOperation } from '../../server/services/developer/operations'
 import { createProject } from '../../server/services/projects'
 import { parseProjectCreate } from '../../server/utils/project-validation'
 import apiRoute from '../../server/api/v1/[...path]'
@@ -111,6 +112,58 @@ test('developer API isolates owners, enforces policy and revocation, bounds requ
       assert.equal(ledger!.count, 0, 'Read balance/quote does not grant or reserve tokens')
       assert.equal((await req(`projects/${aProject.id}/generations`, alice.token, 'POST', {})).status, 404)
       assert.equal((await req(`assets/${aAsset}/file`)).status, 404)
+    })
+    await t.test('generator page and revision share one snapshot across concurrent saves and deletion', async () => {
+      const project = await makeProject('alice')
+      // A test-only view pauses revision evaluation after the reader has its snapshot.
+      // The writer then commits before evaluation continues. The former two-query
+      // implementation deterministically returned old revision + new/empty generators.
+      const control = await db.reserve()
+      const lockId = 482913
+      await db`ALTER TABLE projects RENAME TO snapshot_projects`
+      await db.unsafe(`CREATE FUNCTION pause_revision(value integer) RETURNS integer AS $$
+        BEGIN PERFORM pg_advisory_xact_lock(${lockId}); RETURN value; END;
+        $$ LANGUAGE plpgsql VOLATILE`)
+      await db`CREATE VIEW projects AS SELECT id, owner_id, title, board, viewport,
+        pause_revision(revision) AS revision, created_at, updated_at, deleted_at FROM snapshot_projects`
+      try {
+        for (const deleting of [false, true]) {
+          await control`SELECT pg_advisory_lock(${lockId})`
+          const pending = developerOperation('alice', 'GET', `projects/${project.id}/generators`, { limit: 1 })
+            .then(result => ({ result }), error => ({ error }))
+          try {
+            const deadline = Date.now() + 5000
+            for (;;) {
+              const [waiting] = await db`SELECT EXISTS(SELECT 1 FROM pg_locks
+                WHERE locktype = 'advisory' AND objid = ${lockId} AND NOT granted) AS blocked`
+              if (waiting!.blocked) break
+              assert.ok(Date.now() < deadline, 'Reader must reach the deterministic snapshot barrier')
+              await new Promise(resolve => setTimeout(resolve, 10))
+            }
+            if (deleting) await db`UPDATE snapshot_projects SET deleted_at = now() WHERE id = ${project.id}`
+            else await db`UPDATE snapshot_projects SET revision = revision + 1,
+              board = jsonb_set(board, '{nodes,0,id}', '"gen2"') WHERE id = ${project.id}`
+          } finally {
+            await control`SELECT pg_advisory_unlock(${lockId})`
+          }
+          const outcome = await pending
+          if ('error' in outcome) throw outcome.error
+          assert.deepEqual(outcome.result, { revision: deleting ? 2 : 1, nextOffset: null,
+            items: [{ id: deleting ? 'gen2' : 'gen1', modelId: 'seedream-5-pro', mode: 'image' }] })
+        }
+        await assert.rejects(developerOperation('alice', 'GET', `projects/${project.id}/generators`, {}), { statusCode: 404 })
+        await db`UPDATE snapshot_projects SET deleted_at = NULL, board = '{"nodes":[],"edges":[]}'::jsonb WHERE id = ${project.id}`
+        assert.deepEqual(await developerOperation('alice', 'GET', `projects/${project.id}/generators`, {}),
+          { revision: 2, items: [], nextOffset: null })
+        assert.deepEqual(await developerOperation('alice', 'GET', `projects/${aProject.id}/generators`, { offset: 1 }),
+          { revision: 1, items: [], nextOffset: null })
+      } finally {
+        await control`SELECT pg_advisory_unlock_all()`
+        control.release()
+        await db`DROP VIEW projects`
+        await db`ALTER TABLE snapshot_projects RENAME TO projects`
+        await db`DROP FUNCTION pause_revision(integer)`
+      }
     })
     await t.test('blocked account, current legal gate and NSFW policy are enforced without provider calls', async () => {
       await db`UPDATE app_users SET blocked_at = now() WHERE id = 'alice'`

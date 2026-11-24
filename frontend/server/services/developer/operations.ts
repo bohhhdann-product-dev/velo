@@ -57,11 +57,19 @@ export async function developerOperation(ownerId: string, method: string, path: 
     return paged(rows, limit, offset)
   }
   const projectId = path.split('/')[1]!
-  const [project] = await db`SELECT revision FROM projects WHERE id = ${projectId} AND owner_id = ${ownerId} AND deleted_at IS NULL`
+  // One statement gives revision, existence and the bounded page the same MVCC snapshot.
+  // The scalar aggregate preserves existing projects with no generators or an empty page.
+  const [project] = await db`SELECT revision, (
+      SELECT coalesce(jsonb_agg(page.item ORDER BY page.position), '[]'::jsonb)
+      FROM (
+        SELECT jsonb_build_object('id', node->>'id', 'modelId', node->'draft'->>'modelId',
+          'mode', node->'draft'->>'mode') AS item, position
+        FROM jsonb_array_elements(projects.board->'nodes') WITH ORDINALITY AS n(node, position)
+        WHERE node->>'type' = 'generator'
+        ORDER BY position LIMIT ${limit + 1} OFFSET ${offset}
+      ) AS page
+    ) AS generators
+    FROM projects WHERE id = ${projectId} AND owner_id = ${ownerId} AND deleted_at IS NULL`
   if (!project) fail(404, 'not_found', 'Project not found.')
-  const rows = await db`SELECT node->>'id' AS id, node->'draft'->>'modelId' AS "modelId", node->'draft'->>'mode' AS mode
-    FROM projects, jsonb_array_elements(board->'nodes') WITH ORDINALITY AS n(node, position)
-    WHERE projects.id = ${projectId} AND owner_id = ${ownerId} AND deleted_at IS NULL AND node->>'type' = 'generator'
-    ORDER BY position LIMIT ${limit + 1} OFFSET ${offset}`
-  return { ...paged(rows, limit, offset), revision: project.revision }
+  return { ...paged(project.generators, limit, offset), revision: project.revision }
 }
