@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Image as ImageIcon, Clapperboard, Play, Plus, X } from 'lucide-vue-next'
+import { Image as ImageIcon, Clapperboard, Play, Plus, X, Volume2, VolumeX } from 'lucide-vue-next'
 import NodeFrame from './NodeFrame.vue'
 import PromptEditor from './PromptEditor.vue'
 import VPillMenu from '~/shared/ui/VPillMenu.vue'
@@ -40,6 +40,7 @@ const emit = defineEmits<{
 const studio = useStudioStore()
 const billing = useBillingStore()
 const capabilities = computed(() => capabilitiesForModel(studio.generationCapabilities, props.node.draft))
+const supportsSound = computed(() => props.node.draft.mode === 'video' && capabilities.value.sound)
 const submission = computed(() => studio.generationSubmissions[props.node.id])
 async function reloadCanvas() {
   try { await studio.reloadProject(props.projectId) }
@@ -115,11 +116,17 @@ const insufficientTokens = computed(() => price.value !== null && (!studio.live 
 
 const activeTakes = computed(() => studio.activeCount(props.projectId, props.node.id))
 const hasFrames = computed(() => Boolean(frame('start') || frame('end')))
+const inputState = computed(() => studio.generatorInputState(props.projectId, props.node.id))
+const mixedFrames = computed(() => props.node.draft.mode === 'video' && capabilities.value.mixedFrames)
+const exactFrames = computed(() => hasFrames.value && !inputState.value.approximate)
 const supportsFrames = computed(() => props.node.draft.mode === 'video' && (!studio.live || capabilities.value.referenceModes.includes('start-end')))
 const supportsReferences = computed(() => !studio.live || capabilities.value.referenceModes.includes('images'))
 const referenceLimit = computed(() =>
   studio.live ? (props.node.draft.mode === 'image' ? capabilities.value.maxImageReferences : capabilities.value.maxVideoReferences) : props.node.draft.mode === 'image' ? 6 : model.value.maxReferences,
 )
+const referencePickerDisabled = computed(() => !supportsReferences.value || (!mixedFrames.value && hasFrames.value)
+  || (!mixedFrames.value && references.value.length >= referenceLimit.value))
+const framePickerDisabled = computed(() => !supportsFrames.value || (!mixedFrames.value && references.value.length > 0))
 const blocked = computed(() => {
   if (studio.live) {
     if (submission.value?.status === 'submitting') return 'Submitting generation…'
@@ -128,9 +135,9 @@ const blocked = computed(() => {
     return studio.generationBlocked(props.projectId, props.node.id)
   }
   if (activeTakes.value) return 'Generation in progress'
-  if (references.value.length > referenceLimit.value)
+  if (inputState.value.count > referenceLimit.value)
     return `Remove extra references (maximum ${referenceLimit.value})`
-  if (frame('end') && !frame('start')) return 'Add a start image first'
+  if (!mixedFrames.value && frame('end') && !frame('start')) return 'Add a start image first'
   const mentionError = studio.promptReferenceError(
     props.projectId,
     props.node.id,
@@ -162,8 +169,8 @@ const blocked = computed(() => {
       <div class="field-heading">
         <span>References</span
         ><span
-          >{{ references.length }} /
-          {{ referenceLimit }}</span
+          >{{ node.draft.mode === 'video' ? inputState.count : references.length }} /
+          {{ referenceLimit }}{{ node.draft.mode === 'video' ? ' inputs' : '' }}</span
         >
       </div>
       <div class="reference-strip" @pointerdown.stop @wheel.stop>
@@ -178,8 +185,8 @@ const blocked = computed(() => {
         </div>
         <button
           class="add-reference"
-          :disabled="!supportsReferences || hasFrames || references.length >= referenceLimit"
-          :title="!supportsReferences ? 'This model does not support reference images.' : hasFrames ? 'Disconnect frame inputs to use references' : 'Choose an image'"
+          :disabled="referencePickerDisabled"
+          :title="!supportsReferences ? 'This model does not support reference images.' : !mixedFrames && hasFrames ? 'Disconnect frame inputs to use references' : 'Choose an image'"
           aria-label="Add a reference"
           @click.stop="$emit('pickReference')"
         >
@@ -199,8 +206,8 @@ const blocked = computed(() => {
       >
         <button
           class="frame-picker"
-          :disabled="!supportsFrames || references.length > 0"
-          :title="!supportsFrames ? 'This model does not support start/end frames.' : references.length ? 'Disconnect references to use frame inputs' : undefined"
+          :disabled="framePickerDisabled"
+          :title="!supportsFrames ? 'This model does not support start/end frames.' : !mixedFrames && references.length ? 'Disconnect references to use frame inputs' : undefined"
           @click="$emit('pickReference', slot)"
         >
           <span class="frame-thumbnail"
@@ -211,7 +218,8 @@ const blocked = computed(() => {
           <span
             >{{ slot === 'start' ? 'Start image' : 'End image'
             }}<small>{{
-              slot === 'start' ? 'Set the opening frame' : 'Optional closing frame'
+              slot === 'start' ? (inputState.approximate ? 'Starts close to it, not exactly' : 'Exact opening frame')
+                : (!mixedFrames && !frame('start') ? 'Add a start image first' : inputState.approximate || !frame('start') ? 'Ends close to it, not exactly' : 'Exact closing frame')
             }}</small></span
           >
         </button>
@@ -241,11 +249,16 @@ const blocked = computed(() => {
         label="Model"
         @update:model-value="update({ modelId: $event })"
       />
+      <button v-if="supportsSound" type="button" class="sound-toggle"
+        :aria-pressed="node.draft.sound !== false" @click="update({ sound: node.draft.sound === false })">
+        <component :is="node.draft.sound === false ? VolumeX : Volume2" class="size-3.5" aria-hidden="true" />
+        {{ node.draft.sound === false ? 'Sound off' : 'Sound on' }}
+      </button>
     </div>
     <div class="generator-settings" @pointerdown.stop>
       <div class="setting">
         <span>Format</span
-        ><span v-if="studio.live && hasFrames && node.draft.modelId.startsWith('seedance-2-')" class="fixed-parameter">From first frame</span><VPillMenu
+        ><span v-if="exactFrames && node.draft.modelId.startsWith('seedance-2-')" class="fixed-parameter">From first frame</span><VPillMenu
           v-else
           :model-value="node.draft.aspect"
           :options="aspectOptions"
@@ -313,7 +326,7 @@ const blocked = computed(() => {
     <div class="generator-footer" @pointerdown.stop>
       <span class="generation-note" :title="blocked || undefined"
         ><span v-if="activeTakes" class="busy-dot" />{{
-          submission?.status === 'unconfirmed' ? 'Request unconfirmed. Check its receipt; no new job will be submitted.' : activeTakes ? (studio.generationPollError || `Creating ${activeTakes} outputs`) : blocked || submission?.message || 'Ready when you are'
+          submission?.status === 'unconfirmed' ? 'Request unconfirmed. Check its receipt; no new job will be submitted.' : activeTakes ? (studio.generationPollError || `Creating ${activeTakes} ${activeTakes === 1 ? 'output' : 'outputs'}`) : blocked || submission?.message || 'Ready when you are'
         }}</span
       >
       <button
@@ -332,10 +345,10 @@ const blocked = computed(() => {
         :style="{ top: `${inPort(node).y - node.y - 8}px` }"
         data-port="in"
         :data-node-id="node.id"
-        :aria-disabled="!supportsReferences || hasFrames || references.length >= referenceLimit"
+        :aria-disabled="referencePickerDisabled"
         aria-label="Choose reference input"
         title="Choose a reference · or drop a connection here"
-        @click.stop="supportsReferences && !hasFrames && references.length < referenceLimit && $emit('pickReference')"
+        @click.stop="!referencePickerDisabled && $emit('pickReference')"
       />
       <button
         v-for="slot in supportsFrames ? (['start', 'end'] as const) : []"
@@ -345,9 +358,9 @@ const blocked = computed(() => {
         data-port="in"
         :data-slot="slot"
         :data-node-id="node.id"
-        :aria-disabled="references.length > 0"
+        :aria-disabled="framePickerDisabled"
         :aria-label="`Choose ${slot} frame`"
-        @click.stop="!references.length && $emit('pickReference', slot)"
+        @click.stop="!framePickerDisabled && $emit('pickReference', slot)"
       />
       <span
         class="node-port output-port"
@@ -358,6 +371,8 @@ const blocked = computed(() => {
 </template>
 
 <style scoped>
+.sound-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.sound-toggle:hover { color: var(--ink); border-color: var(--line-strong); }
 .generation-price { padding: 12px 16px; border-top: 1px solid var(--line); }
 .generation-price > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; }
 .generation-price > div > span { color: var(--ink-2); }

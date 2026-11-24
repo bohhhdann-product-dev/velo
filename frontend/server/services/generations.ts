@@ -20,6 +20,7 @@ import { quoteGeneration } from '../../app/entities/studio/pricing'
 import { reserveTakeTokens } from './billing'
 import { assertAccountActive, getAccountPolicy } from './account-policy'
 import { assertGenerationPolicy } from './generation/account-policy'
+import { modelArkInputs } from './generation/modelark-inputs'
 
 const requestSchema = z.object({ generatorId: idSchema, expectedRevision: z.number().int().positive(), clientMutationId: idSchema,
   expectedPriceTokens: z.number().int().nonnegative().optional(), pricingVersion: z.string().max(100).optional() }).strict()
@@ -56,6 +57,9 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
   if (!allowDisabled && !capabilities.enabled) fail(503, 'model_disabled', capabilities.reason ?? 'This model is not connected yet.')
   const voplicaModel = VOPLICA_MODELS[draft.modelId as keyof typeof VOPLICA_MODELS]
   if (draft.mode === 'video') {
+    if (draft.sound !== undefined && !capabilities.sound)
+      fail(400, 'unsupported_sound', 'This model does not support a sound choice. Select the model again to use its default.')
+    if (capabilities.sound) draft.sound ??= true
     const { min, max, step } = capabilities.videoDuration
     if (draft.durationS < min || draft.durationS > max || (draft.durationS - min) % step)
       fail(400, 'invalid_duration', `Choose a duration from ${min} to ${max} seconds in ${step}-second steps.`)
@@ -63,14 +67,14 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
   }
   if (draft.mode === 'image' && !draft.prompt.trim()) fail(400, 'prompt_required', 'Add a prompt describing the image to create.')
   const edges = board.edges.filter(edge => edge.to === generator.id)
-  if (edges.length > (draft.mode === 'video' ? capabilities.maxVideoReferences : capabilities.maxImageReferences))
-    fail(400, 'too_many_references', 'This model has too many reference images.')
   if (edges.some(edge => edge.slot) && !capabilities.referenceModes.includes('start-end'))
     fail(400, 'unsupported_reference_mode', 'Beta7 uses identity references. Choose MiniMax H3 for start/end frames.')
   if (!draft.prompt.trim() && !edges.length) fail(400, 'prompt_required', 'Add a prompt or a reference image.')
-  if (edges.some(edge => edge.slot === 'end') && !edges.some(edge => edge.slot === 'start')) fail(400, 'missing_start_frame', 'Add a start frame before an end frame.')
+  if (!capabilities.mixedFrames && edges.some(edge => edge.slot) && edges.some(edge => !edge.slot))
+    fail(400, 'unsupported_reference_mode', 'This model cannot combine references with start/end frames.')
+  if (!capabilities.mixedFrames && edges.some(edge => edge.slot === 'end') && !edges.some(edge => edge.slot === 'start')) fail(400, 'missing_start_frame', 'Add a start frame before an end frame.')
   const handles = new Map<string, string>()
-  const references: GenerationReference[] = []
+  const references: Array<GenerationReference & { handle?: string }> = []
   for (const edge of edges) {
     const node = board.nodes.find(node => node.id === edge.from)!
     let assetId: string
@@ -91,13 +95,18 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
     const asset = await ownedAsset(tx, ownerId, assetId)
     if (draft.mode === 'video' && !capabilities.characterVideo && asset.kind === 'sheet') fail(400, 'portrait_verification_required', 'Character sheets need verified BytePlus portrait assets for video generation.')
     references.push({ nodeId: node.id, assetId, ...(characterVersionId ? { characterVersionId } : {}),
+      ...(node.type === 'reference' ? { handle: referenceHandle(node) } : {}),
       ...(voplicaModel ? { name: `ref${references.length + 1}`, identitySheet: asset.kind === 'sheet' } : {}),
       role: edge.slot === 'start' ? 'first_frame' : edge.slot === 'end' ? 'last_frame' : 'reference_image' })
   }
   for (const handle of mentionedHandles(draft.prompt)) if (!handles.has(handle)) fail(400, 'missing_reference', `Connect @${handle} to this generator first.`)
   const prompt = draft.prompt.replace(/(^|[^\p{L}\p{N}_@-])@([\p{L}\p{N}_-]+)/gu,
     (match, boundary: string, handle: string) => handles.has(handle) ? `${boundary}${handles.get(handle)}` : match).trim()
-  return { draft, prompt, references, provider: voplicaModel ? 'voplica' : 'modelark',
+  const prepared = voplicaModel ? { prompt, references: references.map(({ handle: _handle, ...reference }) => reference) }
+    : modelArkInputs(draft.prompt, references, draft.mode === 'video')
+  if (prepared.references.length > (draft.mode === 'video' ? capabilities.maxVideoReferences : capabilities.maxImageReferences))
+    fail(400, 'too_many_references', 'This model has too many reference images, including start/end images.')
+  return { draft, ...prepared, provider: voplicaModel ? 'voplica' : 'modelark',
     providerModel: voplicaModel ? voplicaModel.variant : modelArkModelConfig(draft.modelId, config)?.providerModel ?? '',
     ...(voplicaModel ? { providerWorkflow: voplicaConfig().workflow } : {}) }
 }

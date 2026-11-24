@@ -10,13 +10,17 @@ export function imageRequest(manifest: GenerationManifest, references: string[])
 }
 export function videoRequest(manifest: GenerationManifest, references: string[]) {
   const frames = manifest.references.some(ref => ref.role !== 'reference_image')
+  if (references.length !== manifest.references.length
+    || (frames && manifest.references.some(ref => ref.role === 'reference_image'))
+    || (frames && !manifest.references.some(ref => ref.role === 'first_frame')))
+    throw new ProviderFailure('rejected', 'invalid_reference_mode')
   // Account-specific ep-* endpoints do not identify the family; the frozen draft does.
   const seedance25 = ['seedance-2-5', 'seedance-2-5-flash'].includes(manifest.draft.modelId)
   return { model: manifest.providerModel,
     content: [ ...(manifest.prompt ? [{ type: 'text', text: manifest.prompt }] : []),
       ...references.map((url, index) => ({ type: 'image_url', image_url: { url }, role: manifest.references[index]!.role })) ],
     resolution: manifest.draft.videoQuality, ratio: frames ? 'adaptive' : manifest.draft.aspect,
-    duration: manifest.draft.durationS, generate_audio: true,
+    duration: manifest.draft.durationS, generate_audio: manifest.draft.sound ?? true,
     return_last_frame: true, watermark: true,
     ...(seedance25 ? { output_format: 'mp4' } : {}),
     ...(seedance25 && !frames && references.length ? { omni_reference_task_type: 'reference' } : {}) }

@@ -1430,7 +1430,7 @@ isolatedStudio.renameProject('p', 'Edited replacement')
 await isolatedStudio.retryProjectSave('p')
 assert.equal(isolatedWrites.at(-1).title, 'Edited replacement', 'reloaded project keeps autosave tracking')
 assert.equal(inactiveReads, 0, 'reload and acknowledgement do not serialize unrelated projects')
-retiredCanvas.title = 'Retired object edit'
+retiredCanvas.nodes[0].x = -999
 assert.equal(isolatedStudio.saveStates.p.status, 'saved', 'replaced object no longer triggers saves')
 isolatedStudio.resetPrivate()
 isolatedStudio.$dispose()

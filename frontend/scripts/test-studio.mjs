@@ -58,8 +58,12 @@ const ref = s.addReferenceNode(id, { url: '/demo/test.png', name: 'Test' }, 0, 0
 assert.ok(s.connect(id, ref.id, n.id, 'end'))
 s.updateDraft(id, n.id, { prompt: 'Test' })
 const balance = s.credits
-assert.equal(s.generateFromNode(id, n.id).ok, false)
-assert.equal(s.credits, balance)
+const initialTimeout = globalThis.setTimeout
+try {
+  globalThis.setTimeout = () => 0
+  assert.equal(s.generateFromNode(id, n.id).ok, true, 'Seedance supports an approximate end image without a start')
+  assert.ok(s.credits < balance)
+} finally { globalThis.setTimeout = initialTimeout }
 assert.ok(s.connect(id, ref.id, n.id, 'start'))
 assert.ok(!s.connect(id, n.id, ref.id))
 const enlarged = { ...n, scale: 2 }
@@ -135,8 +139,8 @@ try {
     0,
   )
   assert.ok(
-    !store.connect(projectId, ref2.id, video.id, 'start'),
-    'frames and references are exclusive',
+    store.connect(projectId, ref2.id, video.id, 'start'),
+    'Seedance frames may accompany reference inputs',
   )
   const ids = [result.id, video.id]
   store.groupNodes(projectId, ids)
@@ -296,8 +300,8 @@ assert.equal(copiedRef.handle, 'silver-forest-2')
 assert.ok(tagCopies.find((n) => n.type === 'generator').draft.prompt.includes('@silver-forest-2,'))
 const videoGen = tags.addGeneratorNode(tagProject, 0, 800, 'video')
 assert.ok(tags.connect(tagProject, refA.id, videoGen.id, 'start'))
-assert.equal(tags.mentionReference(tagProject, videoGen.id, refB.id, 'Use @quiet-forest-2'), false)
-assert.equal(videoGen.draft.prompt, '', 'blocked reference must not insert an unusable tag')
+assert.equal(tags.mentionReference(tagProject, videoGen.id, refB.id, 'Use @quiet-forest-2'), true)
+assert.equal(videoGen.draft.prompt, 'Use @quiet-forest-2', 'Seedance mentions remain connected alongside frames')
 assert.deepEqual(mentionAt('Use @qui', 8), { start: 4, end: 8, query: 'qui' })
 assert.equal(mentionAt('mail@test', 9), null)
 assert.equal(mentionAt('Use @quiet', 10, 4), null)
@@ -516,9 +520,10 @@ assert.equal(
   '',
 )
 const characterVideoGen = tags.addGeneratorNode(actorId, 2000, 100, 'video')
+tags.updateDraft(actorId, characterVideoGen.id, { modelId: 'minimax-h3' })
 tags.connect(actorId, attached.id, characterVideoGen.id, 'start')
 const blockedBefore = JSON.stringify(actorProject)
-const blocked = tags.mentionAsset(actorId, characterVideoGen.id, asset, '@', { start: 0, end: 1 })
+const blocked = tags.mentionAsset(actorId, characterVideoGen.id, { ...asset, id: 'another-character-sheet' }, '@', { start: 0, end: 1 })
 assert.equal(blocked.ok, false)
 assert.equal(JSON.stringify(actorProject), blockedBefore)
 const snapshotPerson = JSON.parse(JSON.stringify(person))
@@ -579,6 +584,7 @@ assert.equal(JSON.stringify(pickProject.edges), beforeClearEdges, 'clear only ch
 tags.travel(pickId, 'past')
 assert.equal(pickProject.nodes.find((n) => n.id === firstGen.id).draft.prompt, 'Use @alex, then @alex-2')
 const framed = tags.addGeneratorNode(pickId, 2000, 0, 'video')
+tags.updateDraft(pickId, framed.id, { modelId: 'minimax-h3' })
 tags.connect(pickId, placed.id, framed.id, 'start')
 const fallback = tags.placeReference(pickId, { id: 'late-upload', name: 'Late upload', url: '/late.jpg' }, 1500, 0, framed.id)
 assert.ok(pickProject.nodes.some((n) => n.id === fallback.id), 'a late upload stays on the board when connection is refused')
@@ -656,6 +662,35 @@ try {
   Math.random = demoRandom
 }
 console.log('PASS: mock timer cancellation, stale callback isolation, demo image/video funding and live refill exclusion')
+// All distinct frame assets occupy omni-reference slots. Reuse and replacement
+// work at capacity; a refused upload is still recoverable on the canvas.
+const capacity = tags.createProject('Mixed reference capacity')
+const capacityGen = tags.addGeneratorNode(capacity.id, 1000, 0, 'video')
+tags.updateDraft(capacity.id, capacityGen.id, { modelId: 'seedance-2-0', sound: false })
+const capacityRefs = Array.from({ length: 10 }, (_, index) => tags.addReferenceNode(capacity.id,
+  { id: `capacity-${index}`, name: `Image ${index}`, url: `/capacity-${index}.png` }, 0, index * 100))
+assert.ok(tags.connect(capacity.id, capacityRefs[0].id, capacityGen.id, 'start'))
+assert.ok(tags.connect(capacity.id, capacityRefs[1].id, capacityGen.id, 'end'))
+for (let index = 2; index < 9; index++) assert.ok(tags.connect(capacity.id, capacityRefs[index].id, capacityGen.id))
+assert.equal(tags.generatorInputState(capacity.id, capacityGen.id).count, 9)
+assert.match(tags.connectionError(capacity.id, capacityRefs[9].id, capacityGen.id), /up to 9 references/)
+assert.equal(tags.connect(capacity.id, capacityRefs[9].id, capacityGen.id), false)
+assert.ok(tags.connect(capacity.id, capacityRefs[9].id, capacityGen.id, 'end'), 'Replacing a frame reuses its slot')
+assert.ok(tags.connect(capacity.id, capacityRefs[0].id, capacityGen.id, 'end'), 'Same image as both frames occupies one slot in mixed mode')
+assert.equal(tags.generatorInputState(capacity.id, capacityGen.id).count, 8)
+assert.ok(tags.connect(capacity.id, capacityRefs[1].id, capacityGen.id))
+const alias = tags.addReferenceNode(capacity.id, { id: 'capacity-2', name: 'Same image', url: '/capacity-2.png' }, 300, 0)
+assert.ok(tags.connect(capacity.id, alias.id, capacityGen.id), 'Another card with the same media does not consume an extra slot')
+assert.equal(tags.generatorInputState(capacity.id, capacityGen.id).count, 9)
+assert.equal(tags.promptReferenceError(capacity.id, capacityGen.id, `Use @${capacityRefs[0].handle}`), '', 'Frame handles remain usable in the prompt')
+const late = tags.placeReference(capacity.id, { id: 'capacity-late', name: 'Late image', url: '/late.png' }, 500, 0, capacityGen.id)
+assert.ok(capacity.nodes.some(node => node.id === late.id))
+assert.ok(!capacity.edges.some(edge => edge.from === late.id), 'A full generator never loses an uploaded image')
+const preserved = JSON.stringify(capacity.edges)
+tags.updateDraft(capacity.id, capacityGen.id, { modelId: 'minimax-h3' })
+assert.equal(JSON.stringify(capacity.edges), preserved, 'Changing provider preserves incompatible inputs for correction')
+assert.match(tags.connectionError(capacity.id, capacityRefs[9].id, capacityGen.id), /Use references or start\/end frames/)
+console.log('PASS: mixed frame capacity, same-image deduplication, replacement, frame mentions, full-upload recovery and provider restrictions')
 await import('./test-studio-prompt.mjs')
 
 
@@ -717,3 +752,38 @@ try {
   assert.equal(groupedProject().edges.find(edge => copy.some(node => node.id === edge.from) && copy.some(node => node.id === edge.to)).takeId, chosen)
 } finally { globalThis.setTimeout = groupTimeout }
 console.log('PASS: grouped runs, pinned take references, multiple takes per input, atomic reconnect/no-op/refusal/undo, save and clipboard membership')
+
+// Hidden members of one result card are independent inputs, even when another
+// take is displayed. Capacity and frame guidance must follow the pinned edges.
+setActivePinia(createPinia())
+const pinnedStore = useStudioStore()
+const pinnedProject = pinnedStore.createProject('Pinned mixed frame capacity')
+const pinnedGenerator = pinnedStore.addGeneratorNode(pinnedProject.id, 500, 0, 'video')
+pinnedStore.updateDraft(pinnedProject.id, pinnedGenerator.id, { modelId: 'seedance-2-0' })
+const pinnedTakes = Array.from({ length: 10 }, (_, index) => ({ id: `pinned-take-${index}`, generationId: 'pinned-generation',
+  assetId: `pinned-asset-${index}`, status: 'done', url: `/pinned-${index}.png`, posterUrl: null, favorite: false }))
+pinnedStore.generations.push({ id: 'pinned-generation', projectId: pinnedProject.id, createdAt: 1,
+  draft: defaultDraft(), priceCredits: 0, takes: pinnedTakes })
+const pinnedCard = { id: 'pinned-card', type: 'take', x: 0, y: 0, takeId: pinnedTakes[9].id, generationId: 'pinned-generation',
+  takes: pinnedTakes.map(take => ({ takeId: take.id, generationId: take.generationId })) }
+pinnedProject.nodes.push(pinnedCard)
+assert.ok(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, 'start', true, pinnedTakes[0].id))
+for (let index = 1; index < 9; index++)
+  assert.ok(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, true, pinnedTakes[index].id))
+assert.deepEqual(pinnedStore.generatorInputState(pinnedProject.id, pinnedGenerator.id).inputs.map(input => input.key),
+  pinnedTakes.slice(0, 9).map(take => take.assetId))
+assert.match(pinnedStore.connectionError(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, pinnedTakes[9].id), /up to 9 references/)
+assert.equal(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, true, pinnedTakes[9].id), false)
+pinnedStore.showTake(pinnedProject.id, pinnedCard.id, pinnedTakes[5].id)
+assert.equal(pinnedStore.generatorInputState(pinnedProject.id, pinnedGenerator.id).count, 9, 'Showing another take cannot collapse the connected inputs')
+const pinnedEnd = pinnedProject.edges.find(edge => edge.takeId === pinnedTakes[8].id)
+assert.equal(pinnedStore.reconnect(pinnedProject.id, pinnedEnd.id, pinnedGenerator.id, 'end'), null)
+assert.equal(pinnedEnd.takeId, pinnedTakes[8].id)
+assert.equal(pinnedStore.generatorInputState(pinnedProject.id, pinnedGenerator.id).count, 9)
+assert.ok(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, 'end', true, pinnedTakes[0].id))
+assert.equal(pinnedStore.generatorInputState(pinnedProject.id, pinnedGenerator.id).count, 8, 'The same pinned asset in both frames uses one omni slot')
+assert.ok(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, true, pinnedTakes[9].id))
+assert.equal(pinnedStore.generatorInputState(pinnedProject.id, pinnedGenerator.id).count, 9)
+assert.equal(pinnedStore.connectedReferences(pinnedProject.id, pinnedGenerator.id).find(ref => ref.url === '/pinned-9.png')?.url, '/pinned-9.png')
+pinnedStore.$dispose()
+console.log('PASS: hidden grouped take identities, frame/reference capacity, reconnect, replacement and stable display-independent counting')

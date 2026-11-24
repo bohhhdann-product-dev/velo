@@ -32,7 +32,7 @@ export function voplicaVideoRequest(manifest: GenerationManifest, fileIds: strin
   const frames = first.length + last.length > 0
   if (!model || model.variant !== manifest.providerModel || draft.mode !== 'video'
     || manifest.providerWorkflow !== VOPLICA_WORKFLOW || !size || draft.videoQuality !== '720p'
-    || ![5, 10, 15].includes(draft.durationS) || draft.trial
+    || ![5, 10, 15].includes(draft.durationS) || draft.trial || draft.sound !== undefined
     || fileIds.length !== manifest.references.length || fileIds.length > 9 || fileIds.some(id => !identifier(id))
     || first.length > 1 || last.length > 1 || (last.length > 0 && !first.length)
     || (frames && manifest.references.some(ref => ref.role === 'reference_image'))

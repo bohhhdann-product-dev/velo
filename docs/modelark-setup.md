@@ -85,6 +85,14 @@ Use one small image output, then one short video with a non-portrait reference. 
 
 Before inviting external users, complete the deployment/backups/account-deletion requirements in [backend-setup.md](backend-setup.md). The pre-key tests use provider fixtures; they do not certify an account's model access, moderation decisions, real latency, output quality or billing.
 
+## Sound and frame inputs
+
+Seedance 2.5, 2.5 Flash, 2.0, 2.0 Fast and 2.0 Mini expose Sound on/off. The choice is saved in the generator and frozen in each generation. Older drafts without this field retain audio on. Switching to a provider without an audio parameter uses that provider's default; manually submitted unsupported sound choices fail validation. Image generators and Voplica do not expose the switch. Sound does not change Vela's current fixed retail quote.
+
+A start image, optionally with an end image, and no ordinary references uses exact `first_frame`/`last_frame` roles and an adaptive aspect ratio. With ordinary references, or with an end image alone, Seedance receives reference images plus approximate frame guidance. Those controls say that the result starts or ends close to the image; the selected output ratio remains available. Unique images count toward the model's reference limit, including both frames. The same image in both frame slots occupies one reference slot in approximate mode. Input ordering and prompt image numbers are frozen together. Voplica keeps its separate frame/reference restrictions.
+
+This behavior follows the [video creation API](https://docs.byteplus.com/en/docs/ModelArk/create-video-generation-task-api), [Seedance 2.0 family guide](https://docs.byteplus.com/en/docs/ModelArk/seedance-2-0), and [Seedance 2.5 prompt guide](https://docs.byteplus.com/en/docs/modelark/seedance-2-5-prompt-guide), checked 2026-11-24. Automated tests cover payloads, persistence, limits and controls; visual similarity of approximate frame guidance has not been tested with paid generation.
+
 ## Official references checked 2026-11-23
 
 - [Image generation API](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/image-generation-api.md)

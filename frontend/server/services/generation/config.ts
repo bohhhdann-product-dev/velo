@@ -49,13 +49,13 @@ export function generationCapabilities(): GenerationCapabilities {
     videoSettings[model.id] = { enabled: settings.enabled,
       reason: settings.enabled ? null : unavailable(settings.configured, 'Seedance'),
       videoQualities: ['480p', '720p'], videoDuration: { min: 4, max: model.maxDuration, step: 1 },
-      maxVideoReferences: model.maxReferences, characterVideo: false }
+      maxVideoReferences: model.maxReferences, characterVideo: false, sound: true, mixedFrames: true }
   }
   return { enabled, reason, imageModel: 'seedream-5-pro', videoModels: [...MODELARK_VIDEO_MODELS.map(model => model.id), 'minimax-h3', 'h3-eros-max'],
     imageQualities: ['1k', '2k'], videoQualities: ['480p', '720p'],
     aspects: ['1:1', '16:9', '9:16'], counts: [1, 2, 3, 4],
     videoDuration: { min: 4, max: 30, step: 1 }, referenceModes: ['images', 'start-end'],
-    maxImageReferences: 6, maxVideoReferences: 15, trial: false, characterVideo: false,
+    maxImageReferences: 6, maxVideoReferences: 15, trial: false, characterVideo: false, sound: false, mixedFrames: false,
     modelSettings: {
       'seedream-5-pro': { enabled: image.enabled, reason: image.enabled ? null : unavailable(image.configured, 'Seedream') },
       ...videoSettings,

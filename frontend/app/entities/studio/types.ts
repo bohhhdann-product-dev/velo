@@ -16,6 +16,8 @@ export interface Draft {
   imageQuality: ImageQuality
   videoQuality: VideoQuality
   durationS: number
+  /** Missing in older drafts means ModelArk's existing audio-on behavior. */
+  sound?: boolean
   count: number
   referenceId: string | null
 }

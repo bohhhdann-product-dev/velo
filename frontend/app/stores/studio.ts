@@ -34,6 +34,7 @@ import {
 } from '~/entities/studio/mentions'
 import { mockImageUrl, mockVideo } from '~/entities/studio/mockMedia'
 import { CHARACTER_VIDEO_REASON, GENERATION_UNCONFIGURED, capabilitiesForModel, normalizeModelDraft, preferredVideoModel, type GenerationCapabilities } from '~/entities/studio/generation'
+import { videoInputPlan } from '~/entities/studio/videoInputs'
 
 /* Canvas editing is shared by demo and live workspaces. Only demo mode runs
    the simulated generation lifecycle; live documents use the save coordinator. */
@@ -71,7 +72,7 @@ export const useStudioStore = defineStore('studio', () => {
     set(value: GenerationCapabilities) { providerCapabilities.value = value },
   })
   function generatorDraft(mode?: Mode): Draft {
-    if (!workspace.live) return { ...defaultDraft(), mode: mode ?? 'image', modelId: mode === 'video' ? 'seedance-2-5' : 'seedream-5-pro' }
+    if (!workspace.live) return { ...defaultDraft(), mode: mode ?? 'image', modelId: mode === 'video' ? 'seedance-2-5' : 'seedream-5-pro', ...(mode === 'video' ? { sound: true } : {}) }
     const caps = generationCapabilities.value
     const video = preferredVideoModel(caps)
     const selectedMode = mode ?? (capabilitiesForModel(caps, { modelId: caps.imageModel }).enabled || !video ? 'image' : 'video')
@@ -80,6 +81,21 @@ export const useStudioStore = defineStore('studio', () => {
   function referenceLimit(draft: Draft) {
     const caps = capabilitiesForModel(generationCapabilities.value, draft)
     return workspace.live ? (draft.mode === 'image' ? caps.maxImageReferences : caps.maxVideoReferences) : draft.mode === 'image' ? 6 : videoModel(draft).maxReferences
+  }
+  function generatorInputState(projectId: string, generatorId: string, edges?: CanvasEdge[]) {
+    const target = project(projectId)
+    const inputs = (edges ?? target?.edges ?? []).filter(edge => edge.to === generatorId).map(edge => {
+      const source = target?.nodes.find(node => node.id === edge.from)
+      const selected = source?.type === 'take' ? takePointer(source, edge.takeId) : undefined
+      const asset = source?.type === 'reference' ? source.assetId
+        : selected ? findTake(selected.takeId)?.take.assetId : undefined
+      return { key: asset ?? (source?.type === 'take' ? `take:${selected?.takeId ?? edge.id}` : edge.from), slot: edge.slot }
+    })
+    const generator = target?.nodes.find(node => node.id === generatorId)
+    const mixed = generator?.type === 'generator' && generator.draft.mode === 'video'
+      && capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames
+    const plan = mixed ? videoInputPlan(inputs) : { inputs, approximate: false }
+    return { ...plan, count: plan.inputs.length }
   }
   const generationSubmissions = ref<Record<string, { status: 'submitting' | 'unconfirmed' | 'error' | 'expired'; message?: string }>>({})
   const generationPollError = ref('')
@@ -176,6 +192,7 @@ export const useStudioStore = defineStore('studio', () => {
     if (!(draft.mode === 'image' ? [caps.imageModel] : caps.videoModels).includes(draft.modelId)) return 'Choose a supported model.'
     if (!caps.aspects.includes(draft.aspect) || !caps.counts.includes(draft.count)) return 'Choose a supported format and output count.'
     if (draft.trial && !caps.trial) return 'Trial generation is unavailable. Turn off trial to continue.'
+    if (draft.mode === 'video' && draft.sound !== undefined && !caps.sound) return 'This model does not support a sound choice. Select the model again to use its default.'
     if (draft.mode === 'video' && (draft.durationS < caps.videoDuration.min || draft.durationS > caps.videoDuration.max || (draft.durationS - caps.videoDuration.min) % caps.videoDuration.step !== 0)) return 'Choose a supported duration.'
     if (draft.mode === 'image' ? !caps.imageQualities.includes(draft.imageQuality) : !caps.videoQualities.includes(draft.videoQuality)) return 'Choose a supported quality.'
     if (draft.mode === 'image' && !draft.prompt.trim()) return 'Add a prompt describing the image to create.'
@@ -184,10 +201,10 @@ export const useStudioStore = defineStore('studio', () => {
     const frames = references.filter((edge) => edge.slot)
     if (frames.length && !caps.referenceModes.includes('start-end')) return 'This model does not support start/end frames.'
     if (references.some((edge) => !edge.slot) && !caps.referenceModes.includes('images')) return 'This model does not support reference images.'
-    if (frames.some((edge) => edge.slot === 'end') && !frames.some((edge) => edge.slot === 'start')) return 'Add a start image first.'
-    if (frames.length && references.some((edge) => !edge.slot)) return 'Use reference images or start/end frames, not both.'
+    if (!caps.mixedFrames && frames.some((edge) => edge.slot === 'end') && !frames.some((edge) => edge.slot === 'start')) return 'Add a start image first.'
+    if (!caps.mixedFrames && frames.length && references.some((edge) => !edge.slot)) return 'Use reference images or start/end frames, not both.'
     const limit = draft.mode === 'image' ? caps.maxImageReferences : caps.maxVideoReferences
-    if (references.filter((edge) => !edge.slot).length > limit) return `Remove extra references (maximum ${limit}).`
+    if ((draft.mode === 'video' ? generatorInputState(projectId, generatorId).count : references.length) > limit) return `Remove extra references, including frame images (maximum ${limit}).`
     const referenceError = promptReferenceError(projectId, generatorId, draft.prompt)
     if (referenceError) return referenceError
     const quote = generationQuote(projectId, generatorId)
@@ -584,7 +601,7 @@ export const useStudioStore = defineStore('studio', () => {
       )
       if (!reference) return `No reference named @${handle}`
       if (
-        !target?.edges.some((e) => e.from === reference.id && e.to === generatorId && !e.slot)
+        !target?.edges.some((e) => e.from === reference.id && e.to === generatorId)
       )
         return `Connect @${handle} to use this reference`
     }
@@ -602,9 +619,10 @@ export const useStudioStore = defineStore('studio', () => {
     if (!target || generator?.type !== 'generator' || reference?.type !== 'reference')
       return false
     const connected = target.edges.some(
-      (e) => e.from === referenceId && e.to === generatorId && !e.slot,
+      (e) => e.from === referenceId && e.to === generatorId,
     )
-    if (!connected && target.edges.some((e) => e.to === generatorId && e.slot)) return false
+    if (!connected && !capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames
+      && target.edges.some((e) => e.to === generatorId && e.slot)) return false
     if (!connected && connectionError(projectId, referenceId, generatorId)) return false
     checkpoint(projectId)
     if (!connected) connect(projectId, referenceId, generatorId, undefined, false)
@@ -633,23 +651,25 @@ export const useStudioStore = defineStore('studio', () => {
     const existing = findAssetReference(projectId, generatorId, asset)
     const connected =
       !!existing &&
-      !!target?.edges.some((e) => e.from === existing.id && e.to === generatorId && !e.slot)
+      !!target?.edges.some((e) => e.from === existing.id && e.to === generatorId)
     let disabled = ''
     if (!target || generator?.type !== 'generator') disabled = 'Generator not found.'
     else if (workspace.live && generator.draft.mode === 'video' && asset.kind === 'character' && !capabilitiesForModel(generationCapabilities.value, generator.draft).characterVideo)
       disabled = CHARACTER_VIDEO_REASON
     else if (workspace.live && !capabilitiesForModel(generationCapabilities.value, generator.draft).referenceModes.includes('images'))
       disabled = 'This model does not support reference images.'
-    else if (!connected && target.edges.some((e) => e.to === generatorId && e.slot))
+    else if (!connected && !capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames && target.edges.some((e) => e.to === generatorId && e.slot))
       disabled = 'Disconnect start/end frames to use character or image references.'
     else if (existing)
       disabled = connected ? '' : (connectionError(projectId, existing.id, generatorId) ?? '')
     else {
       const inputs = target.edges.filter((e) => e.to === generatorId)
       const limit = referenceLimit(generator.draft)
-      if (inputs.some((e) => e.slot))
+      if (!capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames && inputs.some((e) => e.slot))
         disabled = 'Disconnect start/end frames to use character or image references.'
-      else if (inputs.length >= limit)
+      else if ((generator.draft.mode === 'video' && capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames
+        ? videoInputPlan([...generatorInputState(projectId, generatorId).inputs, { key: asset.id }]).inputs.length
+        : inputs.length + 1) > limit)
         disabled = `This model accepts up to ${limit} references.`
     }
     return {
@@ -759,14 +779,18 @@ export const useStudioStore = defineStore('studio', () => {
     }
     if (reachesSource(toId)) return 'This connection would create a loop.'
     const selectedTakeId = source?.type === 'take' ? (takeId ?? source.takeId) : undefined
-    const other = target.edges.filter((e) => e.to === toId && e.id !== ignoreEdgeId && (e.from !== fromId || e.takeId !== selectedTakeId))
+    const other = target.edges.filter((e) => e.to === toId && e.id !== ignoreEdgeId && !((slot && e.slot === slot)
+      || (e.from === fromId && e.takeId === selectedTakeId && Boolean(e.slot) !== Boolean(slot))))
     if (
       to.draft.mode === 'video' &&
+      !caps.mixedFrames &&
       (slot ? other.some((e) => !e.slot) : other.some((e) => e.slot))
     )
       return 'Use references or start/end frames. Disconnect the other inputs first.'
     const limit = referenceLimit(to.draft)
-    if (!slot && other.filter((e) => !e.slot).length >= limit)
+    const candidate = [...other.filter(edge => !(edge.from === fromId && edge.takeId === selectedTakeId && edge.slot === slot)),
+      { id: 'candidate', from: fromId, to: toId, slot, ...(selectedTakeId ? { takeId: selectedTakeId } : {}) }]
+    if ((to.draft.mode === 'video' ? generatorInputState(projectId, toId, candidate).count : candidate.length) > limit)
       return `This model accepts up to ${limit} references.`
     return null
   }
@@ -1075,7 +1099,7 @@ export const useStudioStore = defineStore('studio', () => {
   function generationQuote(projectId: string, generatorId: string) {
     const target = project(projectId)
     const node = target?.nodes.find((item): item is GeneratorNode => item.id === generatorId && item.type === 'generator')
-    return node ? quoteGeneration(node.draft, target!.edges.filter((edge) => edge.to === generatorId).length,
+    return node ? quoteGeneration(node.draft, node.draft.mode === 'video' ? generatorInputState(projectId, generatorId).count : target!.edges.filter((edge) => edge.to === generatorId).length,
       workspace.live ? billing.wallet?.discountPercent ?? 0 : 0) : null
   }
   function activeCount(projectId: string, generatorId: string) {
@@ -1161,7 +1185,7 @@ export const useStudioStore = defineStore('studio', () => {
 
     const limit =
       generator.draft.mode === 'image' ? 6 : videoModel(generator.draft).maxReferences
-    if (connectedReferences(projectId, generatorId).length > limit)
+    if (generatorInputState(projectId, generatorId).count > limit)
       return {
         ok: false,
         error: `This model supports up to ${limit} references. Remove extra references first.`,
@@ -1174,6 +1198,7 @@ export const useStudioStore = defineStore('studio', () => {
 
     if (
       target.edges.some((e) => e.to === generatorId && e.slot === 'end') &&
+      !capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames &&
       !target.edges.some((e) => e.to === generatorId && e.slot === 'start')
     )
       return { ok: false, error: 'Add a start image before an end image.' }
@@ -1447,6 +1472,7 @@ export const useStudioStore = defineStore('studio', () => {
     addGeneratorNode,
     connectedReferences,
     generationQuote,
+    generatorInputState,
     tokens,
     generateFromNode,
     retryTake,

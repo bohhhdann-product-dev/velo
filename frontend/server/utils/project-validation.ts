@@ -1,5 +1,6 @@
 import { createError } from 'h3'
 import { z } from 'zod'
+import { SEEDANCE_VIDEO_MODELS } from '../../app/entities/studio/videoInputs'
 
 export const idSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/)
 const position = z.number().finite().min(-1_000_000).max(1_000_000)
@@ -21,6 +22,7 @@ const draftSchema = z.object({
   imageQuality: z.enum(['1k', '2k']),
   videoQuality: z.enum(['480p', '720p']),
   durationS: z.number().int().min(1).max(30),
+  sound: z.boolean().optional(),
   count: z.number().int().min(1).max(4),
   referenceId: idSchema.nullable(),
 }).strict()
@@ -122,7 +124,7 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
     if (node.type !== 'generator') continue
     const frames = edges.filter((edge) => edge.slot)
     const references = edges.filter((edge) => !edge.slot)
-    if (frames.length && references.length) invalid('Use references or start/end frames, not both.')
+    if (frames.length && references.length && !SEEDANCE_VIDEO_MODELS.has(node.draft.modelId)) invalid('This model cannot combine references with start/end frames.')
     if (new Set(frames.map((edge) => edge.slot)).size !== frames.length) invalid('A frame slot has more than one input.')
     if (references.length > (node.draft.mode === 'image' ? 6 : 15)) invalid('This generator has too many references.')
   }
