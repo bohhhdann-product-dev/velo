@@ -15,6 +15,39 @@ const emit = defineEmits<{ commit: []; submit: [] }>()
 const studio = useStudioStore()
 const characters = useCharactersStore()
 const expanded = shallowRef(false)
+// Only the latest Clear belongs to canvas history while a textarea has focus.
+let clearStep: {
+  direction: 'past' | 'future'
+  checkpoint: string
+  text: string
+  selection: [number, number, 'forward' | 'backward' | 'none']
+} | null = null
+function forgetClear() { clearStep = null }
+watch([() => props.projectId, () => props.nodeId], forgetClear)
+function rememberClear(selection: [number, number, 'forward' | 'backward' | 'none']) {
+  const checkpoint = studio.history[props.projectId]?.past.at(-1)
+  clearStep = checkpoint ? { direction: 'past', checkpoint, text: '', selection } : null
+}
+watch(model, (text) => {
+  if (clearStep && text !== clearStep.text) forgetClear()
+})
+async function travelClear(direction: 'past' | 'future', event: KeyboardEvent) {
+  const history = studio.history[props.projectId]
+  const step = clearStep
+  if (!step || step.direction !== direction || model.value !== step.text
+    || history?.[direction].at(-1) !== step.checkpoint) return
+  event.preventDefault()
+  studio.travel(props.projectId, direction)
+  const node = studio.project(props.projectId)?.nodes.find((node) => node.id === props.nodeId)
+  if (node?.type !== 'generator') { forgetClear(); return }
+  const reverse = direction === 'past' ? 'future' : 'past'
+  clearStep = { ...step, direction: reverse, checkpoint: history[reverse].at(-1)!, text: node.draft.prompt }
+  model.value = node.draft.prompt
+  const field = event.target as HTMLTextAreaElement
+  await nextTick()
+  if (direction === 'past') field.setSelectionRange(...step.selection)
+  else field.setSelectionRange(0, 0)
+}
 const options = computed<MentionOption[]>(() => {
   const project = studio.project(props.projectId)
   const canvas: MentionOption[] = (project?.nodes ?? [])
@@ -113,6 +146,9 @@ watch(expanded, (open) => {
       v-model="model"
       :options="options"
       @commit="$emit('commit')"
+      @edit="forgetClear"
+      @cleared="rememberClear"
+      @history="travelClear"
       @submit="$emit('submit')"
       @mention="insert"
       @create-character="createCharacter"
@@ -131,6 +167,9 @@ watch(expanded, (open) => {
         expanded
         @dismiss="close"
         @commit="$emit('commit')"
+        @edit="forgetClear"
+        @cleared="rememberClear"
+        @history="travelClear"
         @submit="$emit('submit')"
         @mention="insert"
         @create-character="createCharacter"

@@ -591,7 +591,7 @@ export const useStudioStore = defineStore('studio', () => {
     generator.draft.prompt = prompt
     return true
   }
-  function findAssetReference(projectId: string, generatorId: string, asset: Pick<MentionAsset, 'id' | 'kind' | 'characterVersionId'>) {
+  function findAssetReference(projectId: string, generatorId: string, asset: Pick<MentionAsset, 'id' | 'kind' | 'characterVersionId'>, slot?: 'start' | 'end') {
     const target = project(projectId)
     const generator = target?.nodes.find((n) => n.id === generatorId)
     const candidates = (target?.nodes ?? []).filter(
@@ -601,7 +601,7 @@ export const useStudioStore = defineStore('studio', () => {
         && n.characterVersionId === asset.characterVersionId,
     )
     return candidates.find((n) =>
-        target?.edges.some((e) => e.from === n.id && e.to === generatorId && !e.slot),
+        target?.edges.some((e) => e.from === n.id && e.to === generatorId && e.slot === slot),
       ) ?? candidates.sort((a, b) =>
         Math.hypot(a.x - (generator?.x ?? 0), a.y - (generator?.y ?? 0))
         - Math.hypot(b.x - (generator?.x ?? 0), b.y - (generator?.y ?? 0)),
@@ -968,7 +968,7 @@ export const useStudioStore = defineStore('studio', () => {
     slot?: 'start' | 'end',
   ) {
     const existing = generatorId && item.id
-      ? findAssetReference(projectId, generatorId, { id: item.id, kind: 'image' })
+      ? findAssetReference(projectId, generatorId, { id: item.id, kind: 'image' }, slot)
       : undefined
     const node = existing ?? addReferenceNode(projectId, item, x, y)
     if (generatorId) connect(projectId, node.id, generatorId, slot, !!existing)

@@ -586,4 +586,17 @@ assert.ok(!pickProject.edges.some((e) => e.from === fallback.id))
 tags.travel(pickId, 'past')
 assert.ok(!pickProject.nodes.some((n) => n.id === fallback.id), 'fallback placement is one undo step')
 console.log('PASS: repeated character selection, distinct identities, upload/library/@ reuse, deliberate copies, nearest reuse, removal/re-add, ordering, pinned version isolation')
+// Re-selecting a frame must keep its existing card, even beside a nearer manual copy.
+const frameProject = tags.createProject('Repeated frame selection')
+const frameGen = tags.addGeneratorNode(frameProject.id, 1000, 0, 'video')
+for (const slot of ['start', 'end']) {
+  const item = { id: `frame-${slot}`, name: `${slot} image`, url: `/${slot}.jpg` }
+  const wired = tags.placeReference(frameProject.id, item, -2000, 0, frameGen.id, slot)
+  tags.placeReference(frameProject.id, item, 990, 0)
+  const before = JSON.stringify({ nodes: frameProject.nodes, edges: frameProject.edges, history: tags.history[frameProject.id] })
+  assert.equal(tags.placeReference(frameProject.id, item, 0, 0, frameGen.id, slot).id, wired.id)
+  assert.equal(tags.placeReference(frameProject.id, item, 0, 0, frameGen.id, slot).id, wired.id)
+  assert.equal(JSON.stringify({ nodes: frameProject.nodes, edges: frameProject.edges, history: tags.history[frameProject.id] }), before, `${slot} re-selection is a no-op`)
+}
+console.log('PASS: repeated start/end frame selection preserves the connected card and undo history')
 await import('./test-studio-prompt.mjs')

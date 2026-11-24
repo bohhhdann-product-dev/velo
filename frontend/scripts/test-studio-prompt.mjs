@@ -49,7 +49,10 @@ registerHooks({
 let focused
 function element(type, text = '') {
   return markRaw({ type, text, children: [], props: {}, parent: null,
-    focus() { focused = this }, setSelectionRange() {} })
+    focus() { focused = this },
+    setSelectionRange(start, end, direction = 'none') {
+      this.selectionStart = start; this.selectionEnd = end; this.selectionDirection = direction
+    } })
 }
 const renderer = createRenderer({
   createElement: element, createText: (text) => element('#text', text), createComment: (text) => element('#comment', text),
@@ -84,20 +87,34 @@ async function input(el, value) {
   el.value = value; el.selectionStart = el.selectionEnd = value.length
   el.props.onInput({ target: el }); await nextTick()
 }
+async function keydown(el, key, modifiers = {}) {
+  const event = { key, target: el, defaultPrevented: false, ...modifiers,
+    preventDefault() { this.defaultPrevented = true } }
+  el.props.onKeydown(event)
+  await nextTick()
+  return event.defaultPrevented
+}
+assert.equal(await keydown(fields()[0], 'z', { metaKey: true }), false, 'ordinary native Undo remains available')
 assert.equal(buttons('Clear prompt').length, 0)
-await input(fields()[0], 'Uncommitted @')
+await input(fields()[0], '  Uncommitted @\n')
 assert.equal(node().draft.prompt, '', 'demo editing waits for commit')
+fields()[0].setSelectionRange(2, 7, 'backward')
 await click(buttons('Clear prompt')[0])
 assert.equal(node().draft.prompt, '')
 assert.equal(projectPayload(project).nodes[0].draft.prompt, '')
 assert.equal(fields()[0].props.role, undefined, 'clear closes the mention menu')
 assert.equal(focused, fields()[0])
 assert.equal(buttons('Clear prompt').length, 0)
-studio.travel(project.id, 'past'); await nextTick()
-assert.equal(node().draft.prompt, 'Uncommitted @', 'one Undo restores the text visible before Clear')
-assert.equal(fields()[0].value, 'Uncommitted @')
-studio.travel(project.id, 'future'); await nextTick()
+assert.equal(await keydown(fields()[0], 'z', { metaKey: true }), true)
+assert.equal(node().draft.prompt, '  Uncommitted @\n', 'one Undo restores the text visible before Clear')
+assert.equal(fields()[0].value, '  Uncommitted @\n')
+assert.equal(fields()[0].selectionStart, 2)
+assert.equal(fields()[0].selectionEnd, 7)
+assert.equal(fields()[0].selectionDirection, 'backward')
+assert.equal(await keydown(fields()[0], 'Z', { metaKey: true, shiftKey: true }), true)
 assert.equal(fields()[0].value, '')
+assert.equal(fields()[0].selectionStart, 0)
+assert.equal(fields()[0].selectionEnd, 0)
 await click(buttons('Expand prompt')[0])
 assert.equal(fields().length, 2)
 await input(fields()[1], 'Expanded scene')
@@ -105,9 +122,37 @@ await click(buttons('Clear prompt')[1])
 assert.ok(fields().every((el) => el.value === ''))
 assert.equal(node().draft.prompt, '')
 assert.equal(focused, fields()[1])
-studio.travel(project.id, 'past'); await nextTick()
+assert.equal(await keydown(fields()[1], 'z', { ctrlKey: true, isComposing: true }), false)
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true, keyCode: 229 }), false)
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true, altKey: true }), false)
+assert.equal(node().draft.prompt, '', 'IME shortcut never travels canvas history')
+assert.equal(await keydown(fields()[1], 'z', { ctrlKey: true }), true)
 assert.ok(fields().every((el) => el.value === 'Expanded scene'))
 assert.equal(projectPayload(project).nodes[0].draft.prompt, 'Expanded scene')
+assert.equal(await keydown(fields()[1], 'y', { ctrlKey: true }), true, 'Windows Redo clears again')
+assert.equal(node().draft.prompt, '')
+// Clear is editor-scoped, so switching fields retains its Undo.
+assert.equal(await keydown(fields()[0], 'z', { metaKey: true }), true)
+await input(fields()[1], 'Expanded scene typed')
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true }), false, 'typing relinquishes shortcut to native Undo')
+assert.equal(await keydown(fields()[1], 'y', { ctrlKey: true }), false, 'typing invalidates Clear Redo')
+await click(buttons('Clear prompt')[1])
+fields()[1].props.onCompositionstart()
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true }), false, 'composition invalidates stale Clear history')
+await input(fields()[1], 'Typing after clear')
+await click(buttons('Clear prompt')[1])
+await input(fields()[1], 'New text')
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true }), false, 'typing after Clear keeps native Undo')
+assert.equal(fields()[1].value, 'New text', 'no old clear text is resurrected')
+await input(fields()[1], 'Clear before a graph edit')
+await click(buttons('Clear prompt')[1])
+studio.addGeneratorNode(project.id, 900, 0)
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true }), false, 'field cannot undo an unrelated graph operation')
+await input(fields()[1], 'Toolbar fallback')
+await click(buttons('Clear prompt')[1])
+studio.travel(project.id, 'past'); await nextTick()
+assert.equal(fields()[1].value, 'Toolbar fallback')
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true }), false, 'toolbar travel invalidates field Clear history')
 // Exercise the live autosave queue without credentials or a network transport.
 const workspace = useWorkspaceStore()
 workspace.live = true
@@ -125,9 +170,9 @@ await studio.retryProjectSave(project.id)
 await click(buttons('Clear prompt')[1])
 await studio.retryProjectSave(project.id)
 assert.equal(saves.at(-1).nodes[0].draft.prompt, '', 'clear is persisted by the real save queue')
-studio.travel(project.id, 'past'); await nextTick()
+assert.equal(await keydown(fields()[1], 'z', { metaKey: true }), true)
 await studio.retryProjectSave(project.id)
 assert.equal(saves.at(-1).nodes[0].draft.prompt, 'Live scene', 'undo is persisted too')
 app.unmount()
 studio.resetPrivate()
-console.log('PASS: mounted prompt clear, pending-edit commit, expanded editor sync, focus, mention dismissal, save payload, live autosave, undo/redo')
+console.log('PASS: mounted prompt clear, pending-edit commit, expanded editor sync, focus, mention dismissal, save payload, live autosave, keyboard undo/redo, selection restoration, typing/IME/graph-edit isolation')

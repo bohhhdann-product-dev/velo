@@ -10,6 +10,9 @@ const emit = defineEmits<{
   dismiss: []
   commit: []
   submit: []
+  edit: []
+  cleared: [selection: [number, number, 'forward' | 'backward' | 'none']]
+  history: [direction: 'past' | 'future', event: KeyboardEvent]
   mention: [option: MentionOption, range: { start: number; end: number }]
   createCharacter: [range: { start: number; end: number }]
 }>()
@@ -31,6 +34,7 @@ function updateMention() {
   search.value = mention.value?.query ?? ''
 }
 function input(event: Event) {
+  emit('edit')
   model.value = (event.target as HTMLTextAreaElement).value
   updateMention()
 }
@@ -38,6 +42,7 @@ async function pick(option: MentionOption) {
   if (!mention.value || option.disabled) return
   const range = mention.value
   const inserted = insertMention(model.value, range, option.handle)
+  emit('edit')
   emit('mention', option, range)
   mention.value = null
   await nextTick()
@@ -54,7 +59,14 @@ function createCharacter() {
   mention.value = null
 }
 function keydown(event: KeyboardEvent) {
-  if (event.isComposing) return
+  if (event.isComposing || event.keyCode === 229) return
+  if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+    const key = event.key.toLowerCase()
+    if (key === 'z' || (event.ctrlKey && key === 'y')) {
+      emit('history', key === 'y' || event.shiftKey ? 'future' : 'past', event)
+      if (event.defaultPrevented) return
+    }
+  }
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault()
     emit('submit')
@@ -71,12 +83,17 @@ function blur() {
   emit('commit')
 }
 async function clear() {
+  const el = field.value
+  const selection: [number, number, 'forward' | 'backward' | 'none'] = [
+    el?.selectionStart ?? 0, el?.selectionEnd ?? 0, el?.selectionDirection ?? 'none',
+  ]
   // Keep an uncommitted edit available to canvas Undo before clearing it.
   emit('commit')
   model.value = ''
   mention.value = null
   search.value = ''
   emit('commit')
+  emit('cleared', selection)
   await nextTick()
   field.value?.focus({ preventScroll: true })
 }
@@ -104,6 +121,7 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
           :aria-activedescendant="mention ? menu?.activeId : undefined"
           aria-autocomplete="list"
           @input="input"
+          @compositionstart="$emit('edit')"
           @click="updateMention"
           @keyup.left="updateMention"
           @keyup.right="updateMention"
