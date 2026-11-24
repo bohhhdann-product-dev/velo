@@ -23,7 +23,7 @@ async function ensureWelcome(tx: postgres.TransactionSql, ownerId: string) {
     VALUES (${randomUUID()}, ${ownerId}, 'welcome', ${WELCOME_TOKENS}, 'welcome:v1', 'Welcome tokens')
     ON CONFLICT (owner_id, idempotency_key) DO NOTHING`
 }
-async function balances(db: Db, ownerId: string) {
+export async function balances(db: Db, ownerId: string) {
   const [row] = await db`SELECT coalesce(sum(amount), 0)::bigint AS total,
     coalesce(sum(reserved_delta), 0)::bigint AS reserved FROM token_ledger WHERE owner_id = ${ownerId}`
   const totalTokens = Number(row!.total), reservedTokens = Number(row!.reserved)
