@@ -7,6 +7,7 @@ const demo = document.getElementById('demo') as HTMLImageElement;
 const status = document.getElementById('status')!;
 let snapshotId = 0, resultId = 0;
 let referenceUrl = '', demoUrl = '';
+let pendingAction: Request | undefined;
 
 function clearImage(element: HTMLImageElement, url: string) {
   if (url) URL.revokeObjectURL(url);
@@ -14,6 +15,7 @@ function clearImage(element: HTMLImageElement, url: string) {
   element.hidden = true;
 }
 function reset() {
+  pendingAction = undefined;
   snapshotId = resultId = 0;
   consent.checked = false;
   consent.disabled = true;
@@ -24,6 +26,7 @@ function reset() {
   document.getElementById('selection')!.textContent = 'Optional: select one frame or image-filled rectangle.';
 }
 function send(message: Request) {
+  pendingAction = message;
   status.textContent = 'Working locally…';
   // Figma's bundled UI uses an opaque iframe origin. No tokens cross this bridge.
   parent.postMessage({ pluginMessage: message }, '*');
@@ -64,24 +67,32 @@ window.onmessage = (event: MessageEvent) => {
     } else if (message.type === 'selection' && Number.isSafeInteger(message.snapshotId) && message.snapshotId > 0 && typeof message.name === 'string') {
       const box = validateBox(message.box);
       snapshotId = message.snapshotId;
+      pendingAction = undefined;
       consent.disabled = false;
       document.getElementById('selection')!.textContent = `${message.name.slice(0, 160)} · ${Math.round(box.width)} × ${Math.round(box.height)}`;
       status.textContent = 'Review the selected layer, then approve a local export.';
     } else if (message.type === 'reference' && snapshotId > 0 && message.snapshotId === snapshotId) {
       referenceUrl = preview(reference, message.bytes, referenceUrl);
+      pendingAction = undefined;
       consent.checked = false;
       button('with-reference').disabled = false;
       status.textContent = 'Reference exported locally. The synthetic demo will not use these pixels.';
     } else if (message.type === 'demo' && Number.isSafeInteger(message.resultId) && message.resultId > 0) {
       demoUrl = preview(demo, message.bytes, demoUrl);
       resultId = message.resultId;
+      pendingAction = undefined;
       button('import').disabled = false;
       status.textContent = 'Synthetic preview ready. Import adds a DEMO image to your document.';
     } else if (message.type === 'imported') {
+      pendingAction = undefined;
       resultId = 0;
       button('import').disabled = true;
       status.textContent = 'DEMO rectangle added. Use Figma Undo to remove it.';
     } else if (message.type === 'error' && typeof message.message === 'string') {
+      if (pendingAction?.type === 'import-demo' && pendingAction.resultId === resultId) {
+        button('import').disabled = false;
+      }
+      pendingAction = undefined;
       status.textContent = message.message.slice(0, 240);
       button('export').disabled = !consent.checked || !snapshotId;
     }
