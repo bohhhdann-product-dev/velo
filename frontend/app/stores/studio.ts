@@ -479,11 +479,22 @@ export const useStudioStore = defineStore('studio', () => {
   }
 
   function moveNode(projectId: string, nodeId: string, x: number, y: number) {
-    const node = project(projectId)?.nodes.find((n) => n.id === nodeId)
-    if (node) {
-      node.x = x
-      node.y = y
-    }
+    moveNodes(projectId, [{ id: nodeId, x, y }])
+  }
+  function moveNodes(projectId: string, positions: { id: string; x: number; y: number }[]) {
+    const target = project(projectId)
+    if (!target) return
+    const moves = new Map(positions.filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)).map(position => [position.id, position]))
+    let changed = false
+    const nodes = target.nodes.map(node => {
+      const position = moves.get(node.id)
+      if (!position || (position.x === node.x && position.y === node.y)) return node
+      changed = true
+      return { ...node, x: position.x, y: position.y }
+    })
+    // One synchronous recovery snapshot per pointer event, including both axes
+    // and every selected node. No partially moved group can reach autosave.
+    if (changed) target.nodes = nodes
   }
 
   function removeNodes(projectId: string, ids: string[]) {
@@ -1409,6 +1420,7 @@ export const useStudioStore = defineStore('studio', () => {
     deleteProject,
     addNode,
     moveNode,
+    moveNodes,
     removeNode,
     removeNodes,
     groupNodes,

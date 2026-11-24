@@ -1387,15 +1387,30 @@ console.log('PASS: token checkout lost-response idempotence, server-only credits
 setActivePinia(createPinia())
 const isolatedWorkspace = useWorkspaceStore(), isolatedStudio = useStudioStore()
 isolatedWorkspace.live = true
-let inactiveReads = 0
-const activeCanvas = structuredClone(project)
+let inactiveReads = 0, activeReads = 0
+const activeCanvas = { ...structuredClone(project), get title() { activeReads++; return 'Active canvas' } }
 const inactiveCanvas = { ...structuredClone(project), id: 'inactive',
   get title() { inactiveReads++; return 'Inactive canvas' },
 }
 isolatedStudio.hydrateLive([activeCanvas, inactiveCanvas], [])
 inactiveReads = 0
+activeReads = 0
 isolatedStudio.moveNode('p', 'ref', 42, 24)
 assert.equal(inactiveReads, 0, 'dragging serializes only the changed project')
+assert.equal(activeReads, 1, 'both axes produce one synchronous recovery snapshot')
+const positions = isolatedStudio.project('p').nodes.map(node => ({ id: node.id, x: node.x + 10, y: node.y + 15 }))
+activeReads = 0
+isolatedStudio.moveNodes('p', positions)
+assert.equal(activeReads, 1, 'a group move produces one complete recovery snapshot')
+assert.equal(inactiveReads, 0)
+for (const position of positions) {
+  const moved = isolatedStudio.project('p').nodes.find(node => node.id === position.id)
+  assert.equal(moved.x, position.x)
+  assert.equal(moved.y, position.y)
+}
+activeReads = 0
+isolatedStudio.moveNodes('p', positions)
+assert.equal(activeReads, 0, 'no-op movement does not serialize or trigger autosave')
 const isolatedWrites = []
 isolatedWorkspace.request = async (path, options) => {
   if (path === '/api/generations') return { generations: [] }
@@ -1406,8 +1421,8 @@ isolatedWorkspace.request = async (path, options) => {
   return { project: { ...structuredClone(project), ...options.body, revision: options.body.expectedRevision + 1 } }
 }
 await isolatedStudio.retryProjectSave('p')
-assert.equal(isolatedWrites.at(-1).nodes[0].x, 42, 'immediate flush sees the latest drag position')
-assert.equal(isolatedWrites.at(-1).nodes[0].y, 24)
+assert.equal(isolatedWrites.at(-1).nodes[0].x, 52, 'immediate flush sees the latest complete group position')
+assert.equal(isolatedWrites.at(-1).nodes[0].y, 39)
 const retiredCanvas = isolatedStudio.project('p')
 await isolatedStudio.reloadProject('p')
 inactiveReads = 0

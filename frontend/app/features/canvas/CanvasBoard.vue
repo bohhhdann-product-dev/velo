@@ -294,9 +294,9 @@ function onPointerMove(event: PointerEvent) {
     view.x = active.origin.x + delta.x
     view.y = active.origin.y + delta.y
   } else if (active.kind === 'drag')
-    active.origins.forEach((origin, id) =>
-      studio.moveNode(props.projectId, id, origin.x + worldDelta.x, origin.y + worldDelta.y),
-    )
+    studio.moveNodes(props.projectId, [...active.origins].map(([id, origin]) => ({
+      id, x: origin.x + worldDelta.x, y: origin.y + worldDelta.y,
+    })))
   else if (active.kind === 'resize') {
     const node = project.value.nodes.find((n) => n.id === active.id)
     if (node) node.scale = resizeScale(active.scale, active.size, worldDelta)
@@ -563,14 +563,11 @@ function keyDown(event: KeyboardEvent) {
     event.preventDefault()
     studio.checkpoint(props.projectId)
     const step = event.shiftKey ? 10 : 1
-    selectedNodes.value.forEach((n) =>
-      studio.moveNode(
-        props.projectId,
-        n.id,
-        n.x + (event.code === 'ArrowRight' ? step : event.code === 'ArrowLeft' ? -step : 0),
-        n.y + (event.code === 'ArrowDown' ? step : event.code === 'ArrowUp' ? -step : 0),
-      ),
-    )
+    studio.moveNodes(props.projectId, selectedNodes.value.map(n => ({
+      id: n.id,
+      x: n.x + (event.code === 'ArrowRight' ? step : event.code === 'ArrowLeft' ? -step : 0),
+      y: n.y + (event.code === 'ArrowDown' ? step : event.code === 'ArrowUp' ? -step : 0),
+    })))
   }
 }
 function keyUp(event: KeyboardEvent) {
