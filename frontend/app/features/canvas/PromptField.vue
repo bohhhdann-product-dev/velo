@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'reka-ui'
 import MentionMenu from './MentionMenu.vue'
+import { X } from 'lucide-vue-next'
 import { mentionAt, insertMention } from '~/entities/studio/mentions'
 import type { MentionOption } from '~/entities/studio/prompt'
 const props = defineProps<{ id: string; expanded?: boolean; options: MentionOption[] }>()
@@ -69,6 +70,16 @@ function keydown(event: KeyboardEvent) {
 function blur() {
   emit('commit')
 }
+async function clear() {
+  // Keep an uncommitted edit available to canvas Undo before clearing it.
+  emit('commit')
+  model.value = ''
+  mention.value = null
+  search.value = ''
+  emit('commit')
+  await nextTick()
+  field.value?.focus({ preventScroll: true })
+}
 function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   if (event.detail.originalEvent.target === field.value) event.preventDefault()
 }
@@ -130,6 +141,15 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
           /> </PopoverContent
       ></PopoverPortal>
     </PopoverRoot>
+    <button
+      v-if="model.length"
+      type="button"
+      class="clear-prompt"
+      aria-label="Clear prompt"
+      title="Clear prompt"
+      @pointerdown.prevent
+      @click="clear"
+    ><X class="size-3" /></button>
   </div>
 </template>
 <style scoped>
@@ -149,7 +169,25 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   line-height: 1.65;
   outline: none;
   user-select: text;
+  padding-right: 28px;
 }
+.clear-prompt {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--ink-3);
+}
+.clear-prompt:hover,
+.clear-prompt:focus-visible {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.expanded .clear-prompt { top: 8px; right: 8px; }
 .prompt-field textarea::placeholder {
   color: #747a83;
 }
@@ -160,7 +198,7 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   resize: vertical;
   font-size: 15px;
   line-height: 1.8;
-  padding: 16px;
+  padding: 16px 40px 16px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #111314;

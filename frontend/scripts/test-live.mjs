@@ -1262,7 +1262,9 @@ useBillingStore().wallet = structuredClone(fundedWallet)
 assert.match(modelsStudio.generationBlocked('job-project', 'generator'), /Pricing is being confirmed/)
 assert.match(modelsStudio.connectionError('job-project', 'ref-9', 'generator'), /up to 9 references/)
 assert.match(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'extra-asset', kind: 'image', name: 'Extra', handle: 'extra', url: '/api/assets/extra/file' }).disabled, /up to 9 references/)
-assert.equal(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', kind: 'character', name: 'Person', handle: 'person', url: '/api/assets/asset-0/file' }).disabled, '')
+assert.equal(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', characterVersionId: 'pinned-version', kind: 'character', name: 'Person', handle: 'person', url: '/api/assets/asset-0/file' }).disabled, '')
+assert.match(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', characterVersionId: 'another-version', kind: 'character', name: 'Person', handle: 'person', url: '/api/assets/asset-0/file' }).disabled, /up to 9 references/, 'another published version cannot silently reuse a pinned card')
+assert.match(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', kind: 'image', name: 'Sheet', handle: 'sheet', url: '/api/assets/asset-0/file' }).disabled, /up to 9 references/, 'a plain image cannot borrow a connected character identity')
 selectedDraft.durationS = 6
 assert.match(modelsStudio.generationBlocked('job-project', 'generator'), /supported duration/)
 selectedDraft.durationS = 10

@@ -591,16 +591,26 @@ export const useStudioStore = defineStore('studio', () => {
     generator.draft.prompt = prompt
     return true
   }
-  function assetMentionOption(projectId: string, generatorId: string, asset: MentionAsset) {
+  function findAssetReference(projectId: string, generatorId: string, asset: Pick<MentionAsset, 'id' | 'kind' | 'characterVersionId'>) {
     const target = project(projectId)
     const generator = target?.nodes.find((n) => n.id === generatorId)
     const candidates = (target?.nodes ?? []).filter(
-      (n): n is ReferenceNode => n.type === 'reference' && n.assetId === asset.id,
+      (n): n is ReferenceNode => n.type === 'reference'
+        && (n.assetId === asset.id || (!workspace.live && asset.kind === 'image' && n.assetId === `image:${asset.id}`))
+        && (n.assetKind ?? 'image') === asset.kind
+        && n.characterVersionId === asset.characterVersionId,
     )
-    const existing =
-      candidates.find((n) =>
+    return candidates.find((n) =>
         target?.edges.some((e) => e.from === n.id && e.to === generatorId && !e.slot),
-      ) ?? candidates[0]
+      ) ?? candidates.sort((a, b) =>
+        Math.hypot(a.x - (generator?.x ?? 0), a.y - (generator?.y ?? 0))
+        - Math.hypot(b.x - (generator?.x ?? 0), b.y - (generator?.y ?? 0)),
+      )[0]
+  }
+  function assetMentionOption(projectId: string, generatorId: string, asset: MentionAsset) {
+    const target = project(projectId)
+    const generator = target?.nodes.find((n) => n.id === generatorId)
+    const existing = findAssetReference(projectId, generatorId, asset)
     const connected =
       !!existing &&
       !!target?.edges.some((e) => e.from === existing.id && e.to === generatorId && !e.slot)
@@ -945,6 +955,23 @@ export const useStudioStore = defineStore('studio', () => {
       y,
     }
     addNode(projectId, node)
+    return node
+  }
+
+  // Generator picks reuse durable assets; explicit board placement keeps making cards.
+  function placeReference(
+    projectId: string,
+    item: { id?: string; url: string; name: string },
+    x: number,
+    y: number,
+    generatorId?: string,
+    slot?: 'start' | 'end',
+  ) {
+    const existing = generatorId && item.id
+      ? findAssetReference(projectId, generatorId, { id: item.id, kind: 'image' })
+      : undefined
+    const node = existing ?? addReferenceNode(projectId, item, x, y)
+    if (generatorId) connect(projectId, node.id, generatorId, slot, !!existing)
     return node
   }
 
@@ -1353,6 +1380,7 @@ export const useStudioStore = defineStore('studio', () => {
     connect,
     disconnect,
     addReferenceNode,
+    placeReference,
     addGeneratorNode,
     connectedReferences,
     generationQuote,

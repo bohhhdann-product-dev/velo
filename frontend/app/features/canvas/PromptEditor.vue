@@ -47,7 +47,7 @@ const options = computed<MentionOption[]>(() => {
     ),
     ...studio.library.filter((item) => item.mediaType !== 'video').map((item) =>
       studio.assetMentionOption(props.projectId, props.nodeId, {
-        id: studio.live ? item.id : `image:${item.id}`,
+        id: item.id,
         kind: 'image',
         name: item.name,
         handle: handleFromName(item.name),

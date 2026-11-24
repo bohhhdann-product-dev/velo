@@ -83,8 +83,9 @@ function placeReference(item: { id?: string; url: string; name: string }) {
     ? target.y + connectedCount * (REFERENCE_W + 48)
     : (pickerPoint.value?.y ?? 80)
   const position = studio.freePosition(project.value.id, x, y, REFERENCE_W, REFERENCE_W + 40)
-  const node = studio.addReferenceNode(project.value.id, item, position.x, position.y)
-  if (target) studio.connect(project.value.id, node.id, target.id, pickerSlot.value, false)
+  const node = studio.placeReference(project.value.id, item, position.x, position.y, target?.id, pickerSlot.value)
+  if (target && !project.value.edges.some((edge) => edge.from === node.id && edge.to === target.id && edge.slot === pickerSlot.value))
+    toast.error(studio.connectionError(project.value.id, node.id, target.id, pickerSlot.value) ?? 'Could not connect this reference.')
   pickerOpen.value = false
   nextTick(() => board.value?.focusNodes(target ? [node.id, target.id] : [node.id]))
 }
