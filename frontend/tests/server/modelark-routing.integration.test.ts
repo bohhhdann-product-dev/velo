@@ -59,12 +59,17 @@ test('ModelArk model routing: admission limits, isolated model configuration, im
     await confirmCheckout(owner, checkout.id)
     const image = await sharp({ create: { width: 400, height: 400, channels: 3, background: '#608060' } }).png().toBuffer()
     const source = await uploadImage(owner, image, 'image/png', 'landscape-reference.png')
+    const sources = [source]
+    // Limits apply to distinct owned assets after reference deduplication.
+    // Repeating one asset eleven times is now a valid single-reference input.
+    for (let index = 1; index < 11; index++)
+      sources.push(await uploadImage(owner, image, 'image/png', `landscape-reference-${index}.png`))
     const fixture = await createModelArkMediaFixture(t, { '/video.mp4': createSyntheticMp4(), '/poster.png': image })
 
     async function projectFor(modelId: string, durationS = 5, referenceCount = 0) {
       const references = Array.from({ length: referenceCount }, (_, index) => ({
         id: `reference_${index}`, type: 'reference', x: 0, y: index * 420, name: `Landscape ${index + 1}`,
-        handle: `landscape_${index + 1}`, assetId: source.id, assetKind: 'image',
+        handle: `landscape_${index + 1}`, assetId: sources[index]!.id, assetKind: 'image',
       }))
       return createProject(owner, parseProjectCreate({ title: 'Synthetic ModelArk routing',
         nodes: [...references, { id: 'generator', type: 'generator', x: 500, y: 0,
