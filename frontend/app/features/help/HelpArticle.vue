@@ -13,26 +13,25 @@ const next = computed(() => HELP_ARTICLES[position.value + 1])
 </script>
 
 <template>
-  <article class="help-article">
+  <article class="help-article" :lang="locale">
     <header class="article-header">
-      <p v-if="locale === 'uk'" class="article-updated">{{ t('Detailed technical articles and code examples are currently available in English.') }}</p>
       <p class="article-category">{{ t(article.category) }}</p>
       <h1 class="article-title">{{ t(article.title) }}</h1>
       <p class="article-summary">{{ t(article.summary) }}</p>
       <p class="article-updated">{{ t('Developer preview · Updated') }} <time :datetime="article.updated">{{ article.updated }}</time></p>
     </header>
     <div class="article-grid">
-      <nav class="article-toc" :aria-label="t('On this page')"><p>{{ t('On this page') }}</p><a v-for="section in article.sections" :key="section.id" :href="`#${section.id}`">{{ section.title }}</a></nav>
-      <div class="article-body" lang="en">
+      <nav class="article-toc" :aria-label="t('On this page')"><p>{{ t('On this page') }}</p><a v-for="section in article.sections" :key="section.id" :href="`#${section.id}`">{{ t(section.title) }}</a></nav>
+      <div class="article-body">
         <section v-for="section in article.sections" :id="section.id" :key="section.id" class="article-section" :aria-labelledby="`heading-${section.id}`">
-          <h2 :id="`heading-${section.id}`" class="article-heading"><a :href="`#${section.id}`">{{ section.title }}<LinkIcon :size="14" aria-hidden="true" /></a></h2>
+          <h2 :id="`heading-${section.id}`" class="article-heading"><a :href="`#${section.id}`">{{ t(section.title) }}<LinkIcon :size="14" aria-hidden="true" /></a></h2>
           <template v-for="(block, index) in section.blocks" :key="index">
-            <p v-if="block.type === 'paragraph'" class="article-paragraph">{{ block.text }}</p>
-            <component :is="block.ordered ? 'ol' : 'ul'" v-else-if="block.type === 'list'" class="article-list" :class="{ ordered: block.ordered }"><li v-for="(item, itemIndex) in block.items" :key="itemIndex">{{ item }}</li></component>
-            <HelpCode v-else-if="block.type === 'code'" :label="block.label" :language="block.language" :value="block.value" />
-            <div v-else-if="block.type === 'table'" class="article-table-wrap" role="region" :aria-label="section.title" tabindex="0"><table class="article-table"><thead><tr><th v-for="(column, columnIndex) in block.columns" :key="columnIndex" scope="col">{{ column }}</th></tr></thead><tbody><tr v-for="(row, rowIndex) in block.rows" :key="rowIndex"><td v-for="(cell, cellIndex) in row" :key="cellIndex">{{ cell }}</td></tr></tbody></table></div>
-            <aside v-else-if="block.type === 'note'" class="article-note"><strong>{{ block.title }}</strong><p>{{ block.text }}</p></aside>
-            <ul v-else-if="block.type === 'links'" class="article-links"><li v-for="link in block.items" :key="link.href"><NuxtLink v-if="link.href.startsWith('/')" :to="link.href">{{ link.label }} <ArrowRight :size="14" aria-hidden="true" /></NuxtLink><a v-else :href="link.href" rel="noreferrer">{{ link.label }} <ArrowRight :size="14" aria-hidden="true" /></a></li></ul>
+            <p v-if="block.type === 'paragraph'" class="article-paragraph">{{ t(block.text) }}</p>
+            <component :is="block.ordered ? 'ol' : 'ul'" v-else-if="block.type === 'list'" class="article-list" :class="{ ordered: block.ordered }"><li v-for="(item, itemIndex) in block.items" :key="itemIndex">{{ t(item) }}</li></component>
+            <HelpCode v-else-if="block.type === 'code'" :label="t(block.label)" :language="block.language" :value="block.value" />
+            <div v-else-if="block.type === 'table'" class="article-table-wrap" role="region" :aria-label="t(section.title)" tabindex="0"><table class="article-table"><thead><tr><th v-for="(column, columnIndex) in block.columns" :key="columnIndex" scope="col">{{ t(column) }}</th></tr></thead><tbody><tr v-for="(row, rowIndex) in block.rows" :key="rowIndex"><td v-for="(cell, cellIndex) in row" :key="cellIndex">{{ t(cell) }}</td></tr></tbody></table></div>
+            <aside v-else-if="block.type === 'note'" class="article-note"><strong>{{ t(block.title) }}</strong><p>{{ t(block.text) }}</p></aside>
+            <ul v-else-if="block.type === 'links'" class="article-links"><li v-for="link in block.items" :key="link.href"><NuxtLink v-if="link.href.startsWith('/')" :to="link.href">{{ t(link.label) }} <ArrowRight :size="14" aria-hidden="true" /></NuxtLink><a v-else :href="link.href" rel="noreferrer">{{ t(link.label) }} <ArrowRight :size="14" aria-hidden="true" /></a></li></ul>
           </template>
         </section>
         <nav class="article-pagination" :aria-label="t('More documentation')">

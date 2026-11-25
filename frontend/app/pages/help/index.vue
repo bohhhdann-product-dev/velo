@@ -7,7 +7,7 @@ import HelpShell from '~/features/help/HelpShell.vue'
 import HelpSearch from '~/features/help/HelpSearch.vue'
 import { HELP_ARTICLES } from '~/entities/help/articles'
 definePageMeta({ layout: 'marketing' })
-useSeoMeta({ title: 'Help center — Vela', description: 'Learn how to use the Vela developer API and local MCP adapter, with setup guides, examples and troubleshooting.', robots: 'noindex, nofollow' })
+useSeoMeta({ title: () => t('Help center — Vela'), description: () => t('Learn how to use the Vela developer API and local MCP adapter, with setup guides, examples and troubleshooting.'), robots: 'noindex, nofollow' })
 </script>
 
 <template>
