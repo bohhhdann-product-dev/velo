@@ -359,7 +359,7 @@ const questions = [
 }
 @media (max-width: 600px) {
   .landing-nav { display: none; }
-  .header-inner { gap: 12px; }
+  .header-inner { gap: 8px 12px; flex-wrap: wrap; padding-block: 12px; }
   .header-actions { margin-left: auto; gap: 8px; }
   .login-link { display: none; }
   .header-try { padding-inline: 12px; gap: 12px; }

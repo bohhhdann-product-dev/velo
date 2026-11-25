@@ -1059,4 +1059,5 @@ export const uk: Record<string, string> = {
   "Account settings unchanged": "Налаштування облікового запису не змінено",
   "18+ content enabled": "Контент 18+ дозволено",
   "18+ content disabled": "Контент 18+ вимкнено"
+  'Demo tokens reset': 'Тестові токени відновлено',
 }

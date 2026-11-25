@@ -174,7 +174,7 @@ function placeEditedImage(asset: LibraryItem, source: ImageCropSource) {
         <ProjectSaveStatus v-if="studio.live" :id="project.id" />
         <template v-else>
           <span class="credit-balance"><Zap class="size-3.5" />{{ studio.tokens }}<span>{{ t('demo tokens') }}</span></span>
-          <button type="button" class="rounded-md p-2 text-ink-2 hover:bg-surface-2 hover:text-ink-1 focus-visible:outline-2 focus-visible:outline-accent" :title="t('Reset demo tokens')" :aria-label="t('Reset demo tokens')" @click="studio.resetDemoTokens(); toast.success('Demo tokens reset')">
+          <button type="button" class="rounded-md p-2 text-ink-2 hover:bg-surface-2 hover:text-ink-1 focus-visible:outline-2 focus-visible:outline-accent" :title="t('Reset demo tokens')" :aria-label="t('Reset demo tokens')" @click="studio.resetDemoTokens(); toast.success(t('Demo tokens reset'))">
             <RotateCcw class="size-3.5" />
           </button>
         </template>
