@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Maximize2 } from 'lucide-vue-next'
 import PromptField from './PromptField.vue'
 import VModal from '~/shared/ui/VModal.vue'
@@ -99,7 +102,7 @@ function insert(option: MentionOption, range: { start: number; end: number }) {
       range,
     )
     if (result.ok) model.value = result.text
-    else toast.error(result.error)
+    else toast.error(t(result.error))
   } else {
     const text = insertMention(model.value, range, option.handle).text
     if (studio.mentionReference(props.projectId, props.nodeId, option.id, text))
@@ -112,7 +115,7 @@ async function createCharacter(range: { start: number; end: number }) {
   try {
     character = await characters.createAsync()
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not create character.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not create character.'))
     return
   }
   navigateTo({
@@ -131,14 +134,14 @@ watch(expanded, (open) => {
 <template>
   <div class="generator-prompt" @pointerdown.stop>
     <div class="prompt-heading">
-      <label :for="`prompt-${nodeId}`">Prompt</label>
+      <label :for="`prompt-${nodeId}`">{{ t('Prompt') }}</label>
       <button
         class="expand-prompt"
-        aria-label="Expand prompt"
-        title="Expand prompt"
+        :aria-label="t('Expand prompt')"
+        :title="t('Expand prompt')"
         @click="expanded = true"
       >
-        <Maximize2 class="size-3" /><span>Expand</span>
+        <Maximize2 class="size-3" /><span>{{ t('Expand') }}</span>
       </button>
     </div>
     <PromptField
@@ -155,11 +158,11 @@ watch(expanded, (open) => {
     />
     <VModal
       v-model:open="expanded"
-      title="Edit prompt"
+      :title="t('Edit prompt')"
       wide
       :initial-focus="`expanded-prompt-${nodeId}`"
     >
-      <p class="prompt-help">Use <kbd>@</kbd> to choose a character or reference.</p>
+      <p class="prompt-help">{{ t('Use') }} <kbd>@</kbd> {{ t('to choose a character or reference.') }}</p>
       <PromptField
         :id="`expanded-prompt-${nodeId}`"
         v-model="model"
@@ -175,8 +178,8 @@ watch(expanded, (open) => {
         @create-character="createCharacter"
       />
       <div class="prompt-dialog-footer">
-        <span>Changes are kept as you edit</span
-        ><button class="prompt-done" @click="close">Done</button>
+        <span>{{ t('Changes are kept as you edit') }}</span
+        ><button class="prompt-done" @click="close">{{ t('Done') }}</button>
       </div>
     </VModal>
   </div>

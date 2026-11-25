@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import VModal from '~/shared/ui/VModal.vue'
 import { centeredImageCrop, cropOutputSize, imageCropMutationKey, validImageCrop, type ImageCrop, type ImageCropSource } from '~/entities/studio/imageCrop'
 import type { LibraryItem } from '~/entities/studio/types'
@@ -122,33 +125,33 @@ async function save() {
 </script>
 
 <template>
-  <VModal v-model:open="open" title="Edit image copy" wide>
-    <p class="crop-help">Crop or resize this image. Save adds a new image to your library and canvas; the original stays available.</p>
+  <VModal v-model:open="open" :title="t('Edit image copy')" wide>
+    <p class="crop-help">{{ t('Crop or resize this image. Save adds a new image to your library and canvas; the original stays available.') }}</p>
     <div class="crop-preview">
       <div class="crop-image-wrap">
-        <img ref="image" :src="sourceUrl" alt="Image to crop" draggable="false" @load="loaded" @error="error = 'Could not load the source image. Close and try again.'" />
-        <div v-if="crop" class="crop-selection" :style="selectionStyle" aria-label="Crop selection; drag to move" @pointerdown="startDrag" @pointermove="move" @pointerup="drag = null" @pointercancel="drag = null" />
+        <img ref="image" :src="sourceUrl" :alt="t('Image to crop')" draggable="false" @load="loaded" @error="error = 'Could not load the source image. Close and try again.'" />
+        <div v-if="crop" class="crop-selection" :style="selectionStyle" :aria-label="t('Crop selection; drag to move')" @pointerdown="startDrag" @pointermove="move" @pointerup="drag = null" @pointercancel="drag = null" />
       </div>
     </div>
     <template v-if="crop">
       <fieldset class="crop-presets" :disabled="locked">
-        <legend class="sr-only">Crop shape</legend>
-        <button type="button" @click="preset()">Original</button><button type="button" @click="preset(1)">Square</button><button type="button" @click="preset(16 / 9)">16:9</button><button type="button" @click="preset(9 / 16)">9:16</button>
+        <legend class="sr-only">{{ t('Crop shape') }}</legend>
+        <button type="button" @click="preset()">{{ t('Original') }}</button><button type="button" @click="preset(1)">{{ t('Square') }}</button><button type="button" @click="preset(16 / 9)">16:9</button><button type="button" @click="preset(9 / 16)">9:16</button>
       </fieldset>
       <fieldset class="crop-fields" :disabled="locked">
-        <legend class="sr-only">Crop position and size in pixels</legend>
-        <label v-for="field in ['x', 'y', 'width', 'height'] as const" :key="field">{{ { x: 'Left', y: 'Top', width: 'Width', height: 'Height' }[field] }}<input type="number" :min="field === 'x' || field === 'y' ? 0 : 1" :value="crop[field]" @change="change(field, $event)" /></label>
-        <label>Output width<input type="number" min="1" max="4096" :value="crop.outputWidth" @change="change('outputWidth', $event)" /></label>
+        <legend class="sr-only">{{ t('Crop position and size in pixels') }}</legend>
+        <label v-for="field in ['x', 'y', 'width', 'height'] as const" :key="field">{{ { x: t('Left'), y: t('Top'), width: t('Width'), height: t('Height') }[field] }}<input type="number" :min="field === 'x' || field === 'y' ? 0 : 1" :value="crop[field]" @change="change(field, $event)" /></label>
+        <label>{{ t('Output width') }}<input type="number" min="1" max="4096" :value="crop.outputWidth" @change="change('outputWidth', $event)" /></label>
       </fieldset>
-      <p class="crop-help">Output: {{ crop.outputWidth }} × {{ crop.outputHeight }} pixels. Connect the saved copy to use it as a generation reference.</p>
+      <p class="crop-help">{{ t('Output:') }} {{ crop.outputWidth }} × {{ crop.outputHeight }} {{ t('pixels. Connect the saved copy to use it as a generation reference.') }}</p>
     </template>
-    <p v-if="error" class="crop-error" role="alert">{{ error }}</p>
-    <p v-if="unconfirmed" class="crop-help">Save is unconfirmed. Retry the same edit to check its result.</p>
+    <p v-if="error" class="crop-error" role="alert">{{ t(error) }}</p>
+    <p v-if="unconfirmed" class="crop-help">{{ t('Save is unconfirmed. Retry the same edit to check its result.') }}</p>
     <div v-if="discard" class="crop-discard" role="alert">
-      <p>{{ busy ? 'Save is still pending. You can close the editor and check your library for the copy.' : unconfirmed ? 'A copy may already be saved. Retry Save to confirm it, or close and check your library.' : 'Discard these unsaved changes?' }}</p>
-      <button type="button" @click="discard = false">Keep editing</button><button type="button" @click="leave">{{ busy || unconfirmed ? 'Close editor' : 'Discard changes' }}</button>
+      <p>{{ busy ? t('Save is still pending. You can close the editor and check your library for the copy.') : unconfirmed ? t('A copy may already be saved. Retry Save to confirm it, or close and check your library.') : t('Discard these unsaved changes?') }}</p>
+      <button type="button" @click="discard = false">{{ t('Keep editing') }}</button><button type="button" @click="leave">{{ busy || unconfirmed ? t('Close editor') : t('Discard changes') }}</button>
     </div>
-    <div class="crop-footer"><button type="button" @click="close">Cancel</button><button type="button" class="crop-save" :disabled="busy || !crop" @click="save">{{ busy ? 'Saving…' : unconfirmed ? 'Retry save' : 'Save edited copy' }}</button></div>
+    <div class="crop-footer"><button type="button" @click="close">{{ t('Cancel') }}</button><button type="button" class="crop-save" :disabled="busy || !crop" @click="save">{{ busy ? t('Saving…') : unconfirmed ? t('Retry save') : t('Save edited copy') }}</button></div>
   </VModal>
 </template>
 

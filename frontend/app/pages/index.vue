@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import DisplayPreferences from '~/shared/preferences/DisplayPreferences.vue'
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowUpRight, Plus, Check } from 'lucide-vue-next'
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import StudioWalkthrough from '~/features/marketing/StudioWalkthrough.vue'
@@ -58,33 +62,34 @@ const questions = [
 </script>
 <template>
   <div>
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">{{ t('Skip to content') }}</a>
     <header class="landing-header">
       <div class="public-wrap header-inner">
-        <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
-        <nav class="landing-nav" aria-label="Explore Vela">
-          <a href="#studio">Studio</a>
-          <a href="#characters">Creators</a>
-          <a href="#pricing">Models & pricing</a>
+        <NuxtLink to="/" class="public-wordmark" :aria-label="t('Vela home')"><VelaBrand /></NuxtLink>
+        <nav class="landing-nav" :aria-label="t('Explore Vela')">
+          <a href="#studio">{{ t('Studio') }}</a>
+          <a href="#characters">{{ t('Creators') }}</a>
+          <a href="#pricing">{{ t('Models & pricing') }}</a>
         </nav>
         <div class="header-actions">
-          <NuxtLink to="/studio" class="login-link">Log in</NuxtLink>
+          <NuxtLink to="/studio" class="login-link">{{ t('Log in') }}</NuxtLink>
           <NuxtLink to="/studio?auth=sign-up" class="public-button header-try">
-            Try Vela <ArrowUpRight aria-hidden="true" />
+            {{ t('Try Vela') }} <ArrowUpRight aria-hidden="true" />
           </NuxtLink>
         </div>
       </div>
+    <DisplayPreferences />
     </header>
     <main id="main" tabindex="-1">
       <section class="hero public-wrap" aria-labelledby="hero-title">
         <div class="hero-intro">
-          <h1 id="hero-title">Your studio for Reels, Stories and Shorts.</h1>
+          <h1 id="hero-title">{{ t('Your studio for Reels, Stories and Shorts.') }}</h1>
           <div class="hero-aside">
-            <p>Plan SFW videos for Instagram and YouTube with your creator’s photos. Keep the look, references and scene ideas together as you try new formats.</p>
+            <p>{{ t('Plan SFW videos for Instagram and YouTube with your creator’s photos. Keep the look, references and scene ideas together as you try new formats.') }}</p>
             <NuxtLink to="/studio?auth=sign-up" class="public-button hero-try">
-              Try Vela <ArrowUpRight aria-hidden="true" />
+              {{ t('Try Vela') }} <ArrowUpRight aria-hidden="true" />
             </NuxtLink>
-            <p class="preview-note">Early preview: prepare characters and scenes today. Image and video generation are coming soon.</p>
+            <p class="preview-note">{{ t('Early preview: prepare characters and scenes today. Image and video generation are coming soon.') }}</p>
           </div>
         </div>
         <figure class="hero-study">
@@ -93,7 +98,7 @@ const questions = [
               :src="`/landing/${currentFrame.image}-1672.webp`"
               :srcset="`/landing/${currentFrame.image}-800.webp 800w, /landing/${currentFrame.image}-1672.webp 1672w`"
               sizes="(max-width: 900px) 100vw, calc(100vw - 96px)"
-              :alt="currentFrame.alt"
+              :alt="t(currentFrame.alt)"
               width="1672"
               height="941"
               fetchpriority="high"
@@ -103,12 +108,12 @@ const questions = [
           </div>
           <figcaption class="hero-caption">
             <div class="example-caption">
-              <span>A coastal lifestyle concept</span>
-              <span>Visual references featuring a fictional creator</span>
+              <span>{{ t('A coastal lifestyle concept') }}</span>
+              <span>{{ t('Visual references featuring a fictional creator') }}</span>
             </div>
-            <div class="frame-controls" aria-label="Choose an example frame">
+            <div class="frame-controls" :aria-label="t('Choose an example frame')">
               <button v-for="(item, index) in frames" :key="item.image" :aria-pressed="frame === index" @click="frame = index">
-                {{ item.name }}
+                {{ t(item.name) }}
               </button>
             </div>
           </figcaption>
@@ -121,63 +126,63 @@ const questions = [
             <img
               class="character-photo"
               src="/landing/portrait-560.webp"
-              alt="Mara, a fictional creator in a coastal lifestyle concept"
+              :alt="t('Mara, a fictional creator in a coastal lifestyle concept')"
               width="560"
               height="700"
               loading="lazy"
             />
             <figcaption>
-              <div class="file-caption"><span>Mara</span><span class="file-handle" translate="no">@mara</span></div>
-              <div class="file-steps"><span><Check aria-hidden="true" /> Face</span><span><Check aria-hidden="true" /> Body</span></div>
+              <div class="file-caption"><span>{{ t('Mara') }}</span><span class="file-handle" translate="no">{{ t('@mara') }}</span></div>
+              <div class="file-steps"><span><Check aria-hidden="true" /> {{ t('Face') }}</span><span><Check aria-hidden="true" /> {{ t('Body') }}</span></div>
             </figcaption>
           </figure>
           <div class="character-copy">
-            <h2 id="character-heading">Keep each creator’s references ready.</h2>
-            <p class="character-description">Save face and body photos as a character. Use <strong>@</strong> to bring those references into your next Reel idea without uploading them again.</p>
-            <div class="mention-example" aria-label="Example prompt using a character">
-              <span class="mention-chip" translate="no"><img src="/landing/portrait-560.webp" alt="" width="28" height="28" loading="lazy" />@mara</span>
-              <span>a coastal walk for a lifestyle Reel, vertical framing</span>
+            <h2 id="character-heading">{{ t('Keep each creator’s references ready.') }}</h2>
+            <p class="character-description">{{ t('Save face and body photos as a character. Use') }} <strong>@</strong> {{ t('to bring those references into your next Reel idea without uploading them again.') }}</p>
+            <div class="mention-example" :aria-label="t('Example prompt using a character')">
+              <span class="mention-chip" translate="no"><img src="/landing/portrait-560.webp" alt="" width="28" height="28" loading="lazy" />{{ t('@mara') }}</span>
+              <span>{{ t('a coastal walk for a lifestyle Reel, vertical framing') }}</span>
             </div>
-            <NuxtLink to="/characters" class="public-link">Create a character <ArrowUpRight aria-hidden="true" /></NuxtLink>
-            <p class="character-disclosure">Use photos your creator has approved. Mara is a fictional example, not a customer or a generated video result.</p>
+            <NuxtLink to="/characters" class="public-link">{{ t('Create a character') }} <ArrowUpRight aria-hidden="true" /></NuxtLink>
+            <p class="character-disclosure">{{ t('Use photos your creator has approved. Mara is a fictional example, not a customer or a generated video result.') }}</p>
           </div>
         </div>
       </section>
       <section id="pricing" class="production-section public-wrap" aria-labelledby="pricing-heading">
         <div>
-          <h2 id="pricing-heading">Tokens for what you create.</h2>
-          <p>Buy a pack when you need it. Each generator shows its token price before you start, including additional image references.</p>
+          <h2 id="pricing-heading">{{ t('Tokens for what you create.') }}</h2>
+          <p>{{ t('Buy a pack when you need it. Each generator shows its token price before you start, including additional image references.') }}</p>
         </div>
         <div>
           <dl class="production-details">
-            <div><dt>Token packs</dt><dd>10,000 / $10<small>25,000 / $25 · 50,000 / $50</small></dd></div>
-            <div><dt>Seedream 5 Pro image</dt><dd>{{ formatTokens(imageTokens) }} tokens<small>1K · one image · up to one reference</small></dd></div>
-            <div><dt>Seedance 2.5 video</dt><dd>{{ formatTokens(videoTokens) }} tokens<small>5 seconds · 720p · one video</small></dd></div>
+            <div><dt>{{ t('Token packs') }}</dt><dd>10,000 / $10<small>25,000 / $25 · 50,000 / $50</small></dd></div>
+            <div><dt>{{ t('Seedream 5 Pro image') }}</dt><dd>{{ formatTokens(imageTokens) }} {{ t('tokens') }}<small>{{ t('1K · one image · up to one reference') }}</small></dd></div>
+            <div><dt>{{ t('Seedance 2.5 video') }}</dt><dd>{{ formatTokens(videoTokens) }} {{ t('tokens') }}<small>{{ t('5 seconds · 720p · one video') }}</small></dd></div>
           </dl>
-          <p class="pricing-note">1,000 tokens = $1. New accounts receive 500 welcome tokens. Generation is still paused; the local checkout simulates purchases without charging money. MiniMax pricing is being confirmed.</p>
-          <NuxtLink to="/billing" class="public-link">View token packs <ArrowUpRight aria-hidden="true" /></NuxtLink>
+          <p class="pricing-note">{{ t('1,000 tokens = $1. New accounts receive 500 welcome tokens. Generation is still paused; the local checkout simulates purchases without charging money. MiniMax pricing is being confirmed.') }}</p>
+          <NuxtLink to="/billing" class="public-link">{{ t('View token packs') }} <ArrowUpRight aria-hidden="true" /></NuxtLink>
         </div>
       </section>
       <section id="questions" class="questions-section public-wrap" aria-labelledby="questions-heading">
-        <h2 id="questions-heading">Before you sign up</h2>
+        <h2 id="questions-heading">{{ t('Before you sign up') }}</h2>
         <div class="question-list">
           <details v-for="(question, index) in questions" :key="question.title" :open="index === 0">
-            <summary>{{ question.title }}<Plus aria-hidden="true" /></summary>
-            <p>{{ question.text }}</p>
+            <summary>{{ t(question.title) }}<Plus aria-hidden="true" /></summary>
+            <p>{{ t(question.text) }}</p>
           </details>
         </div>
       </section>
       <section class="start-section public-wrap" aria-labelledby="start-heading">
-        <h2 id="start-heading">Set up your next Reel idea.</h2>
-        <NuxtLink to="/studio?auth=sign-up" class="public-button">Try Vela <ArrowUpRight aria-hidden="true" /></NuxtLink>
+        <h2 id="start-heading">{{ t('Set up your next Reel idea.') }}</h2>
+        <NuxtLink to="/studio?auth=sign-up" class="public-button">{{ t('Try Vela') }} <ArrowUpRight aria-hidden="true" /></NuxtLink>
       </section>
     </main>
     <footer class="landing-footer public-wrap">
-      <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
-      <span>SFW content for creators and teams.</span>
-      <NuxtLink to="/help" class="landing-legal-link">Help center · API & MCP</NuxtLink>
-      <NuxtLink to="/legal" class="landing-legal-link">Legal documents (draft)</NuxtLink>
-      <a href="#questions">What’s available <ArrowUpRight aria-hidden="true" /></a>
+      <NuxtLink to="/" class="public-wordmark" :aria-label="t('Vela home')"><VelaBrand /></NuxtLink>
+      <span>{{ t('SFW content for creators and teams.') }}</span>
+      <NuxtLink to="/help" class="landing-legal-link">{{ t('Help center · API & MCP') }}</NuxtLink>
+      <NuxtLink to="/legal" class="landing-legal-link">{{ t('Legal documents (draft)') }}</NuxtLink>
+      <a href="#questions">{{ t('What’s available') }} <ArrowUpRight aria-hidden="true" /></a>
     </footer>
   </div>
 </template>

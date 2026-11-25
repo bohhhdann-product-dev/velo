@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import DisplayPreferences from '~/shared/preferences/DisplayPreferences.vue'
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import { SignIn, SignUp } from '@clerk/nuxt/components'
 import { ArrowLeft } from 'lucide-vue-next'
@@ -24,12 +28,12 @@ const signUpUrl = computed(() => router.resolve({
 }).href)
 const appearance = {
   variables: {
-    colorPrimary: '#30d158',
-    colorBackground: '#1c1d1f',
-    colorText: '#eeeef0',
-    colorTextSecondary: '#a6a9af',
-    colorInputBackground: '#27282b',
-    colorInputText: '#eeeef0',
+    colorPrimary: 'var(--accent)',
+    colorBackground: 'var(--surface)',
+    colorText: 'var(--ink)',
+    colorTextSecondary: 'var(--ink-2)',
+    colorInputBackground: 'var(--surface-2)',
+    colorInputText: 'var(--ink)',
     borderRadius: 'var(--radius-control)',
     fontFamily: 'var(--font-ui)',
   },
@@ -39,7 +43,7 @@ const appearance = {
       backgroundColor: 'var(--surface-2)',
       color: 'var(--ink)',
     },
-    formButtonPrimary: { minHeight: '44px', color: '#09200f', fontWeight: '600' },
+    formButtonPrimary: { minHeight: '44px', color: 'var(--accent-ink, var(--ink-inverse))', fontWeight: '600' },
     socialButtonsBlockButton: { minHeight: '44px' },
     footerActionLink: { whiteSpace: 'nowrap' },
     cardBox: { boxShadow: 'none', width: '100%', maxWidth: '400px' },
@@ -51,12 +55,13 @@ const appearance = {
   <div class="vela-public studio-entrance">
     <div class="entrance-form-side">
       <header class="entrance-header">
-        <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"
+        <NuxtLink to="/" class="public-wordmark" :aria-label="t('Vela home')"
           ><VelaBrand /></NuxtLink
         ><NuxtLink to="/" class="entrance-back"
-          ><ArrowLeft aria-hidden="true" /> Back to Vela</NuxtLink
+          ><ArrowLeft aria-hidden="true" /> {{ t('Back to Vela') }}</NuxtLink
         >
-      </header>
+      <DisplayPreferences />
+    </header>
       <main class="entrance-main">
         <SignUp
           v-if="signingUp"
@@ -75,21 +80,21 @@ const appearance = {
           :appearance="appearance"
         />
         <p class="entrance-preview">
-          Prepare your next Reel, Story or Short.<br />Generation is coming soon; you can set up characters and references now.
+          {{ t('Prepare your next Reel, Story or Short.') }}<br />{{ t('Generation is coming soon; you can set up characters and references now.') }}
         </p>
       </main>
-      <footer class="entrance-bottom"><span>SFW content for creators and teams.</span><NuxtLink to="/legal" class="entrance-legal-link">Legal documents (draft)</NuxtLink></footer>
+      <footer class="entrance-bottom"><span>{{ t('SFW content for creators and teams.') }}</span><NuxtLink to="/legal" class="entrance-legal-link">{{ t('Legal documents (draft)') }}</NuxtLink></footer>
     </div>
-    <aside class="entrance-art" aria-label="Vela concept artwork">
+    <aside class="entrance-art" :aria-label="t('Vela concept artwork')">
       <img
         src="/landing/scene-1672.webp"
-        alt="A woman holding yellow silk in the sea breeze"
+        :alt="t('A woman holding yellow silk in the sea breeze')"
         width="1672"
         height="941"
       />
       <div>
-        <p>A coastal lifestyle concept</p>
-        <span class="art-disclosure">Visual reference featuring a fictional creator</span>
+        <p>{{ t('A coastal lifestyle concept') }}</p>
+        <span class="art-disclosure">{{ t('Visual reference featuring a fictional creator') }}</span>
       </div>
     </aside>
   </div>

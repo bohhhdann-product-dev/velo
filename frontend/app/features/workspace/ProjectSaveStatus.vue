@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { toast } from 'vue-sonner'
 import { useStudioStore } from '~/stores/studio'
 const props = defineProps<{ id: string }>()
@@ -15,7 +18,7 @@ async function resolve(action: 'retry' | 'reload' | 'copy') {
       await navigateTo(`/p/${copy.id}`)
     }
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not save the canvas.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not save the canvas.'))
   } finally {
     busy.value = false
   }
@@ -27,20 +30,20 @@ async function resolve(action: 'retry' | 'reload' | 'copy') {
     :role="state?.status === 'conflict' || state?.status === 'error' ? 'alert' : 'status'"
   >
     <template v-if="state?.status === 'conflict'">
-      <span>{{ state.message || 'Changed in another session. Your edits are here.' }}</span>
-      <button :disabled="busy" @click="resolve('reload')">Reload</button>
-      <button :disabled="busy" @click="resolve('copy')">Keep a copy</button>
+      <span>{{ t(state.message || t('Changed in another session. Your edits are here.')) }}</span>
+      <button :disabled="busy" @click="resolve('reload')">{{ t('Reload') }}</button>
+      <button :disabled="busy" @click="resolve('copy')">{{ t('Keep a copy') }}</button>
     </template>
     <template v-else-if="state?.status === 'error'">
-      <span :title="state.message">{{ state.message || 'Could not save' }}</span>
-      <button :disabled="busy" @click="resolve('retry')">Retry</button>
+      <span :title="t(state.message ?? '')">{{ t(state.message || t('Could not save')) }}</span>
+      <button :disabled="busy" @click="resolve('retry')">{{ t('Retry') }}</button>
     </template>
     <span v-else>{{
       state?.status === 'saving'
-        ? 'Saving…'
+        ? t('Saving…')
         : state?.status === 'pending'
-          ? 'Unsaved changes'
-          : 'Saved'
+          ? t('Unsaved changes')
+          : t('Saved')
     }}</span>
   </div>
 </template>

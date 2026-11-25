@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Heart } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { useStudioStore } from '~/stores/studio'
@@ -11,7 +14,7 @@ async function toggle() {
   try {
     await studio.toggleAssetFavorite(props.id)
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not update favorite.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not update favorite.'))
   } finally {
     pending.value = false
   }
@@ -20,7 +23,7 @@ async function toggle() {
 <template>
   <button
     class="asset-favorite"
-    :aria-label="favorite ? 'Remove from favorites' : 'Add to favorites'"
+    :aria-label="favorite ? t('Remove from favorites') : t('Add to favorites')"
     :aria-pressed="!!favorite"
     :disabled="pending"
     @click="toggle"

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from 'reka-ui'
 
 const props = defineProps<{ min: number; max: number; step: number; label?: string }>()
@@ -25,7 +28,7 @@ const sliderValue = computed({
       <SliderRange class="absolute h-full rounded-full bg-accent" />
     </SliderTrack>
     <SliderThumb
-      :aria-label="label ?? 'Duration in seconds'"
+      :aria-label="label ?? t('Duration in seconds')"
       class="block size-4.5 rounded-full bg-white shadow-float border border-line cursor-grab active:cursor-grabbing outline-none"
     />
   </SliderRoot>

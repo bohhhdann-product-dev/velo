@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Image, Clapperboard, Paperclip, Search, ArrowUpRight } from 'lucide-vue-next'
 import type { Mode } from '~/entities/studio/types'
 const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode }>(), {
@@ -36,7 +39,7 @@ const items = computed(() => {
   ]
 })
 const matches = computed(() =>
-  items.value.filter((i) => i.label.toLowerCase().includes(query.value.trim().toLowerCase())),
+  items.value.filter((i) => `${t(i.label)} ${i.label}`.toLowerCase().includes(query.value.trim().toLowerCase())),
 )
 watch(query, () => {
   active.value = 0
@@ -70,20 +73,20 @@ function key(event: KeyboardEvent) {
     data-canvas-popover
     class="node-palette"
     :role="continuation ? 'menu' : 'dialog'"
-    :aria-label="continuation ? 'Continue from this image' : 'Add a node'"
+    :aria-label="continuation ? t('Continue from this image') : t('Add a node')"
     @pointerdown.stop
     @wheel.stop
     @keydown.stop="key"
   >
     <div v-if="continuation" class="palette-title">
-      <ArrowUpRight class="size-3.5" /> Continue with
+      <ArrowUpRight class="size-3.5" /> {{ t('Continue with') }}
     </div>
     <label v-else class="palette-search"
       ><Search class="size-3.5" /><input
         ref="search"
         v-model="query"
-        aria-label="Search nodes"
-        placeholder="Search nodes…"
+        :aria-label="t('Search nodes')"
+        :placeholder="t('Search nodes…')"
     /></label>
     <div class="palette-items">
       <button
@@ -95,12 +98,12 @@ function key(event: KeyboardEvent) {
         @click="emit('insert', item.kind)"
       >
         <component :is="item.icon" class="size-4" /><span
-          ><strong>{{ item.label }}</strong
-          ><small>{{ item.description }}</small></span
+          ><strong>{{ t(item.label) }}</strong
+          ><small>{{ t(item.description) }}</small></span
         >
       </button>
-      <p v-if="!matches.length" class="palette-empty">No matching nodes</p>
+      <p v-if="!matches.length" class="palette-empty">{{ t('No matching nodes') }}</p>
     </div>
-    <footer v-if="!continuation">↑↓ Navigate <span>↵ Add</span><span>Esc Close</span></footer>
+    <footer v-if="!continuation">{{ t('↑↓ Navigate') }} <span>{{ t('↵ Add') }}</span><span>{{ t('Esc Close') }}</span></footer>
   </div>
 </template>

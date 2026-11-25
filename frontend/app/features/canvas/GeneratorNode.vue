@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Image as ImageIcon, Clapperboard, Play, Plus, X, Volume2, VolumeX } from 'lucide-vue-next'
 import NodeFrame from './NodeFrame.vue'
 import PromptEditor from './PromptEditor.vue'
@@ -46,7 +49,7 @@ const supportsSound = computed(() => props.node.draft.mode === 'video' && capabi
 const submission = computed(() => studio.generationSubmissions[props.node.id])
 async function reloadCanvas() {
   try { await studio.reloadProject(props.projectId) }
-  catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Could not reload the canvas.') }
+  catch (cause) { toast.error(t(cause instanceof Error ? cause.message : 'Could not reload the canvas.')) }
 }
 const promptText = shallowRef(props.node.draft.prompt)
 watch(
@@ -106,7 +109,7 @@ function clearFrame(slot: 'start' | 'end') {
 
 const countOptions = computed(() => (studio.live ? capabilities.value.counts : COUNTS).map((n) => ({
   value: n,
-  label: n === 1 ? '1 output' : `${n} outputs`,
+  label: n === 1 ? t('1 output') : t('{count} outputs', { count: n }),
   shortLabel: `× ${n}`,
 })))
 
@@ -138,7 +141,7 @@ const blocked = computed(() => {
   }
   if (activeTakes.value) return 'Generation in progress'
   if (inputState.value.count > referenceLimit.value)
-    return `Remove extra references (maximum ${referenceLimit.value})`
+    return t('Remove extra references (maximum {count})', { count: referenceLimit.value })
   if (!mixedFrames.value && frame('end') && !frame('start')) return 'Add a start image first'
   const mentionError = studio.promptReferenceError(
     props.projectId,
@@ -157,7 +160,7 @@ const blocked = computed(() => {
   <NodeFrame
     :title="
       node.title ??
-      `${node.draft.mode === 'image' ? 'Image' : 'Video'} generator #${node.number ?? 1}`
+      t(node.draft.mode === 'image' ? 'Image generator #{count}' : 'Video generator #{count}', { count: node.number ?? 1 })
     "
     :icon="node.draft.mode === 'image' ? ImageIcon : Clapperboard"
     :selected="selected"
@@ -169,17 +172,17 @@ const blocked = computed(() => {
   >
     <section class="generator-references">
       <div class="field-heading">
-        <span>References</span
+        <span>{{ t('References') }}</span
         ><span
           >{{ node.draft.mode === 'video' ? inputState.count : references.length }} /
-          {{ referenceLimit }}{{ node.draft.mode === 'video' ? ' inputs' : '' }}</span
+          {{ referenceLimit }}{{ node.draft.mode === 'video' ? t(' inputs') : '' }}</span
         >
       </div>
       <div class="reference-strip" @pointerdown.stop @wheel.stop>
         <div v-for="ref in references" :key="ref.edgeId" class="reference-thumb" :title="ref.name">
           <img :src="ref.url" :alt="ref.name" draggable="false" />
           <button
-            :aria-label="`Disconnect ${ref.name}`"
+            :aria-label="t('Disconnect {name}', { name: ref.name })"
             @click.stop="studio.disconnect(projectId, ref.edgeId)"
           >
             <X class="size-2.5" />
@@ -188,14 +191,14 @@ const blocked = computed(() => {
         <button
           class="add-reference"
           :disabled="referencePickerDisabled"
-          :title="!supportsReferences ? 'This model does not support reference images.' : !mixedFrames && hasFrames ? 'Disconnect frame inputs to use references' : 'Choose an image'"
-          aria-label="Add a reference"
+          :title="!supportsReferences ? t('This model does not support reference images.') : !mixedFrames && hasFrames ? t('Disconnect frame inputs to use references') : t('Choose an image')"
+          :aria-label="t('Add a reference')"
           @click.stop="$emit('pickReference')"
         >
           <Plus class="size-4" />
         </button>
         <span v-if="!references.length" class="reference-hint"
-          >{{ studio.live && node.draft.mode === 'video' && !capabilities.characterVideo ? 'People need BytePlus-verified assets.' : 'Add an image to guide your result' }}</span
+          >{{ studio.live && node.draft.mode === 'video' && !capabilities.characterVideo ? t('People need BytePlus-verified assets.') : t('Add an image to guide your result') }}</span
         >
       </div>
     </section>
@@ -209,7 +212,7 @@ const blocked = computed(() => {
         <button
           class="frame-picker"
           :disabled="framePickerDisabled"
-          :title="!supportsFrames ? 'This model does not support start/end frames.' : !mixedFrames && references.length ? 'Disconnect references to use frame inputs' : undefined"
+          :title="!supportsFrames ? t('This model does not support start/end frames.') : !mixedFrames && references.length ? t('Disconnect references to use frame inputs') : undefined"
           @click="$emit('pickReference', slot)"
         >
           <span class="frame-thumbnail"
@@ -218,17 +221,17 @@ const blocked = computed(() => {
               class="size-4"
           /></span>
           <span
-            >{{ slot === 'start' ? 'Start image' : 'End image'
+            >{{ slot === 'start' ? t('Start image') : t('End image')
             }}<small>{{
-              slot === 'start' ? (inputState.approximate ? 'Starts close to it, not exactly' : 'Exact opening frame')
-                : (!mixedFrames && !frame('start') ? 'Add a start image first' : inputState.approximate || !frame('start') ? 'Ends close to it, not exactly' : 'Exact closing frame')
+              slot === 'start' ? (inputState.approximate ? t('Starts close to it, not exactly') : t('Exact opening frame'))
+                : (!mixedFrames && !frame('start') ? t('Add a start image first') : inputState.approximate || !frame('start') ? t('Ends close to it, not exactly') : t('Exact closing frame'))
             }}</small></span
           >
         </button>
         <button
           v-if="frame(slot)"
           class="icon-button"
-          :aria-label="`Remove ${slot} image`"
+          :aria-label="t(slot === 'start' ? 'Remove start image' : 'Remove end image')"
           @click="clearFrame(slot)"
         >
           <X class="size-3" />
@@ -244,7 +247,7 @@ const blocked = computed(() => {
       @submit="run"
     />
     <div class="generator-model" @pointerdown.stop>
-      <span>Model</span>
+      <span>{{ t('Model') }}</span>
       <ModelPicker
         :mode="node.draft.mode"
         :model-value="node.draft.modelId"
@@ -254,50 +257,50 @@ const blocked = computed(() => {
       <button v-if="supportsSound" type="button" class="sound-toggle"
         :aria-pressed="node.draft.sound !== false" @click="update({ sound: node.draft.sound === false })">
         <component :is="node.draft.sound === false ? VolumeX : Volume2" class="size-3.5" aria-hidden="true" />
-        {{ node.draft.sound === false ? 'Sound off' : 'Sound on' }}
+        {{ node.draft.sound === false ? t('Sound off') : t('Sound on') }}
       </button>
     </div>
     <div class="generator-settings" @pointerdown.stop>
       <div class="setting">
-        <span>Format</span
-        ><span v-if="exactFrames && node.draft.modelId.startsWith('seedance-2-')" class="fixed-parameter">From first frame</span><VPillMenu
+        <span>{{ t('Format') }}</span
+        ><span v-if="exactFrames && node.draft.modelId.startsWith('seedance-2-')" class="fixed-parameter">{{ t('From first frame') }}</span><VPillMenu
           v-else
           :model-value="node.draft.aspect"
           :options="aspectOptions"
-          label="Aspect ratio"
+          :label="t('Aspect ratio')"
           @update:model-value="update({ aspect: $event })"
         />
       </div>
       <div class="setting">
-        <span>Quality</span>
+        <span>{{ t('Quality') }}</span>
         <VPillMenu
           v-if="node.draft.mode === 'image'"
           :model-value="node.draft.imageQuality"
           :options="imageQualityOptions"
-          label="Quality"
+          :label="t('Quality')"
           @update:model-value="update({ imageQuality: $event })"
         />
-        <span v-else-if="node.draft.trial" class="fixed-parameter">480p</span>
+        <span v-else-if="node.draft.trial" class="fixed-parameter">{{ t('480p') }}</span>
         <VPillMenu
           v-else
           :model-value="node.draft.videoQuality"
           :options="videoQualityOptions"
-          label="Quality"
+          :label="t('Quality')"
           @update:model-value="update({ videoQuality: $event })"
         />
       </div>
       <div class="setting">
-        <span>Outputs</span
+        <span>{{ t('Outputs') }}</span
         ><VPillMenu
           :model-value="node.draft.count"
           :options="countOptions"
-          label="Outputs"
+          :label="t('Outputs')"
           @update:model-value="update({ count: $event })"
         />
       </div>
     </div>
     <div v-if="node.draft.mode === 'video'" class="video-options" @pointerdown.stop>
-      <span class="text-ink-2">{{ node.draft.trial ? 4 : node.draft.durationS }}s</span>
+      <span class="text-ink-2">{{ node.draft.trial ? 4 : node.draft.durationS }}{{ t('s') }}</span>
       <VSlider
         v-if="!node.draft.trial"
         :model-value="node.draft.durationS"
@@ -306,40 +309,40 @@ const blocked = computed(() => {
         :step="studio.live ? capabilities.videoDuration.step : 1"
         @update:model-value="update({ durationS: $event })"
       />
-      <span v-else class="text-ink-3">Quick preview</span>
+      <span v-else class="text-ink-3">{{ t('Quick preview') }}</span>
       <button
         v-if="!studio.live || node.draft.trial"
         role="switch"
         :aria-checked="node.draft.trial"
-        aria-label="Trial generation: 4 seconds at 480p"
+        :aria-label="t('Trial generation: 4 seconds at 480p')"
         class="trial-toggle"
         @click="update({ trial: !node.draft.trial })"
       >
-        Trial<span :class="{ on: node.draft.trial }"><i /></span>
+        {{ t('Trial') }}<span :class="{ on: node.draft.trial }"><i /></span>
       </button>
     </div>
     <div class="generation-price" @pointerdown.stop>
-      <div><span>{{ node.draft.count }} {{ node.draft.count === 1 ? 'output' : 'outputs' }}</span><strong>{{ price === null ? 'Pricing pending' : `${formatTokens(price)} tokens` }}</strong></div>
-      <p v-if="quote?.referenceSurchargeTokens">Includes {{ formatTokens(quote.referenceSurchargeTokens * node.draft.count) }} tokens for additional references.</p>
-      <p v-else-if="quote && (references.length || hasFrames)">{{ node.draft.mode === 'image' && node.draft.modelId === 'seedream-5-pro' ? 'First reference included.' : 'Image references included.' }}</p>
-      <NuxtLink v-if="insufficientTokens && studio.live" to="/billing" class="generation-buy">You need {{ formatTokens(price! - studio.tokens) }} more tokens · Buy tokens</NuxtLink>
-      <p v-if="!quote">This model will be available once its price is confirmed.</p>
+      <div><span>{{ node.draft.count === 1 ? t('1 output') : t('{count} outputs', { count: node.draft.count }) }}</span><strong>{{ price === null ? t('Pricing pending') : t('{count} tokens', { count: formatTokens(price) }) }}</strong></div>
+      <p v-if="quote?.referenceSurchargeTokens">{{ t('Includes {count} tokens for references.', { count: formatTokens(quote.referenceSurchargeTokens * node.draft.count) }) }}</p>
+      <p v-else-if="quote && (references.length || hasFrames)">{{ node.draft.mode === 'image' && node.draft.modelId === 'seedream-5-pro' ? t('First reference included.') : t('Image references included.') }}</p>
+      <NuxtLink v-if="insufficientTokens && studio.live" to="/billing" class="generation-buy">{{ t('You need {count} more tokens · Buy tokens', { count: formatTokens(price! - studio.tokens) }) }}</NuxtLink>
+      <p v-if="!quote">{{ t('This model will be available once its price is confirmed.') }}</p>
     </div>
     <div class="generator-footer" @pointerdown.stop>
-      <span class="generation-note" :title="blocked || undefined"
+      <span class="generation-note" :title="blocked ? t(blocked) : undefined"
         ><span v-if="activeTakes" class="busy-dot" />{{
-          submission?.status === 'unconfirmed' ? 'Request unconfirmed. Check its receipt; no new job will be submitted.' : activeTakes ? (studio.generationPollError || `Creating ${activeTakes} ${activeTakes === 1 ? 'output' : 'outputs'}`) : blocked || submission?.message || 'Ready when you are'
+          submission?.status === 'unconfirmed' ? t('Request unconfirmed. Check its receipt; no new job will be submitted.') : activeTakes ? (studio.generationPollError ? t(studio.generationPollError) : t(activeTakes === 1 ? 'Creating {count} output' : 'Creating {count} outputs', { count: activeTakes })) : t(blocked || submission?.message || 'Ready when you are')
         }}</span
       >
       <button
         class="generate-button"
         :disabled="Boolean(blocked) || (submission?.status !== 'unconfirmed' && !promptText.trim() && !references.length && !hasFrames)"
-        :title="blocked || undefined"
+        :title="blocked ? t(blocked) : undefined"
         @click.stop="run"
       >
-        <Play class="size-3.5" /> {{ submission?.status === 'unconfirmed' ? 'Check request' : submission?.status === 'submitting' ? 'Submitting…' : activeTakes ? 'Creating…' : 'Generate' }}
+        <Play class="size-3.5" /> {{ submission?.status === 'unconfirmed' ? t('Check request') : submission?.status === 'submitting' ? t('Submitting…') : activeTakes ? t('Creating…') : t('Generate') }}
       </button>
-      <button v-if="submission?.status === 'expired'" class="text-xs underline" @click="reloadCanvas">Reload saved canvas</button>
+      <button v-if="submission?.status === 'expired'" class="text-xs underline" @click="reloadCanvas">{{ t('Reload saved canvas') }}</button>
     </div>
     <template #ports>
       <button
@@ -348,8 +351,8 @@ const blocked = computed(() => {
         data-port="in"
         :data-node-id="node.id"
         :aria-disabled="referencePickerDisabled"
-        aria-label="Choose reference input"
-        title="Choose a reference · or drop a connection here"
+        :aria-label="t('Choose reference input')"
+        :title="t('Choose a reference · or drop a connection here')"
         @click.stop="!referencePickerDisabled && $emit('pickReference')"
       />
       <button
@@ -361,7 +364,7 @@ const blocked = computed(() => {
         :data-slot="slot"
         :data-node-id="node.id"
         :aria-disabled="framePickerDisabled"
-        :aria-label="`Choose ${slot} frame`"
+        :aria-label="t(slot === 'start' ? 'Choose start frame' : 'Choose end frame')"
         @click.stop="!framePickerDisabled && $emit('pickReference', slot)"
       />
       <span

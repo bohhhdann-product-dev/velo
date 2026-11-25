@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { X } from 'lucide-vue-next'
 
@@ -31,14 +34,14 @@ const open = defineModel<boolean>('open', { required: true })
           <DialogTitle class="text-[17px] font-semibold tracking-tight">{{ title }}</DialogTitle>
           <button
             type="button"
-            aria-label="Close dialog"
+            :aria-label="t('Close dialog')"
             class="size-7 inline-flex items-center justify-center rounded-full bg-surface-2 text-ink-2 hover:text-ink transition-colors"
             @click="open = false"
           >
             <X class="size-4" />
           </button>
         </div>
-        <DialogTitle v-if="!title" class="sr-only">Media preview</DialogTitle>
+        <DialogTitle v-if="!title" class="sr-only">{{ t('Media preview') }}</DialogTitle>
         <slot />
       </DialogContent>
     </DialogPortal>

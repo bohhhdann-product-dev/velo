@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowUpRight } from 'lucide-vue-next'
 import HelpShell from '~/features/help/HelpShell.vue'
 import HelpSearch from '~/features/help/HelpSearch.vue'
@@ -9,11 +12,11 @@ useSeoMeta({ title: 'Help center — Vela', description: 'Learn how to use the V
 
 <template>
   <HelpShell>
-    <header class="help-intro"><p class="intro-label">Documentation</p><h1>API & MCP</h1><p class="intro-description">Read your projects, check your balance and estimate generation costs from your own tools. Start here to connect to the local developer preview.</p></header>
+    <header class="help-intro"><p class="intro-label">{{ t('Documentation') }}</p><h1>{{ t('API & MCP') }}</h1><p class="intro-description">{{ t('Read your projects, check your balance and estimate generation costs from your own tools. Start here to connect to the local developer preview.') }}</p></header>
     <HelpSearch />
     <div class="help-overview">
-      <section class="help-guides" aria-labelledby="guides-title"><h2 id="guides-title">Guides & reference</h2><NuxtLink v-for="article in HELP_ARTICLES" :key="article.slug" :to="`/help/${article.slug}`" class="help-guide"><div><p>{{ article.category }}</p><h3>{{ article.title }}</h3><span>{{ article.summary }}</span></div><ArrowUpRight :size="19" aria-hidden="true" /></NuxtLink></section>
-      <aside class="help-availability" aria-labelledby="availability-title"><h2 id="availability-title">What you can do today</h2><ul><li>Browse available models</li><li>Check your token balance</li><li>List your saved projects</li><li>List saved generators</li><li>List asset metadata</li><li>Get a generation quote</li></ul><p>These operations do not spend Vela tokens. They do not generate or download media.</p><NuxtLink to="/help/getting-started">Check the setup requirements <ArrowUpRight :size="15" aria-hidden="true" /></NuxtLink></aside>
+      <section class="help-guides" aria-labelledby="guides-title"><h2 id="guides-title">{{ t('Guides & reference') }}</h2><NuxtLink v-for="article in HELP_ARTICLES" :key="article.slug" :to="`/help/${article.slug}`" class="help-guide"><div><p>{{ t(article.category) }}</p><h3>{{ t(article.title) }}</h3><span>{{ t(article.summary) }}</span></div><ArrowUpRight :size="19" aria-hidden="true" /></NuxtLink></section>
+      <aside class="help-availability" aria-labelledby="availability-title"><h2 id="availability-title">{{ t('What you can do today') }}</h2><ul><li>{{ t('Browse available models') }}</li><li>{{ t('Check your token balance') }}</li><li>{{ t('List your saved projects') }}</li><li>{{ t('List saved generators') }}</li><li>{{ t('List asset metadata') }}</li><li>{{ t('Get a generation quote') }}</li></ul><p>{{ t('These operations do not spend Vela tokens. They do not generate or download media.') }}</p><NuxtLink to="/help/getting-started">{{ t('Check the setup requirements') }} <ArrowUpRight :size="15" aria-hidden="true" /></NuxtLink></aside>
     </div>
   </HelpShell>
 </template>

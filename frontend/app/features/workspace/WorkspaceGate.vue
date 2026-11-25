@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import RecoveryNotice from './RecoveryNotice.vue'
 import { createDraftRecovery, type RecoveryDraft } from '~/shared/persistence/recovery'
@@ -121,10 +124,10 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="authTimedOut && !isLoaded" class="workspace-gate vela-public entrance-loading">
     <p role="alert">
-      Sign-in is taking longer than expected. Check your connection and try again.
+      {{ t('Sign-in is taking longer than expected. Check your connection and try again.') }}
     </p>
-    <button class="gate-retry" @click="retryAuth">Try again</button>
-    <NuxtLink to="/" class="public-link">Back to Vela</NuxtLink>
+    <button class="gate-retry" @click="retryAuth">{{ t('Try again') }}</button>
+    <NuxtLink to="/" class="public-link">{{ t('Back to Vela') }}</NuxtLink>
   </div>
   <div
     v-else-if="!isLoaded"
@@ -132,20 +135,20 @@ onBeforeUnmount(() => {
     role="status"
   >
     <VelaBrand />
-    <p>Opening your studio…</p>
+    <p>{{ t('Opening your studio…') }}</p>
   </div>
   <StudioEntrance v-else-if="!isSignedIn" />
   <div v-else-if="error" class="workspace-gate">
-    <h1>We couldn’t open your workspace</h1>
-    <p role="alert">{{ error }}</p>
-    <button class="gate-retry" @click="load">Try again</button>
+    <h1>{{ t('We couldn’t open your workspace') }}</h1>
+    <p role="alert">{{ t(error) }}</p>
+    <button class="gate-retry" @click="load">{{ t('Try again') }}</button>
     <UserButton />
   </div>
   <div v-else-if="legalStatus?.required" class="workspace-gate acceptance-gate">
     <LegalAcceptance :key="workspace.sessionVersion" :status="legalStatus" :notice="legalNotice" @accepted="load" @stale="refreshLegal" />
-    <div class="gate-account"><span>Signed-in account</span><UserButton /></div>
+    <div class="gate-account"><span>{{ t('Signed-in account') }}</span><UserButton /></div>
   </div>
-  <div v-else-if="!ready" class="workspace-gate" role="status">Loading your workspace…</div>
+  <div v-else-if="!ready" class="workspace-gate" role="status">{{ t('Loading your workspace…') }}</div>
   <template v-else>
     <slot :key="userId" />
     <RecoveryNotice

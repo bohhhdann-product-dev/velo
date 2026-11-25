@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { computed } from 'vue'
 import LegalDocument from '~/features/legal/LegalDocument.vue'
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
@@ -41,8 +44,8 @@ if (import.meta.server && (missing.value || unavailable.value)) {
 <template>
   <LegalDocument v-if="!missing && !unavailable && document && metadata" :document="document" :release-metadata="metadata">
     <template #release-navigation>
-      <nav id="release-documents" class="archive-documents" aria-label="Documents in this version">
-        <p class="archive-label">In this version</p>
+      <nav id="release-documents" class="archive-documents" :aria-label="t('Documents in this version')">
+        <p class="archive-label">{{ t('In this version') }}</p>
         <NuxtLink v-for="item in documents" :key="item.id" :to="item.path" class="archive-document" :aria-current="documentId === item.id ? 'page' : undefined">
           {{ item.title }}
         </NuxtLink>
@@ -50,13 +53,13 @@ if (import.meta.server && (missing.value || unavailable.value)) {
     </template>
   </LegalDocument>
   <main v-else class="archive-state" :aria-busy="status === 'pending'">
-    <NuxtLink to="/" aria-label="Vela home"><VelaBrand /></NuxtLink>
-    <p v-if="status === 'pending'" class="archive-message" role="status">Loading this version…</p>
+    <NuxtLink to="/" :aria-label="t('Vela home')"><VelaBrand /></NuxtLink>
+    <p v-if="status === 'pending'" class="archive-message" role="status">{{ t('Loading this version…') }}</p>
     <template v-else>
-      <h1 class="archive-title">{{ missing ? 'Document not found' : 'This version is temporarily unavailable' }}</h1>
-      <p class="archive-message">{{ missing ? 'Check the link or open the latest legal documents.' : 'We couldn’t load the saved documents. Please try again.' }}</p>
-      <VButton v-if="!missing" variant="soft" @click="refresh()">Try again</VButton>
-      <NuxtLink to="/legal" class="archive-current">Latest legal documents</NuxtLink>
+      <h1 class="archive-title">{{ missing ? t('Document not found') : t('This version is temporarily unavailable') }}</h1>
+      <p class="archive-message">{{ missing ? t('Check the link or open the latest legal documents.') : t('We couldn’t load the saved documents. Please try again.') }}</p>
+      <VButton v-if="!missing" variant="soft" @click="refresh()">{{ t('Try again') }}</VButton>
+      <NuxtLink to="/legal" class="archive-current">{{ t('Latest legal documents') }}</NuxtLink>
     </template>
   </main>
 </template>

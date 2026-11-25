@@ -1,25 +1,37 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Search, X, ArrowUpRight } from 'lucide-vue-next'
+import { HELP_ARTICLES } from '~/entities/help/articles'
 import { searchHelp } from '~/entities/help/navigation'
 const query = shallowRef('')
 const active = computed(() => Boolean(query.value.trim()))
-const results = computed(() => searchHelp(query.value))
+const results = computed(() => {
+  const matches = searchHelp(query.value)
+  const words = query.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  if (locale.value !== 'uk' || !words.length) return matches
+  const translated = HELP_ARTICLES.filter(article => words.every(word =>
+    `${t(article.title)} ${t(article.summary)}`.toLocaleLowerCase().includes(word),
+  )).map(article => ({ href: `/help/${article.slug}`, title: article.title, context: article.category, excerpt: article.summary }))
+  return [...translated, ...matches.filter(match => !translated.some(item => item.href === match.href))]
+})
 const input = useTemplateRef<HTMLInputElement>('search')
 function clear() { query.value = ''; input.value?.focus() }
 </script>
 
 <template>
-  <section class="help-search" aria-label="Search documentation">
-    <label for="help-search-input" class="search-label">Find an answer</label>
+  <section class="help-search" :aria-label="t('Search documentation')">
+    <label for="help-search-input" class="search-label">{{ t('Find an answer') }}</label>
     <div class="search-field">
       <Search :size="19" aria-hidden="true" />
-      <input id="help-search-input" ref="search" v-model="query" type="search" maxlength="120" autocomplete="off" placeholder="Search API, MCP, tokens, errors…" aria-controls="help-search-results" @keydown.esc="clear" />
-      <button v-if="query" type="button" class="search-clear" aria-label="Clear search" @click="clear"><X :size="17" aria-hidden="true" /></button>
+      <input id="help-search-input" ref="search" v-model="query" type="search" maxlength="120" autocomplete="off" :placeholder="t('Search API, MCP, tokens, errors…')" aria-controls="help-search-results" @keydown.esc="clear" />
+      <button v-if="query" type="button" class="search-clear" :aria-label="t('Clear search')" @click="clear"><X :size="17" aria-hidden="true" /></button>
     </div>
     <div id="help-search-results" class="search-results">
-      <p v-if="active" class="search-status" role="status">{{ results.length ? `${results.length} ${results.length === 1 ? 'article' : 'articles'} found` : 'No matching articles. Try “authentication”, “MCP” or an error code.' }}</p>
+      <p v-if="active" class="search-status" role="status">{{ results.length ? t(results.length === 1 ? '{count} article found' : '{count} articles found', { count: results.length }) : t('No matching articles. Try “authentication”, “MCP” or an error code.') }}</p>
       <ul v-if="active && results.length" class="search-list">
-        <li v-for="result in results" :key="result.href"><NuxtLink :to="result.href" class="search-result"><div><span class="search-context">{{ result.context }}</span><strong>{{ result.title }}</strong><p>{{ result.excerpt }}</p></div><ArrowUpRight :size="17" aria-hidden="true" /></NuxtLink></li>
+        <li v-for="result in results" :key="result.href"><NuxtLink :to="result.href" class="search-result"><div><span class="search-context">{{ t(result.context) }}</span><strong>{{ t(result.title) }}</strong><p>{{ t(result.excerpt) }}</p></div><ArrowUpRight :size="17" aria-hidden="true" /></NuxtLink></li>
       </ul>
     </div>
   </section>

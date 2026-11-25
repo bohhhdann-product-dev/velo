@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Play, Image as ImageIcon } from 'lucide-vue-next'
 import type { Character, CharacterOutput } from '~/entities/character/types'
 import { useWorkspaceStore } from '~/stores/workspace'
@@ -46,18 +49,18 @@ const outputs = computed<CharacterOutput[]>(() => {
 
 <template>
   <section class="character-outputs" aria-labelledby="character-outputs-title">
-    <h2 id="character-outputs-title">Takes with {{ character.name }}</h2>
-    <p class="outputs-description">Your latest finished takes across projects.</p>
-    <p v-if="loading" role="status">Loading takes…</p>
-    <p v-else-if="error" role="alert">{{ error }} <button type="button" class="retry" @click="load">Try again</button></p>
-    <p v-else-if="!outputs.length" class="outputs-empty">Use this character in a canvas generation. Finished takes will appear here.</p>
+    <h2 id="character-outputs-title">{{ t('Takes with') }} {{ character.name }}</h2>
+    <p class="outputs-description">{{ t('Your latest finished takes across projects.') }}</p>
+    <p v-if="loading" role="status">{{ t('Loading takes…') }}</p>
+    <p v-else-if="error" role="alert">{{ t(error) }} <button type="button" class="retry" @click="load">{{ t('Try again') }}</button></p>
+    <p v-else-if="!outputs.length" class="outputs-empty">{{ t('Use this character in a canvas generation. Finished takes will appear here.') }}</p>
     <div v-else class="outputs-grid">
       <NuxtLink v-for="(output, index) in outputs" :key="output.id" :to="`/p/${output.projectId}`"
-        class="output-card" :aria-label="`Take ${index + 1}: open ${output.projectTitle}`">
+        class="output-card" :aria-label="t('Take {count}: open {name}', { count: index + 1, name: output.projectTitle })">
         <div class="output-image" :style="{ aspectRatio: output.aspect.replace(':', '/') }">
           <img v-if="output.previewUrl" :src="output.previewUrl" alt="" loading="lazy" />
           <ImageIcon v-else class="size-6" />
-          <span v-if="output.mode === 'video'" class="video-badge"><Play class="size-3.5" /> Video</span>
+          <span v-if="output.mode === 'video'" class="video-badge"><Play class="size-3.5" /> {{ t('Video') }}</span>
         </div>
         <span class="output-title">{{ output.projectTitle }}</span>
       </NuxtLink>

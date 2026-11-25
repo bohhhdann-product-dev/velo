@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Copy, Eye, EyeOff, KeyRound, Check } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import type { CreatedCredential } from '~/entities/developer/types'
@@ -38,12 +41,12 @@ async function testAccess() {
 
 <template>
   <section class="key-reveal" aria-labelledby="key-created-title">
-    <header><KeyRound :size="18" aria-hidden="true" /><h2 id="key-created-title" tabindex="-1">{{ created.credential.name }} is ready</h2></header>
-    <p>Save this key now. It is shown only here and will disappear when you leave this page. Closing this notice does not revoke it.</p>
-    <div class="secret-field"><input :type="visible ? 'text' : 'password'" :value="created.token" readonly autocomplete="off" aria-label="New API key" spellcheck="false" data-gramm="false" /><button type="button" :aria-label="visible ? 'Hide key' : 'Reveal key'" @click="visible = !visible"><EyeOff v-if="visible" :size="17" /><Eye v-else :size="17" /></button><button type="button" aria-label="Copy API key" @click="copyKey"><Copy :size="17" /></button></div>
-    <p v-if="copyStatus" class="key-status" role="status">{{ copyStatus }}</p>
-    <div class="reveal-actions"><VButton v-if="canTest" :disabled="testing" @click="testAccess"><Check v-if="testPassed" :size="15" />{{ testing ? 'Testing…' : 'Test API access' }}</VButton><VButton variant="ghost" @click="emit('dismiss')">Done — hide key</VButton></div>
-    <p v-if="testStatus" class="key-status" role="status">{{ testStatus }}</p>
+    <header><KeyRound :size="18" aria-hidden="true" /><h2 id="key-created-title" tabindex="-1">{{ created.credential.name }} {{ t('is ready') }}</h2></header>
+    <p>{{ t('Save this key now. It is shown only here and will disappear when you leave this page. Closing this notice does not revoke it.') }}</p>
+    <div class="secret-field"><input :type="visible ? 'text' : 'password'" :value="created.token" readonly autocomplete="off" :aria-label="t('New API key')" spellcheck="false" data-gramm="false" /><button type="button" :aria-label="visible ? t('Hide key') : t('Reveal key')" @click="visible = !visible"><EyeOff v-if="visible" :size="17" /><Eye v-else :size="17" /></button><button type="button" :aria-label="t('Copy API key')" @click="copyKey"><Copy :size="17" /></button></div>
+    <p v-if="copyStatus" class="key-status" role="status">{{ t(copyStatus) }}</p>
+    <div class="reveal-actions"><VButton v-if="canTest" :disabled="testing" @click="testAccess"><Check v-if="testPassed" :size="15" />{{ testing ? t('Testing…') : t('Test API access') }}</VButton><VButton variant="ghost" @click="emit('dismiss')">{{ t('Done — hide key') }}</VButton></div>
+    <p v-if="testStatus" class="key-status" role="status">{{ t(testStatus) }}</p>
   </section>
 </template>
 

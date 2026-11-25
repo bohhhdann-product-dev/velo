@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Check, Copy } from 'lucide-vue-next'
 const props = defineProps<{ label: string; language: string; value: string }>()
 const status = shallowRef('')
@@ -21,9 +24,9 @@ async function copy() {
 
 <template>
   <figure class="help-code">
-    <figcaption class="code-caption"><span>{{ label }}</span><button type="button" class="code-copy" :disabled="copying" :aria-label="`Copy ${label}`" @click="copy"><Check v-if="status === 'Copied'" :size="14" aria-hidden="true" /><Copy v-else :size="14" aria-hidden="true" />{{ status === 'Copied' ? 'Copied' : 'Copy' }}</button></figcaption>
+    <figcaption class="code-caption"><span>{{ label }}</span><button type="button" class="code-copy" :disabled="copying" :aria-label="t('Copy {name}', { name: label })" @click="copy"><Check v-if="status === 'Copied'" :size="14" aria-hidden="true" /><Copy v-else :size="14" aria-hidden="true" />{{ status === 'Copied' ? t('Copied') : t('Copy') }}</button></figcaption>
     <pre class="code-content" tabindex="0" :aria-label="`${label} (${language})`"><code>{{ value }}</code></pre>
-    <span class="code-status" :class="{ 'copy-error': status && status !== 'Copied' }" role="status">{{ status }}</span>
+    <span class="code-status" :class="{ 'copy-error': status && status !== 'Copied' }" role="status">{{ t(status) }}</span>
   </figure>
 </template>
 

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowLeft, ArrowUpRight, Coins } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import { useBillingStore } from '~/stores/billing'
@@ -24,52 +27,52 @@ async function buy(packId: string) {
   } finally { pending.value = null }
 }
 function dateLabel(value: number) {
-  return new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return new Date(value).toLocaleString(locale.value === 'uk' ? 'uk-UA' : 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 </script>
 
 <template>
   <div class="billing-page">
-    <NuxtLink to="/studio" class="billing-back"><ArrowLeft class="size-4" /> Back to studio</NuxtLink>
+    <NuxtLink to="/studio" class="billing-back"><ArrowLeft class="size-4" /> {{ t('Back to studio') }}</NuxtLink>
     <header class="billing-heading">
-      <div><h1>Tokens</h1><p>One balance for your images and videos.</p></div>
+      <div><h1>{{ t('Tokens') }}</h1><p>{{ t('One balance for your images and videos.') }}</p></div>
       <div v-if="billing.wallet" class="wallet-summary" aria-live="polite">
-        <span>Available</span><strong>{{ formatTokens(billing.wallet.availableTokens) }} <small>tokens</small></strong>
-        <span v-if="billing.wallet.reservedTokens">{{ formatTokens(billing.wallet.reservedTokens) }} reserved for generations</span>
+        <span>{{ t('Available') }}</span><strong>{{ formatTokens(billing.wallet.availableTokens) }} <small>{{ t('tokens') }}</small></strong>
+        <span v-if="billing.wallet.reservedTokens">{{ formatTokens(billing.wallet.reservedTokens) }} {{ t('reserved for generations') }}</span>
       </div>
     </header>
-    <div v-if="!workspace.live" class="billing-message">Token purchases are available in a signed-in workspace. This is a temporary canvas demo.</div>
-    <div v-else-if="billing.error" class="billing-message" role="alert">{{ billing.error }} <button class="billing-text-button" @click="billing.refresh">Try again</button></div>
-    <div v-else-if="!billing.wallet" class="billing-message" role="status">Loading your balance…</div>
+    <div v-if="!workspace.live" class="billing-message">{{ t('Token purchases are available in a signed-in workspace. This is a temporary canvas demo.') }}</div>
+    <div v-else-if="billing.error" class="billing-message" role="alert">{{ t(billing.error) }} <button class="billing-text-button" @click="billing.refresh">{{ t('Try again') }}</button></div>
+    <div v-else-if="!billing.wallet" class="billing-message" role="status">{{ t('Loading your balance…') }}</div>
     <template v-if="billing.wallet">
-      <div v-if="billing.wallet.demoCheckoutEnabled" class="billing-notice"><span class="demo-label">Test payments</span><p>Try buying tokens without a charge. Test purchases do not enable paid generation.</p></div>
-      <div v-else class="billing-notice"><p>Purchases are not available yet. You can still view your balance and generation prices.</p></div>
+      <div v-if="billing.wallet.demoCheckoutEnabled" class="billing-notice"><span class="demo-label">{{ t('Test payments') }}</span><p>{{ t('Try buying tokens without a charge. Test purchases do not enable paid generation.') }}</p></div>
+      <div v-else class="billing-notice"><p>{{ t('Purchases are not available yet. You can still view your balance and generation prices.') }}</p></div>
       <section aria-labelledby="token-packs-heading">
-        <div class="billing-section-heading"><h2 id="token-packs-heading">Buy tokens</h2><span>1,000 tokens = $1 · No subscription</span></div>
+        <div class="billing-section-heading"><h2 id="token-packs-heading">{{ t('Buy tokens') }}</h2><span>{{ t('1,000 tokens = $1 · No subscription') }}</span></div>
         <div class="token-packs">
           <article v-for="pack in billing.wallet.packs" :key="pack.id" class="token-pack">
             <Coins class="size-5" aria-hidden="true" />
-            <h3>{{ formatTokens(pack.tokens) }} <span>tokens</span></h3>
+            <h3>{{ formatTokens(pack.tokens) }} <span>{{ t('tokens') }}</span></h3>
             <p class="pack-price">{{ formatPrice(pack.priceCents) }} <span>{{ pack.currency }}</span></p>
             <VButton variant="primary" :disabled="Boolean(pending) || !billing.wallet.demoCheckoutEnabled" @click="buy(pack.id)">
-              {{ pending === pack.id ? 'Opening checkout…' : 'Buy tokens' }}<ArrowUpRight v-if="pending !== pack.id" class="size-4" />
+              {{ pending === pack.id ? t('Opening checkout…') : t('Buy tokens') }}<ArrowUpRight v-if="pending !== pack.id" class="size-4" />
             </VButton>
           </article>
         </div>
-        <p v-if="checkoutError" class="billing-error" role="alert">{{ checkoutError }}</p>
-        <p class="billing-fineprint">Every account starts with {{ formatTokens(billing.wallet.welcomeTokens) }} welcome tokens. The generator shows the price for your model, quality, references and output count before you run it.</p>
+        <p v-if="checkoutError" class="billing-error" role="alert">{{ t(checkoutError) }}</p>
+        <p class="billing-fineprint">{{ t('Every account starts with') }} {{ formatTokens(billing.wallet.welcomeTokens) }} {{ t('welcome tokens. The generator shows the price for your model, quality, references and output count before you run it.') }}</p>
       </section>
       <section class="token-activity" aria-labelledby="token-activity-heading">
-        <div class="billing-section-heading"><h2 id="token-activity-heading">Token activity</h2><button class="billing-text-button" :disabled="billing.loading" @click="billing.refresh">{{ billing.loading ? 'Refreshing…' : 'Refresh' }}</button></div>
-        <div v-if="!billing.wallet.ledger.length" class="billing-message">Your token activity will appear here.</div>
+        <div class="billing-section-heading"><h2 id="token-activity-heading">{{ t('Token activity') }}</h2><button class="billing-text-button" :disabled="billing.loading" @click="billing.refresh">{{ billing.loading ? t('Refreshing…') : t('Refresh') }}</button></div>
+        <div v-if="!billing.wallet.ledger.length" class="billing-message">{{ t('Your token activity will appear here.') }}</div>
         <ul v-else class="activity-list">
           <li v-for="entry in billing.wallet.ledger" :key="entry.id">
-            <div><span>{{ entry.label }}</span><time :datetime="new Date(entry.createdAt).toISOString()">{{ dateLabel(entry.createdAt) }}</time></div>
-            <strong v-if="entry.kind === 'reserve' || entry.kind === 'release'">{{ entry.kind === 'reserve' ? 'Reserved' : 'Released' }}</strong>
-            <strong v-else :class="{ positive: entry.amount > 0 }">{{ entry.amount > 0 ? '+' : '' }}{{ formatTokens(entry.amount) }} <small>tokens</small></strong>
+            <div><span>{{ t(entry.label) }}</span><time :datetime="new Date(entry.createdAt).toISOString()">{{ dateLabel(entry.createdAt) }}</time></div>
+            <strong v-if="entry.kind === 'reserve' || entry.kind === 'release'">{{ entry.kind === 'reserve' ? t('Reserved') : t('Released') }}</strong>
+            <strong v-else :class="{ positive: entry.amount > 0 }">{{ entry.amount > 0 ? '+' : '' }}{{ formatTokens(entry.amount) }} <small>{{ t('tokens') }}</small></strong>
           </li>
         </ul>
-        <p class="billing-fineprint">Tokens are reserved when a generation starts. Failed or cancelled outputs release their reservation. Unconfirmed requests stay reserved until their outcome is known.</p>
+        <p class="billing-fineprint">{{ t('Tokens are reserved when a generation starts. Failed or cancelled outputs release their reservation. Unconfirmed requests stay reserved until their outcome is known.') }}</p>
       </section>
     </template>
   </div>

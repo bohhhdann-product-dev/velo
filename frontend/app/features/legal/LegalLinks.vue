@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { LEGAL_LINKS } from '~/entities/legal/routes'
 </script>
 
 <template>
-  <nav class="legal-links" aria-label="Legal documents">
-    <NuxtLink to="/legal" class="legal-link">All documents</NuxtLink>
+  <nav class="legal-links" :aria-label="t('Legal documents')">
+    <NuxtLink to="/legal" class="legal-link">{{ t('All documents') }}</NuxtLink>
     <NuxtLink v-for="link in LEGAL_LINKS" :key="link.id" :to="link.path" class="legal-link">
-      {{ link.title }}
+      {{ t(link.title) }}
     </NuxtLink>
   </nav>
 </template>

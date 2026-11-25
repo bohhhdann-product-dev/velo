@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowLeft, ArrowRight, Check, ScanFace, PersonStanding, Layers } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
@@ -63,7 +66,7 @@ const draftStatus = computed(() => {
 function waitForUpload(event?: Event) {
   if (!uploading.value) return true
   event?.preventDefault()
-  toast('Wait for your photos to finish uploading before leaving this step.')
+  toast(t('Wait for your photos to finish uploading before leaving this step.'))
   return false
 }
 onBeforeRouteLeave(() => waitForUpload())
@@ -125,7 +128,7 @@ function saved() {
     range ? point : { start: text.length, end: text.length },
   )
   if (!result.ok) {
-    toast.error(result.error)
+    toast.error(t(result.error))
     return
   }
   navigateTo(`/p/${project.id}`)
@@ -137,37 +140,37 @@ function saved() {
       <header class="character-header">
         <NuxtLink :to="{ path: '/characters', query: route.query }" class="character-back"
           :aria-disabled="uploading || undefined" @click="waitForUpload"
-          ><ArrowLeft class="size-3.5" /> Characters</NuxtLink
+          ><ArrowLeft class="size-3.5" /> {{ t('Characters') }}</NuxtLink
         >
         <div class="character-title-row">
           <div>
-            <h1>{{ character.name || 'New character' }}</h1>
+            <h1>{{ character.name || t('New character') }}</h1>
             <span class="character-status"
               ><i :class="{ saved: character.savedAt }" />{{
                 character.savedAt
-                  ? 'Saved to your library'
-                  : draftStatus
+                  ? t('Saved to your library')
+                  : t(draftStatus)
               }}</span
             >
           </div>
           <NuxtLink v-if="returnProject" :to="`/p/${returnProject.id}`" class="character-back"
             :aria-disabled="uploading || undefined" @click="waitForUpload"
-            >Back to canvas<ArrowRight class="size-3.5"
+            >{{ t('Back to canvas') }}<ArrowRight class="size-3.5"
           /></NuxtLink>
         </div>
       </header>
       <p v-if="saveState?.status === 'conflict'" role="alert" class="character-error">
-        {{ saveState.message || 'Changed in another session. Your edits are still here.' }}
-        <button class="underline" @click="resolveSave(true)">Reload saved character</button>
+        {{ t(saveState.message || t('Changed in another session. Your edits are still here.')) }}
+        <button class="underline" @click="resolveSave(true)">{{ t('Reload saved character') }}</button>
       </p>
       <p v-else-if="saveState?.status === 'error'" role="alert" class="character-error">
-        {{ saveState.message }}
-        <button class="underline" @click="resolveSave()">Retry</button>
+        {{ t(saveState.message ?? '') }}
+        <button class="underline" @click="resolveSave()">{{ t('Retry') }}</button>
       </p>
       <p v-if="error && step !== 'identity'" role="alert" class="character-error">
-        {{ error }}
+        {{ t(error) }}
       </p>
-      <nav class="character-steps" aria-label="Character creation steps">
+      <nav class="character-steps" :aria-label="t('Character creation steps')">
         <button
           v-for="(item, index) in CHARACTER_STEPS"
           :key="item.id"
@@ -179,7 +182,7 @@ function saved() {
             ><Check v-if="index < furthest" class="size-3.5" /><template v-else>{{
               index + 1
             }}</template></span
-          >{{ item.label }}
+          >{{ t(item.label) }}
         </button>
       </nav>
       <fieldset :disabled="pending || characters.busy[id]" class="border-0 min-w-0 p-0">
@@ -187,22 +190,22 @@ function saved() {
           ref="heading"
           tabindex="-1"
           class="character-step-content"
-          :aria-label="`${step} step`"
+          :aria-label="t('{name} step', { name: t(step) })"
         >
           <div v-if="step === 'identity'" class="identity-layout">
             <section class="identity-form">
-              <p class="character-eyebrow">Made from you</p>
-              <h2>Your character starts<br />with your own photos.</h2>
+              <p class="character-eyebrow">{{ t('Made from you') }}</p>
+              <h2>{{ t('Your character starts') }}<br />{{ t('with your own photos.') }}</h2>
               <p class="identity-description">
-                {{ studio.live ? 'Keep your reviewed references together for image generation with @mentions. Video requires separate identity authorization, which is not available here yet.' : 'Keep your face, proportions and details together. Save once, then bring yourself into any scene with a single @mention.' }}
+                {{ studio.live ? t('Keep your reviewed references together for image generation with @mentions. Video requires separate identity authorization, which is not available here yet.') : t('Keep your face, proportions and details together. Save once, then bring yourself into any scene with a single @mention.') }}
               </p>
               <form @submit.prevent="nextIdentity">
                 <label class="character-field"
-                  ><span>Name</span
+                  ><span>{{ t('Name') }}</span
                   ><input
                     :value="character.name"
                     maxlength="60"
-                    placeholder="What should we call you?"
+                    :placeholder="t('What should we call you?')"
                     autocomplete="off"
                     @input="
                       characters.updateIdentity(id, {
@@ -210,13 +213,13 @@ function saved() {
                       })
                     " /></label
                 ><label class="character-field"
-                  ><span>Prompt handle</span>
+                  ><span>{{ t('Prompt handle') }}</span>
                   <div class="handle-input">
                     <span>@</span
                     ><input
                       :value="character.handle"
                       maxlength="48"
-                      placeholder="your-name"
+                      :placeholder="t('your-name')"
                       spellcheck="false"
                       autocomplete="off"
                       @input="
@@ -227,45 +230,45 @@ function saved() {
                     /></div
                 ></label>
                 <p v-if="error" role="alert" class="character-error">
-                  {{ error }}
+                  {{ t(error) }}
                 </p>
                 <VButton type="submit" variant="primary" :disabled="!character.name.trim()"
-                  >Continue to face<ArrowRight class="size-4"
+                  >{{ t('Continue to face') }}<ArrowRight class="size-4"
                 /></VButton>
               </form>
             </section>
             <aside class="identity-outline">
               <div class="identity-symbol"><ScanFace /></div>
-              <h3>Recognizably you.</h3>
-              <p>One face. One body. One reusable identity.</p>
+              <h3>{{ t('Recognizably you.') }}</h3>
+              <p>{{ t('One face. One body. One reusable identity.') }}</p>
               <div class="identity-outline-step">
                 <ScanFace />
                 <div>
-                  <strong>Face references</strong
-                  ><span>A front portrait, plus optional profiles</span>
+                  <strong>{{ t('Face references') }}</strong
+                  ><span>{{ t('A front portrait, plus optional profiles') }}</span>
                 </div>
                 <span>01</span>
               </div>
               <div class="identity-outline-step">
                 <PersonStanding />
                 <div>
-                  <strong>Body references</strong
-                  ><span>A full-length photo and extra angles</span>
+                  <strong>{{ t('Body references') }}</strong
+                  ><span>{{ t('A full-length photo and extra angles') }}</span>
                 </div>
                 <span>02</span>
               </div>
               <div class="identity-outline-step">
                 <Layers />
                 <div>
-                  <strong>Character sheet</strong
-                  ><span>All your approved photos, together</span>
+                  <strong>{{ t('Character sheet') }}</strong
+                  ><span>{{ t('All your approved photos, together') }}</span>
                 </div>
                 <span>03</span>
               </div>
               <small>{{
                 characters.live
-                  ? 'Your references are saved in your private workspace.'
-                  : 'Photos stay in this browser session.'
+                  ? t('Your references are saved in your private workspace.')
+                  : t('Photos stay in this browser session.')
               }}</small>
             </aside>
           </div>
@@ -294,9 +297,9 @@ function saved() {
       <CharacterOutputs v-if="character.savedAt" :character="character" />
     </div>
     <div v-else class="collection-empty">
-      <h2>This character isn’t here</h2>
-      <p>Start a new character in your library.</p>
-      <NuxtLink to="/characters" class="character-back">Back to Characters</NuxtLink>
+      <h2>{{ t('This character isn’t here') }}</h2>
+      <p>{{ t('Start a new character in your library.') }}</p>
+      <NuxtLink to="/characters" class="character-back">{{ t('Back to Characters') }}</NuxtLink>
     </div>
   </div>
 </template>

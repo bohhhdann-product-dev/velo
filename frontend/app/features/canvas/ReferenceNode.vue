@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Image as ImageIcon, UserRound } from 'lucide-vue-next'
 import NodeFrame from './NodeFrame.vue'
 import type { ReferenceNode } from '~/entities/studio/types'
@@ -32,7 +35,7 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
       />
     </div>
     <div class="media-caption">
-      <span class="reference-handle" title="Use this tag in your prompt"
+      <span class="reference-handle" :title="t('Use this tag in your prompt')"
         >@{{ referenceHandle(node) }}</span
       >
     </div>
@@ -42,9 +45,9 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
         style="top: 28px"
         data-port="out"
         :data-node-id="node.id"
-        aria-label="Continue from reference"
+        :aria-label="t('Continue from reference')"
         aria-haspopup="menu"
-        title="Click to continue · drag to connect"
+        :title="t('Click to continue · drag to connect')"
         @click.stop="$event.detail === 0 && $emit('continue')"
         @keydown.stop
       />

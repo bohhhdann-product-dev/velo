@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import VButton from '~/shared/ui/VButton.vue'
 import { DEVELOPER_SCOPES, type CreateCredentialInput, type DeveloperScope } from '~/entities/developer/types'
 const props = defineProps<{ name: string; forMcp: boolean; busy: boolean; error: string }>()
@@ -14,13 +17,13 @@ function submit() {
 
 <template>
   <form class="credential-form" @submit.prevent="submit">
-    <p class="form-intro">{{ forMcp ? 'Give this assistant its own key. Vela will prepare its configuration after you create it.' : 'Give your integration a name and choose what it can read.' }}</p>
-    <label class="form-field" for="credential-name">Key name<input id="credential-name" v-model="name" required maxlength="80" autocomplete="off" :disabled="busy" placeholder="My integration" /></label>
-    <label class="form-field" for="credential-expiry">Expires in<select id="credential-expiry" v-model.number="days" :disabled="busy"><option :value="7">7 days</option><option :value="30">30 days</option><option :value="90">90 days</option></select></label>
-    <fieldset class="scope-fields" :disabled="busy"><legend>Permissions</legend><label v-for="scope in DEVELOPER_SCOPES" :key="scope.id"><input v-model="scopes" type="checkbox" :value="scope.id" /><span><strong>{{ scope.label }}</strong><small>{{ scope.description }}</small></span></label></fieldset>
-    <p class="form-note">This key cannot generate media, spend tokens or change your projects. You can revoke it at any time.</p>
-    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-    <div class="form-actions"><VButton :disabled="busy" @click="emit('cancel')">Cancel</VButton><VButton type="submit" variant="primary" :disabled="!valid || busy">{{ busy ? 'Creating…' : 'Create key' }}</VButton></div>
+    <p class="form-intro">{{ forMcp ? t('Give this assistant its own key. Vela will prepare its configuration after you create it.') : t('Give your integration a name and choose what it can read.') }}</p>
+    <label class="form-field" for="credential-name">{{ t('Key name') }}<input id="credential-name" v-model="name" required maxlength="80" autocomplete="off" :disabled="busy" :placeholder="t('My integration')" /></label>
+    <label class="form-field" for="credential-expiry">{{ t('Expires in') }}<select id="credential-expiry" v-model.number="days" :disabled="busy"><option :value="7">{{ t('7 days') }}</option><option :value="30">{{ t('30 days') }}</option><option :value="90">{{ t('90 days') }}</option></select></label>
+    <fieldset class="scope-fields" :disabled="busy"><legend>{{ t('Permissions') }}</legend><label v-for="scope in DEVELOPER_SCOPES" :key="scope.id"><input v-model="scopes" type="checkbox" :value="scope.id" /><span><strong>{{ t(scope.label) }}</strong><small>{{ t(scope.description) }}</small></span></label></fieldset>
+    <p class="form-note">{{ t('This key cannot generate media, spend tokens or change your projects. You can revoke it at any time.') }}</p>
+    <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
+    <div class="form-actions"><VButton :disabled="busy" @click="emit('cancel')">{{ t('Cancel') }}</VButton><VButton type="submit" variant="primary" :disabled="!valid || busy">{{ busy ? t('Creating…') : t('Create key') }}</VButton></div>
   </form>
 </template>
 

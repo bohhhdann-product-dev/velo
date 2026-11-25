@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import DisplayPreferences from '~/shared/preferences/DisplayPreferences.vue'
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowUpRight, ChevronDown, BookOpen } from 'lucide-vue-next'
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import { HELP_ARTICLES } from '~/entities/help/articles'
@@ -12,32 +16,33 @@ watch(() => route.path, () => { navigationOpen.value = false })
 
 <template>
   <div class="help-shell">
-    <a class="help-skip" href="#help-main">Skip to content</a>
+    <a class="help-skip" href="#help-main">{{ t('Skip to content') }}</a>
     <header class="help-header">
       <div class="help-header-inner">
-        <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
+        <NuxtLink to="/" class="public-wordmark" :aria-label="t('Vela home')"><VelaBrand /></NuxtLink>
         <span class="help-divider" aria-hidden="true">/</span>
-        <NuxtLink to="/help" class="help-home">Help center</NuxtLink>
-        <NuxtLink to="/studio" class="help-studio">Open studio <ArrowUpRight :size="16" aria-hidden="true" /></NuxtLink>
+        <NuxtLink to="/help" class="help-home">{{ t('Help center') }}</NuxtLink>
+        <NuxtLink to="/studio" class="help-studio">{{ t('Open studio') }} <ArrowUpRight :size="16" aria-hidden="true" /></NuxtLink>
       </div>
+    <DisplayPreferences />
     </header>
     <div class="help-grid">
       <aside class="help-sidebar">
         <button type="button" class="help-menu" :aria-expanded="navigationOpen" aria-controls="help-navigation" @click="navigationOpen = !navigationOpen">
-          <BookOpen :size="17" aria-hidden="true" /> Browse documentation <ChevronDown :size="16" aria-hidden="true" :class="{ rotated: navigationOpen }" />
+          <BookOpen :size="17" aria-hidden="true" /> {{ t('Browse documentation') }} <ChevronDown :size="16" aria-hidden="true" :class="{ rotated: navigationOpen }" />
         </button>
-        <nav id="help-navigation" class="help-navigation" :class="{ 'is-open': navigationOpen }" aria-label="Help center navigation">
-          <NuxtLink to="/help" class="help-nav-overview" :aria-current="route.path === '/help' ? 'page' : undefined">Overview</NuxtLink>
+        <nav id="help-navigation" class="help-navigation" :class="{ 'is-open': navigationOpen }" :aria-label="t('Help center navigation')">
+          <NuxtLink to="/help" class="help-nav-overview" :aria-current="route.path === '/help' ? 'page' : undefined">{{ t('Overview') }}</NuxtLink>
           <div v-for="group in navigation" :key="group.label" class="help-nav-group">
-            <p class="help-nav-label">{{ group.label }}</p>
-            <NuxtLink v-for="article in group.articles" :key="article.slug" :to="`/help/${article.slug}`" class="help-nav-link" :aria-current="route.path === `/help/${article.slug}` ? 'page' : undefined">{{ article.title }}</NuxtLink>
+            <p class="help-nav-label">{{ t(group.label) }}</p>
+            <NuxtLink v-for="article in group.articles" :key="article.slug" :to="`/help/${article.slug}`" class="help-nav-link" :aria-current="route.path === `/help/${article.slug}` ? 'page' : undefined">{{ t(article.title) }}</NuxtLink>
           </div>
-          <div class="help-local-note"><span>Developer preview</span><p>The API runs locally. Read and quote operations are available; generation through the API is not yet enabled.</p></div>
+          <div class="help-local-note"><span>{{ t('Developer preview') }}</span><p>{{ t('The API runs locally. Read and quote operations are available; generation through the API is not yet enabled.') }}</p></div>
         </nav>
       </aside>
       <main id="help-main" class="help-main" tabindex="-1"><slot /></main>
     </div>
-    <footer class="help-footer"><span>Vela documentation</span><NuxtLink to="/legal">Legal documents</NuxtLink><NuxtLink to="/help/troubleshooting">Troubleshooting</NuxtLink></footer>
+    <footer class="help-footer"><span>{{ t('Vela documentation') }}</span><NuxtLink to="/legal">{{ t('Legal documents') }}</NuxtLink><NuxtLink to="/help/troubleshooting">{{ t('Troubleshooting') }}</NuxtLink></footer>
   </div>
 </template>
 

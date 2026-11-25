@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowUpRight, RefreshCw, Search, X } from 'lucide-vue-next'
 import { onBeforeRouteLeave } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -30,7 +33,7 @@ const enabled = computed(() => workspace.live && Boolean(workspace.userId))
 const rows = computed(() => (directory.value?.users ?? []).map(user => ({ user, balance: user.balance, depositedCents: user.depositedCents })))
 const selected = computed(() => account.value?.user)
 const pages = computed(() => directory.value ? Math.max(1, Math.ceil(directory.value.total / directory.value.pageSize)) : 1)
-const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(cents / 100)
+const money = (cents: number) => new Intl.NumberFormat(locale.value === 'uk' ? 'uk-UA' : 'en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(cents / 100)
 let leaveDecision: ((leave: boolean) => void) | null = null
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 async function loadDirectory() {
@@ -99,41 +102,41 @@ async function retry() {
 <template>
   <div class="admin-page">
     <header class="admin-topbar">
-      <NuxtLink to="/" class="admin-brand" aria-label="Vela home"><VelaBrand /></NuxtLink>
-      <span class="admin-divider">/</span><span class="admin-section-label">Admin</span>
-      <NuxtLink to="/studio" class="open-studio">Open studio <ArrowUpRight class="size-4" /></NuxtLink>
+      <NuxtLink to="/" class="admin-brand" :aria-label="t('Vela home')"><VelaBrand /></NuxtLink>
+      <span class="admin-divider">/</span><span class="admin-section-label">{{ t('Admin') }}</span>
+      <NuxtLink to="/studio" class="open-studio">{{ t('Open studio') }} <ArrowUpRight class="size-4" /></NuxtLink>
     </header>
     <main class="admin-main">
-      <div v-if="!enabled" class="admin-access-state"><h1>Sign in to manage accounts</h1><p>Administration requires a live Vela workspace and an authorized account.</p><NuxtLink to="/studio" class="access-link">Open sign-in</NuxtLink></div>
-      <div v-else-if="accessError" class="admin-access-state"><h1>We couldn’t open admin</h1><p role="alert">{{ accessError }}</p><a href="/vl-admin-panel" class="access-link">Reload Vela</a><NuxtLink to="/studio" class="access-link">Back to studio</NuxtLink></div>
+      <div v-if="!enabled" class="admin-access-state"><h1>{{ t('Sign in to manage accounts') }}</h1><p>{{ t('Administration requires a live Vela workspace and an authorized account.') }}</p><NuxtLink to="/studio" class="access-link">{{ t('Open sign-in') }}</NuxtLink></div>
+      <div v-else-if="accessError" class="admin-access-state"><h1>{{ t('We couldn’t open admin') }}</h1><p role="alert">{{ t(accessError) }}</p><a href="/vl-admin-panel" class="access-link">{{ t('Reload Vela') }}</a><NuxtLink to="/studio" class="access-link">{{ t('Back to studio') }}</NuxtLink></div>
       <template v-else>
-        <div class="admin-heading"><div><h1>Users<span v-if="directory">{{ directory.stats.totalUsers }}</span></h1><p v-if="directory">{{ directory.stats.activeUsers }} active accounts · {{ money(directory.stats.totalDepositedCents) }} deposited in total</p></div><VButton variant="ghost" size="sm" :disabled="locked || listLoading || detailLoading" @click="refresh"><RefreshCw class="size-3.5" />Refresh</VButton></div>
-        <p v-if="listError" class="admin-error" role="alert">{{ listError }} <button type="button" @click="loadDirectory">Try again</button></p>
-        <div v-if="!directory && listLoading" class="admin-loading" role="status">Loading accounts…</div>
+        <div class="admin-heading"><div><h1>{{ t('Users') }}<span v-if="directory">{{ directory.stats.totalUsers }}</span></h1><p v-if="directory">{{ t('Active accounts: {count} · Total deposits: {amount}', { count: directory.stats.activeUsers, amount: money(directory.stats.totalDepositedCents) }) }}</p></div><VButton variant="ghost" size="sm" :disabled="locked || listLoading || detailLoading" @click="refresh"><RefreshCw class="size-3.5" />{{ t('Refresh') }}</VButton></div>
+        <p v-if="listError" class="admin-error" role="alert">{{ t(listError) }} <button type="button" @click="loadDirectory">{{ t('Try again') }}</button></p>
+        <div v-if="!directory && listLoading" class="admin-loading" role="status">{{ t('Loading accounts…') }}</div>
         <div v-else-if="directory" class="admin-content">
-          <section class="user-directory" aria-label="User directory" :aria-busy="listLoading">
+          <section class="user-directory" :aria-label="t('User directory')" :aria-busy="listLoading">
             <div class="directory-tools">
-              <div class="search-field"><Search class="size-4" aria-hidden="true" /><input v-model="search" :disabled="locked" aria-label="Search users" maxlength="160" placeholder="Name, email or user ID" type="search" autocomplete="off" /><button v-if="search" type="button" :disabled="locked" aria-label="Clear search" @click="search = ''"><X class="size-3.5" /></button></div>
-              <select v-model="filter" :disabled="locked" class="directory-select" aria-label="Filter users"><option value="all">All accounts</option><option value="active">Active</option><option value="blocked">Blocked</option><option value="nsfw">NSFW allowed</option><option value="discounted">With discount</option></select>
+              <div class="search-field"><Search class="size-4" aria-hidden="true" /><input v-model="search" :disabled="locked" :aria-label="t('Search users')" maxlength="160" :placeholder="t('Name, email or user ID')" type="search" autocomplete="off" /><button v-if="search" type="button" :disabled="locked" :aria-label="t('Clear search')" @click="search = ''"><X class="size-3.5" /></button></div>
+              <select v-model="filter" :disabled="locked" class="directory-select" :aria-label="t('Filter users')"><option value="all">{{ t('All accounts') }}</option><option value="active">{{ t('Active') }}</option><option value="blocked">{{ t('Blocked') }}</option><option value="nsfw">{{ t('NSFW allowed') }}</option><option value="discounted">{{ t('With discount') }}</option></select>
             </div>
-            <div class="directory-sort"><span role="status">{{ listLoading ? 'Updating…' : `${directory.total} ${directory.total === 1 ? 'user' : 'users'}` }}</span><label>Sort by <select v-model="sort" :disabled="locked" aria-label="Sort users"><option value="newest">Newest</option><option value="deposits">Highest deposits</option><option value="balance">Highest balance</option></select></label></div>
+            <div class="directory-sort"><span role="status">{{ listLoading ? t('Updating…') : t('Users: {count}', { count: directory.total }) }}</span><label>{{ t('Sort by') }} <select v-model="sort" :disabled="locked" :aria-label="t('Sort users')"><option value="newest">{{ t('Newest') }}</option><option value="deposits">{{ t('Highest deposits') }}</option><option value="balance">{{ t('Highest balance') }}</option></select></label></div>
             <AdminUserTable :disabled="locked" :rows="rows" :selected-id="selectedId" @select="selectUser" @clear-filters="search = ''; filter = 'all'" />
-            <nav v-if="pages > 1" class="directory-pagination" aria-label="User pages"><VButton size="sm" :disabled="page <= 1 || locked || listLoading" @click="page--">Previous</VButton><span>Page {{ directory.page }} of {{ pages }}</span><VButton size="sm" :disabled="page >= pages || locked || listLoading" @click="page++">Next</VButton></nav>
-            <p class="directory-caption">Deposits show real payments. Simulated payments and free grants are tracked separately.</p>
+            <nav v-if="pages > 1" class="directory-pagination" :aria-label="t('User pages')"><VButton size="sm" :disabled="page <= 1 || locked || listLoading" @click="page--">{{ t('Previous') }}</VButton><span>{{ t('Page {page} of {total}', { page: directory.page, total: pages }) }}</span><VButton size="sm" :disabled="page >= pages || locked || listLoading" @click="page++">{{ t('Next') }}</VButton></nav>
+            <p class="directory-caption">{{ t('Deposits show real payments. Simulated payments and free grants are tracked separately.') }}</p>
           </section>
-          <aside ref="detail" tabindex="-1" class="user-detail" aria-label="Selected user settings" :aria-busy="detailLoading">
-            <div v-if="action.error" class="admin-error action-notice" role="alert"><p>{{ action.error }}</p><VButton v-if="action.uncertain" size="sm" @click="retry">Check result / retry</VButton><VButton v-else-if="action.conflict" size="sm" :disabled="detailLoading" @click="refreshAccount">Refresh account</VButton></div>
-            <p v-if="detailError" class="admin-error" role="alert">{{ detailError }} <button type="button" @click="refreshAccount">Try again</button></p>
-            <p v-if="detailLoading && !account" class="detail-empty" role="status">Loading account…</p>
+          <aside ref="detail" tabindex="-1" class="user-detail" :aria-label="t('Selected user settings')" :aria-busy="detailLoading">
+            <div v-if="action.error" class="admin-error action-notice" role="alert"><p>{{ t(action.error) }}</p><VButton v-if="action.uncertain" size="sm" @click="retry">{{ t('Check result / retry') }}</VButton><VButton v-else-if="action.conflict" size="sm" :disabled="detailLoading" @click="refreshAccount">{{ t('Refresh account') }}</VButton></div>
+            <p v-if="detailError" class="admin-error" role="alert">{{ t(detailError) }} <button type="button" @click="refreshAccount">{{ t('Try again') }}</button></p>
+            <p v-if="detailLoading && !account" class="detail-empty" role="status">{{ t('Loading account…') }}</p>
             <AdminUserPanel v-else-if="account" :key="account.user.id" :user="account.user" :balance="account.user.balance" :deposited-cents="account.user.depositedCents" :transactions="account.transactions" :activity="account.activity" :actor-id="directory.actorId" :action="action" :confirmed="confirmed" :history-truncated="account.historyTruncated" :refreshing="detailLoading" @save-settings="mutate({ kind: 'settings', payload: $event })" @grant-tokens="mutate({ kind: 'grants', payload: $event })" @set-blocked="mutate({ kind: 'status', payload: $event })" @dirty-change="dirty = $event" @retry="retry" @refresh="refreshAccount" />
-            <p v-else class="detail-empty">Select a user to view their account.</p>
+            <p v-else class="detail-empty">{{ t('Select a user to view their account.') }}</p>
           </aside>
         </div>
       </template>
     </main>
-    <VModal v-model:open="discardOpen" title="Discard unsaved changes?">
-      <p class="admin-dialog-copy">The settings for {{ selected?.name }} have not been saved.</p>
-      <div class="admin-dialog-actions"><VButton @click="discardOpen = false">Keep editing</VButton><VButton variant="primary" @click="discardChanges">Discard changes</VButton></div>
+    <VModal v-model:open="discardOpen" :title="t('Discard unsaved changes?')">
+      <p class="admin-dialog-copy">{{ t('The settings for') }} {{ selected?.name }} {{ t('have not been saved.') }}</p>
+      <div class="admin-dialog-actions"><VButton @click="discardOpen = false">{{ t('Keep editing') }}</VButton><VButton variant="primary" @click="discardChanges">{{ t('Discard changes') }}</VButton></div>
     </VModal>
   </div>
 </template>

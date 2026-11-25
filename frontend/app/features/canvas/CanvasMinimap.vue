@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { computed, shallowRef, useId } from 'vue'
 import type { Bounds, Point } from '~/entities/studio/geometry'
 import {
@@ -86,7 +89,7 @@ function onKeyDown(event: KeyboardEvent) {
     data-canvas-ui
     data-canvas-minimap
     role="group"
-    aria-label="Canvas minimap"
+    :aria-label="t('Canvas minimap')"
     tabindex="0"
     @pointerdown.stop="startPan"
     @pointermove.stop="movePan"

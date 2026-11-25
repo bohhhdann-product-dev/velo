@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { toast } from 'vue-sonner'
 import VModal from '~/shared/ui/VModal.vue'
 import VButton from '~/shared/ui/VButton.vue'
@@ -32,7 +35,7 @@ function discard(draft: RecoveryDraft) {
   if (recovery.discard(draft)) emit('handled', draft.key)
   else {
     emit('refresh')
-    toast('This draft changed in another editor. The latest copy has been kept.')
+    toast(t('This draft changed in another editor. The latest copy has been kept.'))
   }
 }
 async function restore(draft: RecoveryDraft) {
@@ -55,10 +58,10 @@ async function restore(draft: RecoveryDraft) {
       destination = `/characters/${copy.id}`
     }
     discard(draft)
-    toast('Recovered as a new copy')
+    toast(t('Recovered as a new copy'))
     await navigateTo(destination)
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not restore this draft.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not restore this draft.'))
   } finally {
     pending.value = null
   }
@@ -67,25 +70,24 @@ async function restore(draft: RecoveryDraft) {
 <template>
   <template v-if="drafts.length">
     <button v-if="!open" class="recovery-reopen" @click="open = true">
-      Recover unsaved work · {{ drafts.length }}
+      {{ t('Recover unsaved work ·') }} {{ drafts.length }}
     </button>
-    <VModal v-model:open="open" title="Recover unsaved work">
+    <VModal v-model:open="open" :title="t('Recover unsaved work')">
       <p class="recovery-description">
-        These edits were kept on this device before your last visit ended. Restore a new copy to
-        keep your saved work intact.
+        {{ t('These edits were kept on this device before your last visit ended. Restore a new copy to keep your saved work intact.') }}
       </p>
       <div v-for="draft in drafts" :key="draft.key" class="recovery-row">
         <div>
           <strong>{{ title(draft) }}</strong
           ><small
-            >{{ draft.kind === 'project' ? 'Canvas' : 'Character draft' }} ·
-            {{ new Date(draft.updatedAt).toLocaleString() }}</small
+            >{{ draft.kind === 'project' ? t('Canvas') : t('Character draft') }} ·
+            {{ new Date(draft.updatedAt).toLocaleString(locale === 'uk' ? 'uk-UA' : 'en-GB') }}</small
           >
         </div>
         <div class="recovery-actions">
-          <button :disabled="!!pending" @click="discard(draft)">Discard</button>
+          <button :disabled="!!pending" @click="discard(draft)">{{ t('Discard') }}</button>
           <VButton variant="primary" :disabled="!!pending" @click="restore(draft)">{{
-            pending === draft.key ? 'Restoring…' : 'Restore copy'
+            pending === draft.key ? t('Restoring…') : t('Restore copy')
           }}</VButton>
         </div>
       </div>

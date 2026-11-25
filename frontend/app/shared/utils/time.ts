@@ -1,10 +1,10 @@
-export function timeAgo(timestamp: number): string {
+export function timeAgo(timestamp: number, locale: 'en' | 'uk' = 'en'): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000)
-  if (seconds < 60) return 'just now'
+  if (seconds < 60) return locale === 'uk' ? 'щойно' : 'just now'
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
+  if (minutes < 60) return locale === 'uk' ? `${minutes} хв тому` : `${minutes}m ago`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
+  if (hours < 24) return locale === 'uk' ? `${hours} год тому` : `${hours}h ago`
   const days = Math.floor(hours / 24)
-  return `${days}d ago`
+  return locale === 'uk' ? `${days} дн тому` : `${days}d ago`
 }

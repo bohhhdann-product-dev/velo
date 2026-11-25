@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import DisplayPreferences from '~/shared/preferences/DisplayPreferences.vue'
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import LegalLinks from './LegalLinks.vue'
 import { LEGAL_DRAFT_NOTE, LEGAL_VERSION, type LegalDocumentData } from '~/entities/legal/documents'
@@ -38,39 +42,41 @@ useSeoMeta({
 
 <template>
   <div class="legal-page">
-    <a href="#legal-content" class="legal-skip">Skip to document</a>
+    <a href="#legal-content" class="legal-skip">{{ t('Skip to document') }}</a>
     <header class="legal-header">
-      <NuxtLink to="/" class="public-wordmark" aria-label="Vela home"><VelaBrand /></NuxtLink>
-      <NuxtLink to="/legal" class="legal-back">{{ releaseMetadata ? 'Latest legal documents' : 'All legal documents' }}</NuxtLink>
+      <NuxtLink to="/" class="public-wordmark" :aria-label="t('Vela home')"><VelaBrand /></NuxtLink>
+      <NuxtLink to="/legal" class="legal-back">{{ releaseMetadata ? t('Latest legal documents') : t('All legal documents') }}</NuxtLink>
+    <DisplayPreferences />
     </header>
     <main id="legal-content" class="legal-main" tabindex="-1">
       <div class="legal-intro">
-        <p class="legal-label">{{ releaseMetadata ? 'Legal archive' : 'Legal documents' }} · {{ draft ? 'Draft for review' : 'Published release' }}</p>
+        <p v-if="locale === 'uk'" class="legal-label">{{ t('The versioned legal text below is provided in English.') }}</p>
+        <p class="legal-label">{{ releaseMetadata ? t('Legal archive') : t('Legal documents') }} · {{ draft ? t('Draft for review') : t('Published release') }}</p>
         <h1 class="legal-title">{{ document.title }}</h1>
         <p class="legal-summary">{{ document.summary }}</p>
-        <aside class="legal-draft" :aria-label="draft ? 'Draft status' : 'Release status'">
-          <strong class="legal-draft-title">{{ draft ? 'Draft — not yet in effect' : 'Published release' }}</strong>
-          <p>{{ statusNote }}</p>
-          <span class="legal-version">Version {{ version }}</span>
-          <span v-if="effectiveDate" class="legal-effective">Effective date: {{ effectiveDate }}</span>
-          <span v-else-if="releaseMetadata && !draft" class="legal-effective">Effective date not recorded.</span>
+        <aside class="legal-draft" :aria-label="draft ? t('Draft status') : t('Release status')">
+          <strong class="legal-draft-title">{{ draft ? t('Draft — not yet in effect') : t('Published release') }}</strong>
+          <p>{{ t(statusNote) }}</p>
+          <span class="legal-version">{{ t('Version') }} {{ version }}</span>
+          <span v-if="effectiveDate" class="legal-effective">{{ t('Effective date:') }} {{ effectiveDate }}</span>
+          <span v-else-if="releaseMetadata && !draft" class="legal-effective">{{ t('Effective date not recorded.') }}</span>
         </aside>
         <slot name="release-navigation" />
       </div>
       <div class="legal-body">
         <aside class="legal-toc-desktop">
-          <nav class="legal-toc" aria-label="On this page">
-            <p class="legal-toc-label">On this page</p>
+          <nav class="legal-toc" :aria-label="t('On this page')">
+            <p class="legal-toc-label">{{ t('On this page') }}</p>
             <a v-for="section in document.sections" :key="section.id" :href="`#${section.id}`" class="legal-toc-link">{{ section.title }}</a>
           </nav>
         </aside>
         <details class="legal-toc-mobile">
-          <summary class="legal-toc-summary">On this page</summary>
-          <nav class="legal-toc" aria-label="Document sections">
+          <summary class="legal-toc-summary">{{ t('On this page') }}</summary>
+          <nav class="legal-toc" :aria-label="t('Document sections')">
             <a v-for="section in document.sections" :key="section.id" :href="`#${section.id}`" class="legal-toc-link">{{ section.title }}</a>
           </nav>
         </details>
-        <article class="legal-article" :aria-label="document.title">
+        <article lang="en" class="legal-article" :aria-label="document.title">
           <section v-for="section in document.sections" :id="section.id" :key="section.id" class="legal-section" :aria-labelledby="`${section.id}-heading`" tabindex="-1">
             <h2 :id="`${section.id}-heading`" class="legal-section-title">{{ section.title }}</h2>
             <p v-for="(paragraph, index) in section.paragraphs" :key="index" class="legal-paragraph">{{ paragraph }}</p>
@@ -90,7 +96,7 @@ useSeoMeta({
         </article>
       </div>
     </main>
-    <footer class="legal-footer"><NuxtLink v-if="releaseMetadata" to="/legal" class="legal-back">Latest legal documents</NuxtLink><LegalLinks v-else /><NuxtLink to="/" class="legal-back">Back to Vela</NuxtLink></footer>
+    <footer class="legal-footer"><NuxtLink v-if="releaseMetadata" to="/legal" class="legal-back">{{ t('Latest legal documents') }}</NuxtLink><LegalLinks v-else /><NuxtLink to="/" class="legal-back">{{ t('Back to Vela') }}</NuxtLink></footer>
   </div>
 </template>
 

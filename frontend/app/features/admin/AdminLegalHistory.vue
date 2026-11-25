@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import type { AdminLegalHistoryResponse } from '~/entities/legal/acceptance'
 import { useWorkspaceStore } from '~/stores/workspace'
@@ -53,40 +56,40 @@ onBeforeUnmount(() => { ++epoch })
 <template>
   <section class="legal-history" aria-labelledby="admin-legal-heading" :aria-busy="loading">
     <header class="legal-history-header">
-      <h3 id="admin-legal-heading" class="legal-history-title">Legal acceptance</h3>
-      <VButton variant="ghost" size="sm" :disabled="loading" @click="load">Refresh</VButton>
+      <h3 id="admin-legal-heading" class="legal-history-title">{{ t('Legal acceptance') }}</h3>
+      <VButton variant="ghost" size="sm" :disabled="loading" @click="load">{{ t('Refresh') }}</VButton>
     </header>
-    <p v-if="loading" class="legal-history-status" role="status">Loading confirmations…</p>
+    <p v-if="loading" class="legal-history-status" role="status">{{ t('Loading confirmations…') }}</p>
     <div v-else-if="error" class="legal-history-error">
-      <p role="alert">{{ error }}</p><VButton variant="soft" size="sm" @click="load">Try again</VButton>
+      <p role="alert">{{ t(error) }}</p><VButton variant="soft" size="sm" @click="load">{{ t('Try again') }}</VButton>
     </div>
     <template v-else-if="history">
-      <p v-if="!entries.length" class="legal-history-status">No recorded confirmations.</p>
+      <p v-if="!entries.length" class="legal-history-status">{{ t('No recorded confirmations.') }}</p>
       <ol v-else class="legal-records">
         <li v-for="entry in entries" :key="entry.id" class="legal-record">
           <div class="legal-record-header">
-            <span class="legal-record-mode">{{ entry.modeLabel }}</span>
+            <span class="legal-record-mode">{{ t(entry.modeLabel) }}</span>
             <time :datetime="entry.acceptedAt" class="legal-record-time">{{ entry.time }}</time>
           </div>
-          <p class="legal-record-version">Version {{ entry.version }}</p>
+          <p class="legal-record-version">{{ t('Version') }} {{ entry.version }}</p>
           <dl class="legal-record-device">
-            <div class="legal-record-field"><dt>Reported device</dt><dd>{{ entry.deviceLabel }}</dd></div>
-            <div class="legal-record-field"><dt>Request IP</dt><dd>{{ entry.ipAddress || 'Not recorded' }}</dd></div>
-            <div class="legal-record-field"><dt>IP source</dt><dd>{{ entry.ipSource || 'Unknown' }}</dd></div>
+            <div class="legal-record-field"><dt>{{ t('Reported device') }}</dt><dd>{{ entry.deviceLabel }}</dd></div>
+            <div class="legal-record-field"><dt>{{ t('Request IP') }}</dt><dd>{{ entry.ipAddress || t('Not recorded') }}</dd></div>
+            <div class="legal-record-field"><dt>{{ t('IP source') }}</dt><dd>{{ entry.ipSource || t('Unknown') }}</dd></div>
           </dl>
           <details class="legal-record-details">
-            <summary class="legal-record-summary">Record details</summary>
+            <summary class="legal-record-summary">{{ t('Record details') }}</summary>
             <dl class="legal-record-evidence">
-              <div class="legal-record-field"><dt>Content hash</dt><dd><code>{{ entry.contentHash }}</code></dd></div>
-              <div class="legal-record-field"><dt>User-Agent</dt><dd>{{ entry.userAgent || 'Not recorded' }}</dd></div>
-              <div class="legal-record-field"><dt>Confirmation statement</dt><dd>{{ entry.statement }}</dd></div>
+              <div class="legal-record-field"><dt>{{ t('Content hash') }}</dt><dd><code>{{ entry.contentHash }}</code></dd></div>
+              <div class="legal-record-field"><dt>{{ t('User-Agent') }}</dt><dd>{{ entry.userAgent || t('Not recorded') }}</dd></div>
+              <div class="legal-record-field"><dt>{{ t('Confirmation statement') }}</dt><dd>{{ entry.statement }}</dd></div>
             </dl>
-            <a :href="entry.snapshotUrl" target="_blank" rel="noopener noreferrer" class="legal-snapshot-link">View this version<span class="sr-only"> (opens in a new tab)</span></a>
+            <a :href="entry.snapshotUrl" target="_blank" rel="noopener noreferrer" class="legal-snapshot-link">{{ t('View this version') }}<span class="sr-only"> {{ t('(opens in a new tab)') }}</span></a>
           </details>
         </li>
       </ol>
-      <p v-if="entries.length" class="legal-history-note">Browser and device details are reported by the client, not verified identity. An IP address may represent a shared network or proxy.</p>
-      <p v-if="history.truncated" class="legal-history-note">Showing the most recent confirmations.</p>
+      <p v-if="entries.length" class="legal-history-note">{{ t('Browser and device details are reported by the client, not verified identity. An IP address may represent a shared network or proxy.') }}</p>
+      <p v-if="history.truncated" class="legal-history-note">{{ t('Showing the most recent confirmations.') }}</p>
     </template>
   </section>
 </template>

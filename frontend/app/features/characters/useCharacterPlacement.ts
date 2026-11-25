@@ -1,3 +1,4 @@
+import { useLocale } from '~/shared/i18n/useLocale'
 import { toast } from 'vue-sonner'
 import type { Character } from '~/entities/character/types'
 import type { MentionAsset } from '~/entities/studio/prompt'
@@ -18,13 +19,14 @@ export function characterAsset(character: Character): MentionAsset {
   }
 }
 export function useCharacterPlacement() {
+  const { t } = useLocale()
   const studio = useStudioStore()
   async function place(character: Character, mode: Mode) {
     if (!character.savedAt || !character.sheetUrl) return
     let modelId: string | undefined
     if (mode === 'video' && studio.live) {
       const reason = characterVideoBlocked(studio.generationCapabilities)
-      if (reason) { toast.error(reason); return }
+      if (reason) { toast.error(t(reason)); return }
       modelId = preferredVideoModel(studio.generationCapabilities, true)
     }
     studio.seed()
@@ -32,7 +34,7 @@ export function useCharacterPlacement() {
     try {
       project = studio.projects[0] ?? (await studio.createProjectAsync())
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : 'Could not open canvas.')
+      toast.error(t(cause instanceof Error ? cause.message : 'Could not open canvas.'))
       return
     }
     const position = studio.freePosition(project.id, 480, 160, 336, mode === 'video' ? 589 : 429)
@@ -44,7 +46,7 @@ export function useCharacterPlacement() {
     })
     if (!result.ok) {
       studio.removeNode(project.id, generator.id)
-      toast.error(result.error)
+      toast.error(t(result.error))
       return
     }
     return navigateTo(`/p/${project.id}`)

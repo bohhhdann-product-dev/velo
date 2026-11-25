@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { computed, shallowRef, watch } from 'vue'
 import { Plus } from 'lucide-vue-next'
 import VModal from '~/shared/ui/VModal.vue'
@@ -17,7 +20,7 @@ const modalOpen = computed({ get: () => open.value, set: value => { if (!locked.
 const parsedAmount = computed(() => Number(amount.value))
 const validAmount = computed(() => String(amount.value).trim() !== '' && Number.isSafeInteger(parsedAmount.value)
   && parsedAmount.value >= 1 && parsedAmount.value <= 1_000_000)
-const number = (value: number) => value.toLocaleString('en-US')
+const number = (value: number) => value.toLocaleString(locale.value === 'uk' ? 'uk-UA' : 'en-US')
 watch(open, (value) => {
   if (!value) return
   amount.value = '1000'
@@ -43,26 +46,26 @@ function submit() {
 </script>
 
 <template>
-  <VModal v-model:open="modalOpen" title="Add free tokens" initial-focus="admin-grant-amount">
+  <VModal v-model:open="modalOpen" :title="t('Add free tokens')" initial-focus="admin-grant-amount">
     <form class="grant-form" novalidate @submit.prevent="submit">
-      <p class="grant-description">Add tokens to <strong>{{ userName }}</strong> without a payment.</p>
-      <label class="grant-label" for="admin-grant-amount">Tokens to add</label>
+      <p class="grant-description">{{ t('Add tokens to') }} <strong>{{ userName }}</strong> {{ t('without a payment.') }}</p>
+      <label class="grant-label" for="admin-grant-amount">{{ t('Tokens to add') }}</label>
       <input id="admin-grant-amount" v-model="amount" :disabled="locked" class="grant-input" type="number" inputmode="numeric" min="1" max="1000000" step="1" :aria-invalid="Boolean(error)" :aria-describedby="error ? 'admin-grant-error' : undefined" @input="error = ''" />
-      <div class="grant-presets" aria-label="Quick token amounts">
+      <div class="grant-presets" :aria-label="t('Quick token amounts')">
         <button v-for="preset in [500, 1000, 5000]" :key="preset" type="button" :disabled="locked" :aria-pressed="parsedAmount === preset" @click="amount = String(preset); error = ''">{{ number(preset) }}</button>
       </div>
-      <p v-if="error" id="admin-grant-error" class="grant-error" role="alert">{{ error }}</p>
-      <label class="grant-label" for="admin-grant-note">Reason <span>Required for the audit log</span></label>
-      <input id="admin-grant-note" v-model="note" :disabled="locked" class="grant-input" type="text" maxlength="140" placeholder="e.g. Welcome bonus" :aria-invalid="Boolean(noteError)" :aria-describedby="noteError ? 'admin-grant-note-error' : undefined" @input="noteError = ''" />
-      <p v-if="noteError" id="admin-grant-note-error" class="grant-error" role="alert">{{ noteError }}</p>
-      <div class="grant-total"><span>Balance after grant</span><strong>{{ validAmount ? number(balance + parsedAmount) : '—' }} <small>tokens</small></strong></div>
-      <p class="grant-footnote">Recorded as a free grant. Total deposits stay the same.</p>
-      <p v-if="action.kind === 'grants' && action.error" class="grant-error" role="alert">{{ action.error }}</p>
+      <p v-if="error" id="admin-grant-error" class="grant-error" role="alert">{{ t(error) }}</p>
+      <label class="grant-label" for="admin-grant-note">{{ t('Reason') }} <span>{{ t('Required for the audit log') }}</span></label>
+      <input id="admin-grant-note" v-model="note" :disabled="locked" class="grant-input" type="text" maxlength="140" :placeholder="t('e.g. Welcome bonus')" :aria-invalid="Boolean(noteError)" :aria-describedby="noteError ? 'admin-grant-note-error' : undefined" @input="noteError = ''" />
+      <p v-if="noteError" id="admin-grant-note-error" class="grant-error" role="alert">{{ t(noteError) }}</p>
+      <div class="grant-total"><span>{{ t('Balance after grant') }}</span><strong>{{ validAmount ? number(balance + parsedAmount) : '—' }} <small>{{ t('tokens') }}</small></strong></div>
+      <p class="grant-footnote">{{ t('Recorded as a free grant. Total deposits stay the same.') }}</p>
+      <p v-if="action.kind === 'grants' && action.error" class="grant-error" role="alert">{{ t(action.error) }}</p>
       <div class="grant-actions">
-        <VButton variant="ghost" :disabled="locked" @click="open = false">Cancel</VButton>
-        <VButton v-if="action.uncertain" variant="primary" @click="emit('retry')">Check result / retry</VButton>
-        <VButton v-else-if="action.conflict" @click="emit('refresh')">Refresh account</VButton>
-        <VButton v-else type="submit" variant="primary" :disabled="locked"><Plus class="size-4" />{{ action.pending ? 'Adding…' : 'Add tokens' }}</VButton>
+        <VButton variant="ghost" :disabled="locked" @click="open = false">{{ t('Cancel') }}</VButton>
+        <VButton v-if="action.uncertain" variant="primary" @click="emit('retry')">{{ t('Check result / retry') }}</VButton>
+        <VButton v-else-if="action.conflict" @click="emit('refresh')">{{ t('Refresh account') }}</VButton>
+        <VButton v-else type="submit" variant="primary" :disabled="locked"><Plus class="size-4" />{{ action.pending ? t('Adding…') : t('Add tokens') }}</VButton>
       </div>
     </form>
   </VModal>

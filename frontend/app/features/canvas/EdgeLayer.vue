@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { takePointers } from '~/entities/studio/takes'
 import type { Project } from '~/entities/studio/types'
 import { edgePath, inPort, outPort } from '~/entities/studio/geometry'
@@ -85,7 +88,7 @@ const edges = computed(() =>
         @pointerleave="$emit('leaveEdge')"
         role="button"
         tabindex="0"
-        aria-label="Disconnect connection"
+        :aria-label="t('Disconnect connection')"
         @click.stop="clickEdge(edge.id, $event)"
         @keydown.enter.stop.prevent="$emit('disconnectEdge', edge.id)"
         @keydown.space.stop.prevent="$emit('disconnectEdge', edge.id)"
@@ -107,12 +110,12 @@ const edges = computed(() =>
         vector-effect="non-scaling-stroke"
       />
       <g v-if="edge.takeNumber && edge.takeId" class="pointer-events-auto cursor-pointer" role="button" tabindex="0"
-        :aria-label="`Show take ${edge.takeNumber}`" :transform="`translate(${edge.midpoint.x}, ${edge.midpoint.y})`"
+        :aria-label="t('Show take {count}', { count: edge.takeNumber! })" :transform="`translate(${edge.midpoint.x}, ${edge.midpoint.y})`"
         @pointerdown.stop @click.stop="$emit('showTake', edge.fromId, edge.takeId)"
         @keydown.enter.stop.prevent="$emit('showTake', edge.fromId, edge.takeId)"
         @keydown.space.stop.prevent="$emit('showTake', edge.fromId, edge.takeId)">
         <rect x="-28" y="-11" width="56" height="22" rx="11" fill="var(--surface)" stroke="var(--line)" />
-        <text text-anchor="middle" dominant-baseline="central" fill="var(--ink-2)" font-size="10">Take {{ edge.takeNumber }}</text>
+        <text text-anchor="middle" dominant-baseline="central" fill="var(--ink-2)" font-size="10">{{ t('Take') }} {{ edge.takeNumber }}</text>
       </g>
     </g>
     <path

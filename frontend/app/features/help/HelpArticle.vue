@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowLeft, ArrowRight, Link as LinkIcon } from 'lucide-vue-next'
 import HelpCode from './HelpCode.vue'
 import { HELP_ARTICLES } from '~/entities/help/articles'
@@ -12,14 +15,15 @@ const next = computed(() => HELP_ARTICLES[position.value + 1])
 <template>
   <article class="help-article">
     <header class="article-header">
-      <p class="article-category">{{ article.category }}</p>
-      <h1 class="article-title">{{ article.title }}</h1>
-      <p class="article-summary">{{ article.summary }}</p>
-      <p class="article-updated">Developer preview · Updated <time :datetime="article.updated">{{ article.updated }}</time></p>
+      <p v-if="locale === 'uk'" class="article-updated">{{ t('Detailed technical articles and code examples are currently available in English.') }}</p>
+      <p class="article-category">{{ t(article.category) }}</p>
+      <h1 class="article-title">{{ t(article.title) }}</h1>
+      <p class="article-summary">{{ t(article.summary) }}</p>
+      <p class="article-updated">{{ t('Developer preview · Updated') }} <time :datetime="article.updated">{{ article.updated }}</time></p>
     </header>
     <div class="article-grid">
-      <nav class="article-toc" aria-label="On this page"><p>On this page</p><a v-for="section in article.sections" :key="section.id" :href="`#${section.id}`">{{ section.title }}</a></nav>
-      <div class="article-body">
+      <nav class="article-toc" :aria-label="t('On this page')"><p>{{ t('On this page') }}</p><a v-for="section in article.sections" :key="section.id" :href="`#${section.id}`">{{ section.title }}</a></nav>
+      <div class="article-body" lang="en">
         <section v-for="section in article.sections" :id="section.id" :key="section.id" class="article-section" :aria-labelledby="`heading-${section.id}`">
           <h2 :id="`heading-${section.id}`" class="article-heading"><a :href="`#${section.id}`">{{ section.title }}<LinkIcon :size="14" aria-hidden="true" /></a></h2>
           <template v-for="(block, index) in section.blocks" :key="index">
@@ -31,9 +35,9 @@ const next = computed(() => HELP_ARTICLES[position.value + 1])
             <ul v-else-if="block.type === 'links'" class="article-links"><li v-for="link in block.items" :key="link.href"><NuxtLink v-if="link.href.startsWith('/')" :to="link.href">{{ link.label }} <ArrowRight :size="14" aria-hidden="true" /></NuxtLink><a v-else :href="link.href" rel="noreferrer">{{ link.label }} <ArrowRight :size="14" aria-hidden="true" /></a></li></ul>
           </template>
         </section>
-        <nav class="article-pagination" aria-label="More documentation">
-          <NuxtLink v-if="previous" :to="`/help/${previous.slug}`"><small><ArrowLeft :size="13" aria-hidden="true" /> Previous</small>{{ previous.title }}</NuxtLink>
-          <NuxtLink v-if="next" :to="`/help/${next.slug}`" class="article-next"><small>Next <ArrowRight :size="13" aria-hidden="true" /></small>{{ next.title }}</NuxtLink>
+        <nav class="article-pagination" :aria-label="t('More documentation')">
+          <NuxtLink v-if="previous" :to="`/help/${previous.slug}`"><small><ArrowLeft :size="13" aria-hidden="true" /> {{ t('Previous') }}</small>{{ t(previous.title) }}</NuxtLink>
+          <NuxtLink v-if="next" :to="`/help/${next.slug}`" class="article-next"><small>{{ t('Next') }} <ArrowRight :size="13" aria-hidden="true" /></small>{{ t(next.title) }}</NuxtLink>
         </nav>
       </div>
     </div>

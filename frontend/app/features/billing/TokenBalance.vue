@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Coins, Plus } from 'lucide-vue-next'
 import { useBillingStore } from '~/stores/billing'
 import { useWorkspaceStore } from '~/stores/workspace'
@@ -13,11 +16,11 @@ onBeforeUnmount(() => window.removeEventListener('focus', refreshOnFocus))
 </script>
 
 <template>
-  <NuxtLink v-if="workspace.live" to="/billing" class="token-balance" aria-label="Token balance and purchases" title="Tokens · Buy tokens">
+  <NuxtLink v-if="workspace.live" to="/billing" class="token-balance" :aria-label="t('Token balance and purchases')" :title="t('Tokens · Buy tokens')">
     <Coins class="size-[17px] shrink-0" />
     <span class="sidebar-label token-balance-copy">
-      <strong>{{ billing.error ? 'Balance unavailable' : billing.wallet ? `${formatTokens(billing.wallet.availableTokens)} tokens` : 'Loading balance…' }}</strong>
-      <small>Buy tokens</small>
+      <strong>{{ billing.error ? t('Balance unavailable') : billing.wallet ? t('{count} tokens', { count: formatTokens(billing.wallet.availableTokens) }) : t('Loading balance…') }}</strong>
+      <small>{{ t('Buy tokens') }}</small>
     </span>
     <Plus class="size-4 sidebar-label" />
   </NuxtLink>

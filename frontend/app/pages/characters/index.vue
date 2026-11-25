@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Plus, UserRound, ArrowRight, Video, Image as ImageIcon, Trash2, Search, ScanFace } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import VButton from '~/shared/ui/VButton.vue'
@@ -34,7 +37,7 @@ async function create() {
       query: route.query,
     })
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not create character.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not create character.'))
   } finally {
     pending.value = false
   }
@@ -47,21 +50,21 @@ async function remove(id: string) {
   try {
     await characters.removeAsync(id)
     toast(
-      'Character removed',
+      t('Character removed'),
       characters.live
         ? {}
         : {
             action: {
-              label: 'Undo',
+              label: t('Undo'),
               onClick: () => characters.restore(snapshot),
             },
           },
     )
   } catch (cause) {
     toast.error(
-      cause instanceof Error ? cause.message : 'Could not remove character.',
+      t(cause instanceof Error ? cause.message : 'Could not remove character.'),
       cause instanceof ApiError && cause.status === 410
-        ? { duration: Infinity, action: { label: 'Reload workspace', onClick: () => window.location.reload() } }
+        ? { duration: Infinity, action: { label: t('Reload workspace'), onClick: () => window.location.reload() } }
         : undefined,
     )
   } finally {
@@ -73,14 +76,14 @@ async function remove(id: string) {
   <div class="character-page character-library">
     <header class="characters-heading">
       <div>
-        <p class="collection-eyebrow">Your workspace</p>
+        <p class="collection-eyebrow">{{ t('Your workspace') }}</p>
         <h1>
-          Characters<span v-if="characters.items.length">{{ characters.items.length }}</span>
+          {{ t('Characters') }}<span v-if="characters.items.length">{{ characters.items.length }}</span>
         </h1>
-        <p>{{ studio.live ? 'Reviewed references for image generation. Video needs separate identity authorization.' : 'Your face. Your presence. Ready for your next scene.' }}</p>
+        <p>{{ studio.live ? t('Reviewed references for image generation. Video needs separate identity authorization.') : t('Your face. Your presence. Ready for your next scene.') }}</p>
       </div>
       <VButton variant="primary" :disabled="pending" @click="create"
-        ><Plus class="size-4" /> Create character</VButton
+        ><Plus class="size-4" /> {{ t('Create character') }}</VButton
       >
     </header>
     <template v-if="characters.items.length"
@@ -96,14 +99,14 @@ async function remove(id: string) {
             :aria-pressed="filter === tab.id"
             @click="filter = tab.id"
           >
-            {{ tab.label }}
+            {{ t(tab.label) }}
           </button>
         </div>
         <label class="character-search"
           ><Search class="size-3.5" /><input
             v-model="search"
-            aria-label="Search characters"
-            placeholder="Search characters"
+            :aria-label="t('Search characters')"
+            :placeholder="t('Search characters')"
         /></label>
       </div>
       <div class="characters-grid">
@@ -115,27 +118,27 @@ async function remove(id: string) {
               <img
                 v-if="character.face.photos.front"
                 :src="character.face.photos.front.url"
-                :alt="character.name || 'Character portrait'"
+                :alt="character.name || t('Character portrait')"
               /><UserRound v-else class="empty-character-icon" /><span
                 class="character-card-status"
                 :class="{ ready: character.savedAt }"
-                >{{ character.savedAt ? 'Saved' : 'Draft' }}</span
+                >{{ character.savedAt ? t('Saved') : t('Draft') }}</span
               >
             </div>
             <div class="character-card-name">
-              <strong>{{ character.name || 'Untitled character' }}</strong
+              <strong>{{ character.name || t('Untitled character') }}</strong
               ><span>{{
-                character.handle ? `@${character.handle}` : 'Add your identity'
+                character.handle ? `@${character.handle}` : t('Add your identity')
               }}</span>
             </div></NuxtLink
           >
           <div class="character-card-actions">
             <button v-if="character.savedAt" @click="videoBlocked ? useInImage(character) : useInVideo(character)">
-              <component :is="videoBlocked ? ImageIcon : Video" class="size-3.5" /> {{ videoBlocked ? 'Use in image' : 'Use in video' }}</button
+              <component :is="videoBlocked ? ImageIcon : Video" class="size-3.5" /> {{ videoBlocked ? t('Use in image') : t('Use in video') }}</button
             ><NuxtLink v-else :to="{ path: `/characters/${character.id}`, query: route.query }"
-              >Continue {{ characterStep(character) }}<ArrowRight class="size-3.5" /></NuxtLink
+              >{{ t('Continue') }} {{ t(characterStep(character)) }}<ArrowRight class="size-3.5" /></NuxtLink
             ><button
-              :aria-label="`Remove ${character.name || 'untitled character'}`"
+              :aria-label="t('Remove {name}', { name: character.name || t('untitled character') })"
               :disabled="pending"
               @click="remove(character.id)"
             >
@@ -146,7 +149,7 @@ async function remove(id: string) {
       </div>
       <div v-if="!shown.length" class="characters-no-results">
         <Search class="size-6" />
-        <p>No characters match this view.</p>
+        <p>{{ t('No characters match this view.') }}</p>
       </div>
     </template>
     <section v-else class="characters-empty">
@@ -155,18 +158,17 @@ async function remove(id: string) {
         <div><ScanFace /></div>
         <div />
       </div>
-      <p class="character-empty-eyebrow">Made from your own photos</p>
-      <h2>You belong in the story.</h2>
+      <p class="character-empty-eyebrow">{{ t('Made from your own photos') }}</p>
+      <h2>{{ t('You belong in the story.') }}</h2>
       <p>
-        Bring a portrait and a full-body photo.<br />Build your character once, then use it in
-        any prompt with @.
+        {{ t('Bring a portrait and a full-body photo.') }}<br />{{ t('Build your character once, then use it in any prompt with @.') }}
       </p>
       <VButton variant="primary" :disabled="pending" @click="create"
-        >Create your first character<ArrowRight class="size-4" /></VButton
+        >{{ t('Create your first character') }}<ArrowRight class="size-4" /></VButton
       ><small>{{
         characters.live
-          ? 'Your references are saved in your private workspace.'
-          : 'Photos stay in this browser session.'
+          ? t('Your references are saved in your private workspace.')
+          : t('Photos stay in this browser session.')
       }}</small>
     </section>
   </div>

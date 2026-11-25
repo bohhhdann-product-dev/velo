@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { ArrowUpRight } from 'lucide-vue-next'
 import type { LegalAcceptanceStatus } from '~/entities/legal/acceptance'
@@ -45,33 +48,34 @@ async function submit() {
   <section class="acceptance-card" aria-labelledby="acceptance-title">
     <VelaBrand class="acceptance-brand" />
     <header class="acceptance-header">
-      <p class="acceptance-status">{{ draft ? 'Draft policies · not in effect' : 'Vela policies' }}</p>
-      <h1 id="acceptance-title" ref="title" tabindex="-1" class="acceptance-title">{{ draft ? 'Review the draft policies' : 'Before you open your studio' }}</h1>
+      <p class="acceptance-status">{{ draft ? t('Draft policies · not in effect') : t('Vela policies') }}</p>
+      <h1 id="acceptance-title" ref="title" tabindex="-1" class="acceptance-title">{{ draft ? t('Review the draft policies') : t('Before you open your studio') }}</h1>
       <p class="acceptance-intro">{{ draft
-        ? 'These documents are a preview for local testing. Acknowledging them does not make them binding terms or waive your statutory rights.'
-        : 'Please review the documents below before continuing to Vela.' }}</p>
+        ? t('These documents are a preview for local testing. Acknowledging them does not make them binding terms or waive your statutory rights.')
+        : t('Please review the documents below before continuing to Vela.') }}</p>
     </header>
 
-    <p v-if="notice" class="acceptance-notice" role="status">{{ notice }}</p>
-    <nav class="acceptance-documents" aria-label="Documents to review">
+    <p v-if="notice" class="acceptance-notice" role="status">{{ t(notice) }}</p>
+    <nav class="acceptance-documents" :aria-label="t('Documents to review')">
       <a v-for="document in documents" :key="document.id" :href="`${snapshotUrl}?document=${encodeURIComponent(document.id)}`" target="_blank" rel="noopener noreferrer" class="acceptance-document">
-        <span>{{ document.title }}</span><ArrowUpRight class="size-4" aria-hidden="true" /><span class="sr-only"> (opens in a new tab)</span>
+        <span>{{ t(document.title) }}</span><ArrowUpRight class="size-4" aria-hidden="true" /><span class="sr-only"> {{ t('(opens in a new tab)') }}</span>
       </a>
     </nav>
+    <p v-if="locale === 'uk'" class="acceptance-intro">{{ t('The legal documents and confirmation statement are provided in English.') }}</p>
     <div class="acceptance-version">
-      <span>Version {{ status.release.version }}</span>
-      <a :href="snapshotUrl" target="_blank" rel="noopener noreferrer" class="acceptance-snapshot">View this version<span class="sr-only"> (opens in a new tab)</span></a>
+      <span>{{ t('Version') }} {{ status.release.version }}</span>
+      <a :href="snapshotUrl" target="_blank" rel="noopener noreferrer" class="acceptance-snapshot">{{ t('View this version') }}<span class="sr-only"> {{ t('(opens in a new tab)') }}</span></a>
     </div>
 
     <form class="acceptance-form" @submit.prevent="submit">
       <label class="acceptance-checkbox">
         <input v-model="checked" type="checkbox" :disabled="pending" aria-describedby="acceptance-recording" />
-        <span>{{ status.release.statement }}</span>
+        <span lang="en">{{ status.release.statement }}</span>
       </label>
-      <p id="acceptance-recording" class="acceptance-recording">We record your account, confirmation time, document version, request IP address and reported browser/device information.</p>
-      <p v-if="error" class="acceptance-error" role="alert">{{ error }}</p>
+      <p id="acceptance-recording" class="acceptance-recording">{{ t('We record your account, confirmation time, document version, request IP address and reported browser/device information.') }}</p>
+      <p v-if="error" class="acceptance-error" role="alert">{{ t(error) }}</p>
       <VButton type="submit" variant="primary" size="lg" class="acceptance-continue" :disabled="!checked || pending" :aria-busy="pending">
-        {{ pending ? 'Saving…' : draft ? 'Acknowledge draft and continue' : 'Accept and continue' }}
+        {{ pending ? t('Saving…') : draft ? t('Acknowledge draft and continue') : t('Accept and continue') }}
       </VButton>
     </form>
   </section>

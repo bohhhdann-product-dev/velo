@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import {
   Clapperboard,
   ChevronLeft,
@@ -63,7 +66,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
   <NodeFrame
     :title="
       node.title ??
-      `${isVideo ? 'Video' : 'Image'} ${(generation?.takes.findIndex((t) => t.id === node.takeId) ?? 0) + 1}`
+      `${isVideo ? t('Video') : t('Image')} ${(generation?.takes.findIndex((t) => t.id === node.takeId) ?? 0) + 1}`
     "
     :icon="isVideo ? Clapperboard : ImageIcon"
     :selected="selected"
@@ -91,7 +94,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             :class="take.status === 'running' ? 'animate-spin' : 'opacity-40'"
           />
           <span class="text-[11px] font-medium text-ink-2">
-            {{ take.status === 'queued' ? 'Queued' : 'Generating…' }}
+            {{ take.status === 'queued' ? t('Queued') : t('Generating…') }}
           </span>
         </div>
 
@@ -101,7 +104,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
           class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-3 text-center"
         >
           <span class="text-[11px] leading-snug text-ink-2">{{
-            take.errorMessage ?? (take.status === 'unknown' ? 'Provider outcome unconfirmed. No automatic resubmission.' : 'Generation failed.')
+            t(take.errorMessage ?? (take.status === 'unknown' ? t('Provider outcome unconfirmed. No automatic resubmission.') : t('Generation failed.')))
           }}</span>
           <button
             v-if="!studio.live && take.status === 'failed'"
@@ -111,9 +114,9 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             @click.stop="studio.retryTake(take.id)"
           >
             <RotateCcw class="size-3" />
-            Retry
+            {{ t('Retry') }}
           </button>
-          <button v-if="studio.live && take.status === 'unknown'" class="text-xs underline" @pointerdown.stop @click.stop="studio.refreshGenerations()">Check status</button>
+          <button v-if="studio.live && take.status === 'unknown'" class="text-xs underline" @pointerdown.stop @click.stop="studio.refreshGenerations()">{{ t('Check status') }}</button>
         </div>
 
         <!-- done -->
@@ -133,7 +136,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
           <span
             v-if="mediaError"
             class="absolute inset-0 flex items-center justify-center bg-surface-2 text-xs text-ink-2"
-            >Preview unavailable · open to retry</span
+            >{{ t('Preview unavailable · open to retry') }}</span
           >
           <img
             v-if="(!isVideo || mediaError) && previewUrl"
@@ -161,8 +164,8 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
               v-if="!isVideo && take.status === 'done' && take.url"
               type="button"
               class="take-action flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70"
-              aria-label="Edit image copy"
-              title="Crop or resize a copy"
+              :aria-label="t('Edit image copy')"
+              :title="t('Crop or resize a copy')"
               @click.stop="$emit('editImage')"
             ><Crop class="size-3.5" /></button>
             <button
@@ -171,7 +174,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
               :class="{ 'is-favorite': take.favorite }"
               :aria-pressed="take.favorite"
               :disabled="studio.favoritePending[take.id]"
-              :aria-label="take.favorite ? 'Remove from favorites' : 'Save to favorites'"
+              :aria-label="take.favorite ? t('Remove from favorites') : t('Save to favorites')"
               @click.stop="studio.toggleFavorite(take.id)"
             >
               <Heart
@@ -182,7 +185,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             <a
               v-if="take.url"
               :href="downloadUrl ?? undefined"
-              aria-label="Download output"
+              :aria-label="t('Download output')"
               download
               class="take-action flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70"
               @click.stop
@@ -192,7 +195,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             <button
               type="button"
               class="take-action flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70"
-              aria-label="Open preview"
+              :aria-label="t('Open preview')"
               @click.stop="$emit('open')"
             >
               <Expand class="size-3.5" />
@@ -201,9 +204,9 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
         </template>
       </template>
       <div v-if="takes.length > 1" class="take-switcher" @pointerdown.stop @dblclick.stop @click.stop>
-        <button type="button" aria-label="Previous take" @click="$emit('step', -1)"><ChevronLeft class="size-3.5" /></button>
+        <button type="button" :aria-label="t('Previous take')" @click="$emit('step', -1)"><ChevronLeft class="size-3.5" /></button>
         <span aria-live="polite" aria-atomic="true">{{ takeIndex }} / {{ takes.length }}</span>
-        <button type="button" aria-label="Next take" @click="$emit('step', 1)"><ChevronRight class="size-3.5" /></button>
+        <button type="button" :aria-label="t('Next take')" @click="$emit('step', 1)"><ChevronRight class="size-3.5" /></button>
       </div>
     </div>
 
@@ -215,9 +218,9 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
         style="top: 28px"
         data-port="out"
         :data-node-id="node.id"
-        :aria-label="isVideo ? 'Continue from video still' : 'Continue from image'"
+        :aria-label="isVideo ? t('Continue from video still') : t('Continue from image')"
         aria-haspopup="menu"
-        title="Click to continue · drag to connect"
+        :title="t('Click to continue · drag to connect')"
         @click.stop="$event.detail === 0 && $emit('continue')"
         @keydown.stop
       />

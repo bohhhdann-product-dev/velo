@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'reka-ui'
 import MentionMenu from './MentionMenu.vue'
 import { X } from 'lucide-vue-next'
@@ -109,8 +112,8 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
           ref="field"
           :id="id"
           :value="model"
-          aria-label="Prompt"
-          placeholder="Describe your scene. Use @ for characters and references…"
+          :aria-label="t('Prompt')"
+          :placeholder="t('Describe your scene. Use @ for characters and references…')"
           spellcheck="false"
           data-gramm="false"
           data-gramm_editor="false"
@@ -139,7 +142,7 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
           prioritize-position
           position-strategy="fixed"
           update-position-strategy="always"
-          aria-label="Choose a character or reference"
+          :aria-label="t('Choose a character or reference')"
           data-canvas-popover
           @open-auto-focus.prevent
           @close-auto-focus.prevent
@@ -163,8 +166,8 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
       v-if="model.length"
       type="button"
       class="clear-prompt"
-      aria-label="Clear prompt"
-      title="Clear prompt"
+      :aria-label="t('Clear prompt')"
+      :title="t('Clear prompt')"
       @pointerdown.prevent
       @click="clear"
     ><X class="size-3" /></button>

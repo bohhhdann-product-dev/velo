@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ChevronRight, SearchX } from 'lucide-vue-next'
 import type { AdminUser } from '~/entities/admin/types'
 
@@ -8,36 +11,36 @@ defineProps<{
   disabled?: boolean
 }>()
 const emit = defineEmits<{ select: [id: string]; clearFilters: [] }>()
-const number = (value: number) => value.toLocaleString('en-US')
-const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(cents / 100)
+const number = (value: number) => value.toLocaleString(locale.value === 'uk' ? 'uk-UA' : 'en-US')
+const money = (cents: number) => new Intl.NumberFormat(locale.value === 'uk' ? 'uk-UA' : 'en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(cents / 100)
 const initials = (name: string) => name.split(' ').map(part => part[0]).slice(0, 2).join('')
 </script>
 
 <template>
   <div class="admin-table-wrap">
     <table v-if="rows.length" class="admin-user-table">
-      <caption class="sr-only">Users. Select a user to manage their account.</caption>
-      <thead><tr><th scope="col">User</th><th scope="col">Status</th><th scope="col" class="nsfw-column">NSFW</th><th scope="col">Discount</th><th scope="col" class="numeric">Deposited</th><th scope="col" class="numeric balance-column">Tokens</th><th scope="col"><span class="sr-only">Open user</span></th></tr></thead>
+      <caption class="sr-only">{{ t('Users. Select a user to manage their account.') }}</caption>
+      <thead><tr><th scope="col">{{ t('User') }}</th><th scope="col">{{ t('Status') }}</th><th scope="col" class="nsfw-column">{{ t('NSFW') }}</th><th scope="col">{{ t('Discount') }}</th><th scope="col" class="numeric">{{ t('Deposited') }}</th><th scope="col" class="numeric balance-column">{{ t('Tokens') }}</th><th scope="col"><span class="sr-only">{{ t('Open user') }}</span></th></tr></thead>
       <tbody>
         <tr v-for="row in rows" :key="row.user.id" :class="{ selected: selectedId === row.user.id }" @click="!disabled && emit('select', row.user.id)">
           <td class="user-column">
-            <button type="button" class="user-select" :disabled="disabled" :aria-label="`Manage ${row.user.name}`" :aria-pressed="selectedId === row.user.id" @click.stop="emit('select', row.user.id)">
+            <button type="button" class="user-select" :disabled="disabled" :aria-label="t('Manage {name}', { name: row.user.name })" :aria-pressed="selectedId === row.user.id" @click.stop="emit('select', row.user.id)">
               <span class="user-avatar" aria-hidden="true">{{ initials(row.user.name) }}</span>
               <span class="user-identity"><strong>{{ row.user.name }}</strong><span v-if="row.user.email !== row.user.name">{{ row.user.email }}</span></span>
             </button>
           </td>
-          <td data-label="Status"><span class="user-status" :class="{ blocked: row.user.blocked }">{{ row.user.blocked ? 'Blocked' : 'Active' }}</span></td>
-          <td class="nsfw-column" data-label="NSFW"><span :class="row.user.nsfwEnabled ? 'nsfw-on' : 'muted'">{{ row.user.nsfwEnabled ? 'Allowed' : 'Off' }}</span></td>
-          <td data-label="Discount"><span :class="{ muted: !row.user.discountPercent }">{{ row.user.discountPercent ? `${row.user.discountPercent}%` : '—' }}</span></td>
-          <td class="numeric" data-label="Deposited">{{ money(row.depositedCents) }}</td>
-          <td class="numeric balance-column" data-label="Tokens">{{ number(row.balance) }}</td>
+          <td :data-label="t('Status')"><span class="user-status" :class="{ blocked: row.user.blocked }">{{ row.user.blocked ? t('Blocked') : t('Active') }}</span></td>
+          <td class="nsfw-column" :data-label="t('NSFW')"><span :class="row.user.nsfwEnabled ? 'nsfw-on' : 'muted'">{{ row.user.nsfwEnabled ? t('Allowed') : t('Off') }}</span></td>
+          <td :data-label="t('Discount')"><span :class="{ muted: !row.user.discountPercent }">{{ row.user.discountPercent ? `${row.user.discountPercent}%` : '—' }}</span></td>
+          <td class="numeric" :data-label="t('Deposited')">{{ money(row.depositedCents) }}</td>
+          <td class="numeric balance-column" :data-label="t('Tokens')">{{ number(row.balance) }}</td>
           <td class="row-arrow"><ChevronRight class="size-4" aria-hidden="true" /></td>
         </tr>
       </tbody>
     </table>
     <div v-else class="admin-empty">
-      <SearchX class="size-6" aria-hidden="true" /><h2>No users found</h2><p>Try another name, email or filter.</p>
-      <button type="button" class="clear-filters" :disabled="disabled" @click="emit('clearFilters')">Clear filters</button>
+      <SearchX class="size-6" aria-hidden="true" /><h2>{{ t('No users found') }}</h2><p>{{ t('Try another name, email or filter.') }}</p>
+      <button type="button" class="clear-filters" :disabled="disabled" @click="emit('clearFilters')">{{ t('Clear filters') }}</button>
     </div>
   </div>
 </template>

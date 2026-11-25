@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Download, Heart } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import VModal from '~/shared/ui/VModal.vue'
@@ -22,7 +25,7 @@ const isVideo = computed(() => props.generation?.draft.mode === 'video')
 </script>
 
 <template>
-  <VModal v-model:open="open" :title="isVideo ? 'Video preview' : 'Image preview'" wide>
+  <VModal v-model:open="open" :title="isVideo ? t('Video preview') : t('Image preview')" wide>
     <template v-if="take && generation">
       <div
         class="flex max-h-[70vh] items-center justify-center overflow-hidden rounded-(--radius-md) bg-black"
@@ -38,7 +41,7 @@ const isVideo = computed(() => props.generation?.draft.mode === 'video')
         <img
           v-else-if="take.url"
           :src="take.url"
-          :alt="generation.draft.prompt || 'Generated image preview'"
+          :alt="generation.draft.prompt || t('Generated image preview')"
           class="max-h-[70vh] w-full object-contain"
         />
       </div>
@@ -50,7 +53,7 @@ const isVideo = computed(() => props.generation?.draft.mode === 'video')
         <div class="flex shrink-0 items-center gap-2">
           <VButton variant="soft" size="sm" :disabled="studio.favoritePending[take.id]" @click="studio.toggleFavorite(take.id)">
             <Heart class="size-4" :class="take.favorite ? 'fill-danger text-danger' : ''" />
-            {{ take.favorite ? 'Saved' : 'Save' }}
+            {{ take.favorite ? t('Saved') : t('Save') }}
           </VButton>
           <a
             v-if="take.url"
@@ -59,7 +62,7 @@ const isVideo = computed(() => props.generation?.draft.mode === 'video')
             class="inline-flex h-8 items-center gap-1.5 rounded-(--radius-xs) bg-accent px-3.5 text-[13px] font-medium text-black hover:bg-accent-hover"
           >
             <Download class="size-4" />
-            Download
+            {{ t('Download') }}
           </a>
         </div>
       </div>

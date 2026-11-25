@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Images, Trash2, Upload } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import AssetFavoriteButton from '~/features/workspace/AssetFavoriteButton.vue'
@@ -27,10 +30,10 @@ async function onFiles(event: Event) {
       await studio.uploadLibraryItem(file)
       added++
     }
-    if (added) toast(`Added ${added} to your library`)
-    else if (files.length) toast.error('Choose an image file.')
+    if (added) toast(t('Added {count} to your library', { count: added }))
+    else if (files.length) toast.error(t('Choose an image file.'))
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Upload failed.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Upload failed.'))
   } finally {
     uploading.value = false
   }
@@ -41,7 +44,7 @@ async function remove(id: string) {
   try {
     await studio.removeLibraryItemAsync(id)
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not remove this image.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not remove this image.'))
   } finally {
     removing.value = null
   }
@@ -52,16 +55,16 @@ async function remove(id: string) {
   <div class="collection-page">
     <header class="collection-header">
       <div>
-        <p class="collection-eyebrow">Your workspace</p>
+        <p class="collection-eyebrow">{{ t('Your workspace') }}</p>
         <h1>
-          Library<span>{{ studio.library.length }}</span>
+          {{ t('Library') }}<span>{{ studio.library.length }}</span>
         </h1>
         <p class="collection-description">
-          A place for your inspiration. Connect these images to any generator.
+          {{ t('A place for your inspiration. Connect these images to any generator.') }}
         </p>
       </div>
       <VButton variant="primary" :disabled="uploading" @click="fileInput?.click()"
-        ><Upload class="size-4" /> {{ uploading ? 'Uploading…' : 'Upload images' }}</VButton
+        ><Upload class="size-4" /> {{ uploading ? t('Uploading…') : t('Upload images') }}</VButton
       >
       <input
         ref="fileInput"
@@ -73,7 +76,7 @@ async function remove(id: string) {
       />
     </header>
     <div class="collection-section">
-      <span>All references</span><span>Images · This workspace</span>
+      <span>{{ t('All references') }}</span><span>{{ t('Images · This workspace') }}</span>
     </div>
     <div v-if="studio.library.length" class="collection-grid">
       <article v-for="item in studio.library" :key="item.id" class="library-card group">
@@ -84,7 +87,7 @@ async function remove(id: string) {
           <button
             type="button"
             class="library-remove"
-            :aria-label="`Remove ${item.name}`"
+            :aria-label="t('Remove {name}', { name: item.name })"
             :disabled="Boolean(removing)"
             @click="remove(item.id)"
           >
@@ -93,14 +96,14 @@ async function remove(id: string) {
         </div>
         <div class="library-caption">
           <span>{{ item.name }}</span
-          ><small>{{ timeAgo(item.createdAt) }}</small>
+          ><small>{{ timeAgo(item.createdAt, locale) }}</small>
         </div>
       </article>
     </div>
     <div v-else class="collection-empty">
       <Images class="size-8" />
-      <h2>Make room for inspiration</h2>
-      <p>Upload an image to use as a reference on your canvas.</p>
+      <h2>{{ t('Make room for inspiration') }}</h2>
+      <p>{{ t('Upload an image to use as a reference on your canvas.') }}</p>
     </div>
   </div>
 </template>

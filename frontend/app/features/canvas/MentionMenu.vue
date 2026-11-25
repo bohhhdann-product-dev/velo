@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Search, UserRound, Images, ChevronRight, ArrowLeft, Plus, Check } from 'lucide-vue-next'
 import type { MentionOption } from '~/entities/studio/prompt'
 const props = defineProps<{ options: MentionOption[]; id: string }>()
@@ -109,15 +112,15 @@ defineExpose({ onKeyDown, activeId })
 <template>
   <div class="reference-menu" data-mention-menu @pointerdown.stop @wheel.stop>
     <div v-if="view !== 'root'" class="reference-menu-path">
-      <button aria-label="Back to reference categories" @pointerdown.prevent @click="back">
+      <button :aria-label="t('Back to reference categories')" @pointerdown.prevent @click="back">
         <ArrowLeft class="size-3.5" /></button
-      ><span>{{ view === 'character' ? 'Characters' : 'Images' }}</span>
+      ><span>{{ view === 'character' ? t('Characters') : t('Images') }}</span>
     </div>
     <label class="reference-search"
       ><Search class="size-4" /><input
         v-model="query"
-        aria-label="Search references and characters"
-        placeholder="Search"
+        :aria-label="t('Search references and characters')"
+        :placeholder="t('Search')"
         :aria-controls="id"
         :aria-activedescendant="activeId"
         @keydown.stop="onKeyDown"
@@ -127,14 +130,14 @@ defineExpose({ onKeyDown, activeId })
       :id="id"
       class="reference-menu-list"
       role="listbox"
-      aria-label="References and characters"
+      :aria-label="t('References and characters')"
     >
       <template v-for="(entry, index) in entries" :key="entry.id">
         <p
           v-if="entry.section && entry.section !== entries[index - 1]?.section"
           class="reference-menu-section"
         >
-          {{ entry.section }}
+          {{ t(entry.section) }}
         </p>
         <button
           :id="`${id}-item-${index}`"
@@ -142,7 +145,7 @@ defineExpose({ onKeyDown, activeId })
           role="option"
           :aria-selected="active === index"
           :disabled="!!entry.option?.disabled"
-          :title="entry.option?.disabled || entry.label"
+          :title="entry.option?.disabled ? t(entry.option.disabled) : entry.option ? entry.label : t(entry.label)"
           :class="{ active: active === index, 'create-character-option': entry.create }"
           @pointerdown.prevent
           @pointermove="active = index"
@@ -155,7 +158,7 @@ defineExpose({ onKeyDown, activeId })
               class="size-[18px]" /><Images v-else class="size-[18px]"
           /></span>
           <span class="reference-option-copy"
-            ><strong>{{ entry.label }}</strong
+            ><strong>{{ entry.option ? entry.label : t(entry.label) }}</strong
             ><small v-if="entry.option">@{{ entry.option.handle }}</small></span
           >
           <ChevronRight v-if="entry.category" class="size-4" /><Check
@@ -172,14 +175,14 @@ defineExpose({ onKeyDown, activeId })
         <p>
           {{
             query
-              ? 'No matches found'
+              ? t('No matches found')
               : view === 'character'
-                ? 'Your saved characters will appear here.'
-                : 'Upload images to your library or add a reference to the canvas.'
+                ? t('Your saved characters will appear here.')
+                : t('Upload images to your library or add a reference to the canvas.')
           }}
         </p>
       </div>
-      <p v-else-if="!entries.length" class="reference-menu-empty">No matches found</p>
+      <p v-else-if="!entries.length" class="reference-menu-empty">{{ t('No matches found') }}</p>
     </div>
   </div>
 </template>

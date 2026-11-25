@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import {
   Frame,
   MousePointer2,
@@ -357,7 +360,7 @@ function onPointerUp(event: PointerEvent) {
   if (active.edgeId) {
     if (drop?.dataset.nodeId) {
       const error = studio.reconnect(props.projectId, active.edgeId, drop.dataset.nodeId, drop.dataset.slot as 'start' | 'end' | undefined)
-      if (error) toast.error(error)
+      if (error) toast.error(t(error))
     } else if (target && container.value?.contains(target) && !target.closest('[data-node-wrapper], [data-canvas-ui]')) {
       studio.disconnect(props.projectId, active.edgeId)
     }
@@ -366,7 +369,7 @@ function onPointerUp(event: PointerEvent) {
   if (active.moved && drop?.dataset.nodeId) {
     const slot = drop.dataset.slot as 'start' | 'end' | undefined
     const error = studio.connectionError(props.projectId, node.id, drop.dataset.nodeId, slot, active.takeId)
-    if (error) toast.error(error)
+    if (error) toast.error(t(error))
     else studio.connect(props.projectId, node.id, drop.dataset.nodeId, slot, true, active.takeId)
   } else if (
     !active.moved ||
@@ -454,9 +457,9 @@ function zoomAction(action: 'reset' | 'all' | 'selection') {
 async function run(id: string) {
   try {
     const result = await studio.generateFromNodeAsync(props.projectId, id)
-    if (result && !result.ok) { toast.error(result.error); return }
+    if (result && !result.ok) { toast.error(t(result.error)); return }
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not submit generation.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not submit generation.'))
     return
   }
   await nextTick()
@@ -636,7 +639,7 @@ onBeforeUnmount(() => {
       'is-connecting': gesture?.kind === 'connect',
     }"
     tabindex="0"
-    aria-label="Creative canvas"
+    :aria-label="t('Creative canvas')"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
@@ -645,8 +648,8 @@ onBeforeUnmount(() => {
     @wheel="onWheel"
   >
     <div class="canvas-context">
-      <span class="status-dot" /> Creative canvas
-      <span class="canvas-context-count">{{ project.nodes.length }} nodes</span>
+      <span class="status-dot" /> {{ t('Creative canvas') }}
+      <span class="canvas-context-count">{{ t('Nodes: {count}', { count: project.nodes.length }) }}</span>
     </div>
     <div ref="layer" class="absolute left-0 top-0 origin-top-left">
       <div
@@ -661,7 +664,7 @@ onBeforeUnmount(() => {
           height: `${group.bounds.h}px`,
         }"
       >
-        <span>Group · {{ group.nodes.length }}</span>
+        <span>{{ t('Group ·') }} {{ group.nodes.length }}</span>
       </div>
       <EdgeLayer
         :project="project"
@@ -748,12 +751,12 @@ onBeforeUnmount(() => {
       />
     </div>
     <div class="tool-rail" data-canvas-ui @pointerdown.stop>
-      <button title="Add node (N)" aria-label="Add node" @click="openPalette()">
+      <button :title="t('Add node (N)')" :aria-label="t('Add node')" @click="openPalette()">
         <Plus class="size-4" />
       </button>
       <button
-        title="Select (V) · Drag an area · Ctrl/⌘ adds to selection"
-        aria-label="Select"
+        :title="t('Select (V) · Drag an area · Ctrl/⌘ adds to selection')"
+        :aria-label="t('Select')"
         :aria-pressed="tool === 'select'"
         :class="{ 'rail-active': tool === 'select' }"
         @click="tool = 'select'"
@@ -761,8 +764,8 @@ onBeforeUnmount(() => {
         <MousePointer2 class="size-4" />
       </button>
       <button
-        title="Pan (H or Space)"
-        aria-label="Pan"
+        :title="t('Pan (H or Space)')"
+        :aria-label="t('Pan')"
         :aria-pressed="tool === 'pan'"
         :class="{ 'rail-active': tool === 'pan' }"
         @click="tool = 'pan'"
@@ -771,16 +774,16 @@ onBeforeUnmount(() => {
       </button>
       <div class="my-1 border-t border-line" />
       <button
-        title="Undo (Ctrl/⌘Z)"
-        aria-label="Undo"
+        :title="t('Undo (Ctrl/⌘Z)')"
+        :aria-label="t('Undo')"
         :disabled="!studio.history[projectId]?.past.length"
         @click="studio.travel(projectId, 'past')"
       >
         <Undo2 class="size-4" />
       </button>
       <button
-        title="Redo (Ctrl/⌘⇧Z)"
-        aria-label="Redo"
+        :title="t('Redo (Ctrl/⌘⇧Z)')"
+        :aria-label="t('Redo')"
         :disabled="!studio.history[projectId]?.future.length"
         @click="studio.travel(projectId, 'future')"
       >
@@ -793,23 +796,23 @@ onBeforeUnmount(() => {
       data-canvas-ui
       @pointerdown.stop
     >
-      <span>{{ selectedEdge ? 'Connection' : `${selectedNodes.length} selected` }}</span>
+      <span>{{ selectedEdge ? t('Connection') : t('{count} selected', { count: selectedNodes.length }) }}</span>
       <template v-if="!selectedEdge">
-        <button v-if="!grouped" title="Group (Ctrl/⌘G)" @click="groupSelection()">
-          <Group class="size-3.5" /> Group
+        <button v-if="!grouped" :title="t('Group (Ctrl/⌘G)')" @click="groupSelection()">
+          <Group class="size-3.5" /> {{ t('Group') }}
         </button>
-        <button v-else title="Ungroup (Ctrl/⌘⇧G)" @click="groupSelection(true)">
-          <Ungroup class="size-3.5" /> Ungroup
+        <button v-else :title="t('Ungroup (Ctrl/⌘⇧G)')" @click="groupSelection(true)">
+          <Ungroup class="size-3.5" /> {{ t('Ungroup') }}
         </button>
         <button
-          title="Duplicate (Ctrl/⌘D)"
-          aria-label="Duplicate selected nodes"
+          :title="t('Duplicate (Ctrl/⌘D)')"
+          :aria-label="t('Duplicate selected nodes')"
           @click="duplicate"
         >
           <Copy class="size-3.5" />
         </button>
       </template>
-      <button title="Delete selection" aria-label="Delete selection" @click="removeSelection">
+      <button :title="t('Delete selection')" :aria-label="t('Delete selection')" @click="removeSelection">
         <Trash2 class="size-3.5" />
       </button>
     </div>
@@ -819,8 +822,8 @@ onBeforeUnmount(() => {
         class="wire-cut"
         data-canvas-ui
         :style="{ left: `${hoverEdge.x - 16}px`, top: `${hoverEdge.y - 13}px` }"
-        aria-label="Disconnect nodes"
-        title="Disconnect"
+        :aria-label="t('Disconnect nodes')"
+        :title="t('Disconnect')"
         @pointerenter="keepWire"
         @pointerleave="leaveWire"
         @pointerdown.stop
@@ -853,16 +856,16 @@ onBeforeUnmount(() => {
     />
     <div class="zoom-rail" data-canvas-ui @pointerdown.stop>
       <button
-        aria-label="Keyboard shortcuts"
-        title="Keyboard shortcuts (?)"
+        :aria-label="t('Keyboard shortcuts')"
+        :title="t('Keyboard shortcuts (?)')"
         @click="toggleShortcuts"
       >
         <Keyboard class="size-3.5" />
       </button>
       <button
         ref="minimapToggle"
-        aria-label="Toggle minimap"
-        title="Minimap"
+        :aria-label="t('Toggle minimap')"
+        :title="t('Minimap')"
         :class="{ active: minimapOpen && !zoomMenu && !shortcuts }"
         :aria-expanded="minimapOpen && !zoomMenu && !shortcuts"
         :aria-controls="minimapId"
@@ -872,8 +875,8 @@ onBeforeUnmount(() => {
       </button>
       <i />
       <button
-        aria-label="Zoom out"
-        title="Zoom out (Ctrl/⌘−)"
+        :aria-label="t('Zoom out')"
+        :title="t('Zoom out (Ctrl/⌘−)')"
         :disabled="view.scale <= ZOOM_MIN"
         @click="zoomBy(1 / 1.2)"
       >
@@ -881,53 +884,53 @@ onBeforeUnmount(() => {
       </button>
       <button
         class="zoom-percent"
-        :aria-label="`Zoom ${Math.round(view.scale * 100)}% · Zoom options`"
+        :aria-label="t('Zoom {percent}% · Zoom options', { percent: Math.round(view.scale * 100) })"
         :aria-expanded="zoomMenu"
         @click="toggleZoomMenu"
       >
         {{ Math.round(view.scale * 100) }}%
       </button>
       <button
-        aria-label="Zoom in"
-        title="Zoom in (Ctrl/⌘+)"
+        :aria-label="t('Zoom in')"
+        :title="t('Zoom in (Ctrl/⌘+)')"
         :disabled="view.scale >= ZOOM_MAX"
         @click="zoomBy(1.2)"
       >
         <Plus class="size-3.5" />
       </button>
-      <button aria-label="Fit all nodes" title="Fit all (Shift 1)" @click="fit()">
+      <button :aria-label="t('Fit all nodes')" :title="t('Fit all (Shift 1)')" @click="fit()">
         <Frame class="size-3.5" />
       </button>
       <div v-if="zoomMenu" class="canvas-small-menu" data-canvas-popover>
-        <button @click="zoomAction('reset')">Actual size <kbd>⌘0</kbd></button>
-        <button @click="zoomAction('all')">Fit all <kbd>⇧1</kbd></button>
+        <button @click="zoomAction('reset')">{{ t('Actual size') }} <kbd>⌘0</kbd></button>
+        <button @click="zoomAction('all')">{{ t('Fit all') }} <kbd>⇧1</kbd></button>
         <button :disabled="!selectedNodes.length" @click="zoomAction('selection')">
-          Fit selection <kbd>⇧2</kbd>
+          {{ t('Fit selection') }} <kbd>⇧2</kbd>
         </button>
       </div>
       <div v-if="shortcuts" class="shortcut-panel" data-canvas-popover>
         <div>
-          <strong>Canvas shortcuts</strong
-          ><button aria-label="Close shortcuts" @click="shortcuts = false">
+          <strong>{{ t('Canvas shortcuts') }}</strong
+          ><button :aria-label="t('Close shortcuts')" @click="shortcuts = false">
             <X class="size-3.5" />
           </button>
         </div>
-        <p><span>Add node</span><kbd>N</kbd></p>
-        <p><span>Select / Pan</span><kbd>V / H</kbd></p>
-        <p><span>Select an area</span><kbd>Drag</kbd></p>
-        <p><span>Add an area</span><kbd>Ctrl/⌘ + drag</kbd></p>
-        <p><span>Add to selection</span><kbd>⇧ + click</kbd></p>
-        <p><span>Group / Ungroup</span><kbd>⌘G / ⌘⇧G</kbd></p>
-        <p><span>Copy / Paste / Duplicate</span><kbd>⌘C / ⌘V / ⌘D</kbd></p>
-        <p><span>Undo / Redo</span><kbd>⌘Z / ⌘⇧Z</kbd></p>
-        <p><span>Pan up / sideways</span><kbd>Wheel / ⇧ wheel</kbd></p>
-        <p><span>Zoom with mouse / trackpad</span><kbd>⌘ wheel / pinch</kbd></p>
-        <p><span>Selected card’s takes</span><kbd>← / →</kbd></p>
-        <p><span>Move a connection</span><kbd>Drag its input</kbd></p>
-        <p><span>Zoom in / out / reset</span><kbd>⌘+ / ⌘− / ⌘0</kbd></p>
-        <p><span>Fit all / selection</span><kbd>⇧1 / ⇧2</kbd></p>
-        <p><span>Delete selected</span><kbd>⌫</kbd></p>
-        <small>Use Ctrl in place of ⌘ on Windows.</small>
+        <p><span>{{ t('Add node') }}</span><kbd>{{ t('N') }}</kbd></p>
+        <p><span>{{ t('Select / Pan') }}</span><kbd>{{ t('V / H') }}</kbd></p>
+        <p><span>{{ t('Select an area') }}</span><kbd>{{ t('Drag') }}</kbd></p>
+        <p><span>{{ t('Add an area') }}</span><kbd>{{ t('Ctrl/⌘ + drag') }}</kbd></p>
+        <p><span>{{ t('Add to selection') }}</span><kbd>{{ t('⇧ + click') }}</kbd></p>
+        <p><span>{{ t('Group / Ungroup') }}</span><kbd>{{ t('⌘G / ⌘⇧G') }}</kbd></p>
+        <p><span>{{ t('Copy / Paste / Duplicate') }}</span><kbd>{{ t('⌘C / ⌘V / ⌘D') }}</kbd></p>
+        <p><span>{{ t('Undo / Redo') }}</span><kbd>{{ t('⌘Z / ⌘⇧Z') }}</kbd></p>
+        <p><span>{{ t('Pan up / sideways') }}</span><kbd>{{ t('Wheel / ⇧ wheel') }}</kbd></p>
+        <p><span>{{ t('Zoom with mouse / trackpad') }}</span><kbd>{{ t('⌘ wheel / pinch') }}</kbd></p>
+        <p><span>{{ t('Selected card’s takes') }}</span><kbd>← / →</kbd></p>
+        <p><span>{{ t('Move a connection') }}</span><kbd>{{ t('Drag its input') }}</kbd></p>
+        <p><span>{{ t('Zoom in / out / reset') }}</span><kbd>⌘+ / ⌘− / ⌘0</kbd></p>
+        <p><span>{{ t('Fit all / selection') }}</span><kbd>⇧1 / ⇧2</kbd></p>
+        <p><span>{{ t('Delete selected') }}</span><kbd>⌫</kbd></p>
+        <small>{{ t('Use Ctrl in place of ⌘ on Windows.') }}</small>
       </div>
     </div>
   </div>

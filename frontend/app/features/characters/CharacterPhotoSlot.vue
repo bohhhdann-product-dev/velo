@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { X, Replace, ImagePlus, LoaderCircle } from 'lucide-vue-next'
 import { readCharacterPhoto } from '~/entities/character/sheet'
 import { useStudioStore } from '~/stores/studio'
@@ -74,32 +77,32 @@ function drop(event: DragEvent) {
       accept="image/jpeg,image/png,image/webp"
       class="hidden"
       tabindex="-1"
-      :aria-label="`Upload ${label}`"
+      :aria-label="t('Upload {name}', { name: t(label) })"
       @change="choose"
     />
     <button
       class="photo-pick"
-      :aria-label="`${photo ? 'Replace' : 'Upload'} ${label}`"
+      :aria-label="t(photo ? 'Replace {name}' : 'Upload {name}', { name: t(label) })"
       :disabled="busy"
       @click="input?.click()"
     >
-      <img v-if="photo" :src="photo.url" :alt="label" :class="{ 'full-body': body }" />
+      <img v-if="photo" :src="photo.url" :alt="t(label)" :class="{ 'full-body': body }" />
       <template v-else
-        ><ImagePlus class="photo-icon" /><span>{{ label }}</span
-        ><small>{{ required ? 'Required' : 'Optional' }}</small></template
+        ><ImagePlus class="photo-icon" /><span>{{ t(label) }}</span
+        ><small>{{ required ? t('Required') : t('Optional') }}</small></template
       >
       <span v-if="busy" class="photo-loading"
         ><LoaderCircle class="size-5 animate-spin"
       /></span>
-      <span v-else-if="photo" class="replace-photo"><Replace class="size-3.5" /> Replace</span>
+      <span v-else-if="photo" class="replace-photo"><Replace class="size-3.5" /> {{ t('Replace') }}</span>
     </button>
     <div v-if="photo" class="photo-caption">
-      <span>{{ label }}</span
-      ><button :aria-label="`Remove ${label}`" :disabled="busy" @click="$emit('change', null)">
+      <span>{{ t(label) }}</span
+      ><button :aria-label="t('Remove {name}', { name: t(label) })" :disabled="busy" @click="$emit('change', null)">
         <X class="size-3.5" />
       </button>
     </div>
-    <p v-if="error" class="photo-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="photo-error" role="alert">{{ t(error) }}</p>
   </div>
 </template>
 <style scoped>

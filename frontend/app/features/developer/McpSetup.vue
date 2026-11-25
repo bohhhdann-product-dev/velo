@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Copy, Download, ArrowUpRight, Plus } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import type { CreatedCredential, DeveloperSetup } from '~/entities/developer/types'
@@ -33,26 +36,26 @@ function download() {
 
 <template>
   <section class="mcp-setup" aria-labelledby="mcp-heading">
-    <header><h2 id="mcp-heading">Bring your workspace to your assistant</h2><p>Vela fills in your local server address, adapter and key. You choose where to connect it.</p></header>
-    <fieldset class="client-picker"><legend>1. Choose your client</legend><label v-for="option in MCP_CLIENTS" :key="option.id" :class="{ selected: client === option.id }"><input v-model="client" type="radio" name="mcp-client" :value="option.id" /><span>{{ option.label }}<small>{{ option.id === 'claude' ? 'Local desktop configuration' : 'Local MCP settings · TOML' }}</small></span></label></fieldset>
-    <section class="mcp-step" aria-labelledby="mcp-config-heading"><h3 id="mcp-config-heading">2. Prepare your configuration</h3>
-      <template v-if="!created"><p>Create a dedicated key for this client. Review its permissions and expiry before confirming.</p><VButton variant="primary" :disabled="disabled || !setup" @click="emit('create')"><Plus :size="16" /> Create connection key</VButton><p class="mcp-detail">Existing keys keep working, but their secrets cannot be retrieved. A separate key lets you revoke this client independently.</p></template>
+    <header><h2 id="mcp-heading">{{ t('Bring your workspace to your assistant') }}</h2><p>{{ t('Vela fills in your local server address, adapter and key. You choose where to connect it.') }}</p></header>
+    <fieldset class="client-picker"><legend>{{ t('1. Choose your client') }}</legend><label v-for="option in MCP_CLIENTS" :key="option.id" :class="{ selected: client === option.id }"><input v-model="client" type="radio" name="mcp-client" :value="option.id" /><span>{{ option.label }}<small>{{ option.id === 'claude' ? t('Local desktop configuration') : t('Local MCP settings · TOML') }}</small></span></label></fieldset>
+    <section class="mcp-step" aria-labelledby="mcp-config-heading"><h3 id="mcp-config-heading">{{ t('2. Prepare your configuration') }}</h3>
+      <template v-if="!created"><p>{{ t('Create a dedicated key for this client. Review its permissions and expiry before confirming.') }}</p><VButton variant="primary" :disabled="disabled || !setup" @click="emit('create')"><Plus :size="16" /> {{ t('Create connection key') }}</VButton><p class="mcp-detail">{{ t('Existing keys keep working, but their secrets cannot be retrieved. A separate key lets you revoke this client independently.') }}</p></template>
       <template v-else-if="setup">
-        <p>Configuration ready for <strong>{{ choice.label }}</strong>. The preview below hides your key.</p>
-        <div class="configuration"><div class="configuration-title"><span>{{ choice.file }}</span><span>stdio</span></div><pre tabindex="0" :aria-label="`${choice.label} configuration preview with hidden secret`"><code>{{ preview }}</code></pre></div>
-        <p class="mcp-secret-note">Copy and download include your API key in plain text. Keep the file private and out of shared folders and source control.</p>
-        <div class="mcp-actions"><VButton :disabled="!configuration" @click="copy"><Copy :size="15" /> Copy config</VButton><VButton :disabled="!configuration" @click="download"><Download :size="15" /> Download config</VButton></div>
-        <p v-if="status" class="mcp-detail" role="status">{{ status }}</p>
+        <p>{{ t('Configuration ready for') }} <strong>{{ choice.label }}</strong>{{ t('. The preview below hides your key.') }}</p>
+        <div class="configuration"><div class="configuration-title"><span>{{ choice.file }}</span><span>{{ t('stdio') }}</span></div><pre tabindex="0" :aria-label="t('{name} configuration preview with hidden secret', { name: choice.label })"><code>{{ preview }}</code></pre></div>
+        <p class="mcp-secret-note">{{ t('Copy and download include your API key in plain text. Keep the file private and out of shared folders and source control.') }}</p>
+        <div class="mcp-actions"><VButton :disabled="!configuration" @click="copy"><Copy :size="15" /> {{ t('Copy config') }}</VButton><VButton :disabled="!configuration" @click="download"><Download :size="15" /> {{ t('Download config') }}</VButton></div>
+        <p v-if="status" class="mcp-detail" role="status">{{ t(status) }}</p>
       </template>
-      <p v-else>Your key is ready. Retry MCP setup to prepare the client configuration.</p>
+      <p v-else>{{ t('Your key is ready. Retry MCP setup to prepare the client configuration.') }}</p>
     </section>
-    <section class="mcp-step" aria-labelledby="mcp-connect-heading"><h3 id="mcp-connect-heading">3. Add Vela to {{ choice.label }}</h3>
-      <ol v-if="client === 'claude'"><li>Open Claude Desktop → Settings → Developer → Edit Config.</li><li>Add the generated vela entry to mcpServers. Keep your other server entries.</li><li>Save the private configuration and restart Claude. Approve the Vela tools when prompted.</li></ol>
-      <ol v-else><li>Open the local MCP settings in your supported ChatGPT desktop or Codex client.</li><li>Add the generated mcp_servers.vela section to config.toml, or enter its command, args and environment in the STDIO form. Keep your other server entries.</li><li>Save and reconnect. Availability depends on your client and version.</li></ol>
-      <p class="mcp-detail">Keep Vela running on this computer. Ask your assistant to list your Vela projects to check the connection. The API test above checks the key; it does not confirm the external client is connected.</p>
-      <NuxtLink to="/help/mcp" class="mcp-guide">Detailed setup guide <ArrowUpRight :size="15" /></NuxtLink>
+    <section class="mcp-step" aria-labelledby="mcp-connect-heading"><h3 id="mcp-connect-heading">{{ t('3. Add Vela to') }} {{ choice.label }}</h3>
+      <ol v-if="client === 'claude'"><li>{{ t('Open Claude Desktop → Settings → Developer → Edit Config.') }}</li><li>{{ t('Add the generated vela entry to mcpServers. Keep your other server entries.') }}</li><li>{{ t('Save the private configuration and restart Claude. Approve the Vela tools when prompted.') }}</li></ol>
+      <ol v-else><li>{{ t('Open the local MCP settings in your supported ChatGPT desktop or Codex client.') }}</li><li>{{ t('Add the generated mcp_servers.vela section to config.toml, or enter its command, args and environment in the STDIO form. Keep your other server entries.') }}</li><li>{{ t('Save and reconnect. Availability depends on your client and version.') }}</li></ol>
+      <p class="mcp-detail">{{ t('Keep Vela running on this computer. Ask your assistant to list your Vela projects to check the connection. The API test above checks the key; it does not confirm the external client is connected.') }}</p>
+      <NuxtLink to="/help/mcp" class="mcp-guide">{{ t('Detailed setup guide') }} <ArrowUpRight :size="15" /></NuxtLink>
     </section>
-    <aside class="mcp-boundary"><strong>Local connection</strong><p>This setup reads workspace metadata and quotes prices. Web connectors and OAuth account linking need a hosted Vela endpoint; they are not available yet.</p></aside>
+    <aside class="mcp-boundary"><strong>{{ t('Local connection') }}</strong><p>{{ t('This setup reads workspace metadata and quotes prices. Web connectors and OAuth account linking need a hosted Vela endpoint; they are not available yet.') }}</p></aside>
   </section>
 </template>
 

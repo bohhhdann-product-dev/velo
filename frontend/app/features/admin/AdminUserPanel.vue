@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { Ban, Check, Gift, LockKeyholeOpen, ReceiptText } from 'lucide-vue-next'
 import type { AdminActionState, AdminActivity, AdminTransaction, AdminUser } from '~/entities/admin/types'
@@ -50,10 +53,10 @@ const examplePrice = computed(() => validDiscount.value ? Math.ceil(80 * (100 - 
 const deposits = computed(() => props.transactions.filter(item => item.kind === 'deposit' || item.kind === 'test_purchase').toSorted((a, b) => b.createdAt - a.createdAt))
 const recentActivity = computed(() => [...props.activity].sort((a, b) => b.createdAt - a.createdAt))
 const initials = computed(() => props.user.name.split(' ').map(part => part[0]).slice(0, 2).join(''))
-const number = (value: number) => value.toLocaleString('en-US')
-const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
-const date = (value: number) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(value)
-const activityDate = (value: number) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(value)
+const number = (value: number) => value.toLocaleString(locale.value === 'uk' ? 'uk-UA' : 'en-US')
+const money = (cents: number) => new Intl.NumberFormat(locale.value === 'uk' ? 'uk-UA' : 'en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
+const date = (value: number) => new Intl.DateTimeFormat(locale.value === 'uk' ? 'uk-UA' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(value)
+const activityDate = (value: number) => new Intl.DateTimeFormat(locale.value === 'uk' ? 'uk-UA' : 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(value)
 watch(dirty, value => emit('dirtyChange', value), { immediate: true })
 watch([() => props.user.nsfwEnabled, () => props.user.discountPercent], (_value, previous) => {
   // A refresh after a revision conflict must not discard the administrator's draft.
@@ -106,52 +109,52 @@ async function tabKey(event: KeyboardEvent) {
     <header class="user-header">
       <div class="user-avatar" aria-hidden="true">{{ initials }}</div>
       <div class="user-identity"><h2 id="admin-user-name" :title="user.name">{{ user.name }}</h2><p v-if="user.email !== user.name">{{ user.email }}</p></div>
-      <span class="user-state" :class="{ blocked: user.blocked }">{{ user.blocked ? 'Blocked' : 'Active' }}</span>
+      <span class="user-state" :class="{ blocked: user.blocked }">{{ user.blocked ? t('Blocked') : t('Active') }}</span>
     </header>
-    <div class="user-meta"><span>{{ user.id }}</span><span>Joined {{ date(user.joinedAt) }}</span></div>
-    <div v-if="user.blocked" class="blocked-note"><Ban class="size-4 shrink-0" /><p>{{ user.blockReason || 'This account is blocked.' }}</p></div>
+    <div class="user-meta"><span>{{ user.id }}</span><span>{{ t('Joined') }} {{ date(user.joinedAt) }}</span></div>
+    <div v-if="user.blocked" class="blocked-note"><Ban class="size-4 shrink-0" /><p>{{ user.blockReason || t('This account is blocked.') }}</p></div>
 
-    <section class="user-wallet" aria-label="Account balance">
-      <div class="wallet-values"><div><span>Token balance</span><strong>{{ number(balance) }}</strong></div><div><span>Total deposits</span><strong>{{ money(depositedCents) }}</strong></div></div>
-      <p v-if="user.reservedTokens" class="wallet-note">{{ number(user.reservedTokens) }} tokens reserved for pending generations.</p>
-      <p v-if="user.testDepositedCents" class="wallet-note">{{ money(user.testDepositedCents) }} in simulated payments · excluded from deposits</p>
-      <VButton variant="primary" class="grant-button" :disabled="locked || action.conflict" @click="grantOpen = true"><Gift class="size-4" />Add free tokens</VButton>
+    <section class="user-wallet" :aria-label="t('Account balance')">
+      <div class="wallet-values"><div><span>{{ t('Token balance') }}</span><strong>{{ number(balance) }}</strong></div><div><span>{{ t('Total deposits') }}</span><strong>{{ money(depositedCents) }}</strong></div></div>
+      <p v-if="user.reservedTokens" class="wallet-note">{{ number(user.reservedTokens) }} {{ t('tokens reserved for pending generations.') }}</p>
+      <p v-if="user.testDepositedCents" class="wallet-note">{{ money(user.testDepositedCents) }} {{ t('in simulated payments · excluded from deposits') }}</p>
+      <VButton variant="primary" class="grant-button" :disabled="locked || action.conflict" @click="grantOpen = true"><Gift class="size-4" />{{ t('Add free tokens') }}</VButton>
     </section>
 
     <form class="user-settings" novalidate @submit.prevent="saveSettings">
-      <h3 class="section-title">Account settings</h3>
-      <div class="nsfw-setting"><div><label id="admin-nsfw-label">NSFW / 18+</label><p id="admin-nsfw-description">Enable where the selected provider permits it.</p></div><button type="button" class="setting-switch" :disabled="locked" role="switch" :aria-checked="nsfw" aria-labelledby="admin-nsfw-label" aria-describedby="admin-nsfw-description" @click="nsfw = !nsfw"><span /></button></div>
-      <div class="discount-setting"><label for="admin-discount">Generation discount</label><div class="discount-field"><input id="admin-discount" v-model="discount" :disabled="locked" type="number" inputmode="numeric" min="0" max="100" step="1" :aria-invalid="Boolean(settingsError)" :aria-describedby="settingsError ? 'admin-settings-error' : 'admin-discount-example'" @input="settingsError = ''" /><span aria-hidden="true">%</span></div></div>
-      <p v-if="settingsError" id="admin-settings-error" class="form-error" role="alert">{{ settingsError }}</p>
-      <p id="admin-discount-example" class="discount-example">{{ examplePrice === null ? 'Choose a percentage to preview the price.' : `An 80-token generation would cost ${examplePrice} tokens.` }} Token pack prices stay the same.</p>
-      <div class="settings-actions"><span v-if="dirty" class="unsaved-label">Unsaved changes</span><span v-else class="saved-label"><Check class="size-3.5" />Saved</span><VButton v-if="dirty" variant="ghost" size="sm" :disabled="locked" @click="resetSettings">Cancel</VButton><VButton type="submit" size="sm" :disabled="!dirty || locked || action.conflict">{{ action.pending && action.kind === 'settings' ? 'Saving…' : 'Save changes' }}</VButton></div>
+      <h3 class="section-title">{{ t('Account settings') }}</h3>
+      <div class="nsfw-setting"><div><label id="admin-nsfw-label">{{ t('NSFW / 18+') }}</label><p id="admin-nsfw-description">{{ t('Enable where the selected provider permits it.') }}</p></div><button type="button" class="setting-switch" :disabled="locked" role="switch" :aria-checked="nsfw" aria-labelledby="admin-nsfw-label" aria-describedby="admin-nsfw-description" @click="nsfw = !nsfw"><span /></button></div>
+      <div class="discount-setting"><label for="admin-discount">{{ t('Generation discount') }}</label><div class="discount-field"><input id="admin-discount" v-model="discount" :disabled="locked" type="number" inputmode="numeric" min="0" max="100" step="1" :aria-invalid="Boolean(settingsError)" :aria-describedby="settingsError ? 'admin-settings-error' : 'admin-discount-example'" @input="settingsError = ''" /><span aria-hidden="true">%</span></div></div>
+      <p v-if="settingsError" id="admin-settings-error" class="form-error" role="alert">{{ t(settingsError) }}</p>
+      <p id="admin-discount-example" class="discount-example">{{ examplePrice === null ? t('Choose a percentage to preview the price.') : t('An 80-token generation would cost {count} tokens.', { count: examplePrice }) }} {{ t('Token pack prices stay the same.') }}</p>
+      <div class="settings-actions"><span v-if="dirty" class="unsaved-label">{{ t('Unsaved changes') }}</span><span v-else class="saved-label"><Check class="size-3.5" />{{ t('Saved') }}</span><VButton v-if="dirty" variant="ghost" size="sm" :disabled="locked" @click="resetSettings">{{ t('Cancel') }}</VButton><VButton type="submit" size="sm" :disabled="!dirty || locked || action.conflict">{{ action.pending && action.kind === 'settings' ? t('Saving…') : t('Save changes') }}</VButton></div>
     </form>
 
     <section class="user-history">
-      <div class="history-tabs" role="tablist" aria-label="User records" @keydown="tabKey">
-        <button id="admin-payments-tab" ref="payments-tab" role="tab" type="button" :aria-selected="tab === 'payments'" :tabindex="tab === 'payments' ? 0 : -1" aria-controls="admin-user-records" @click="tab = 'payments'">Payments <span>{{ deposits.length }}</span></button>
-        <button id="admin-activity-tab" ref="activity-tab" role="tab" type="button" :aria-selected="tab === 'activity'" :tabindex="tab === 'activity' ? 0 : -1" aria-controls="admin-user-records" @click="tab = 'activity'">Activity <span>{{ recentActivity.length }}</span></button>
+      <div class="history-tabs" role="tablist" :aria-label="t('User records')" @keydown="tabKey">
+        <button id="admin-payments-tab" ref="payments-tab" role="tab" type="button" :aria-selected="tab === 'payments'" :tabindex="tab === 'payments' ? 0 : -1" aria-controls="admin-user-records" @click="tab = 'payments'">{{ t('Payments') }} <span>{{ deposits.length }}</span></button>
+        <button id="admin-activity-tab" ref="activity-tab" role="tab" type="button" :aria-selected="tab === 'activity'" :tabindex="tab === 'activity' ? 0 : -1" aria-controls="admin-user-records" @click="tab = 'activity'">{{ t('Activity') }} <span>{{ recentActivity.length }}</span></button>
       </div>
       <div id="admin-user-records" class="history-content" role="tabpanel" :aria-labelledby="tab === 'payments' ? 'admin-payments-tab' : 'admin-activity-tab'" tabindex="0">
         <template v-if="tab === 'payments'">
-          <div v-if="!deposits.length" class="history-empty"><ReceiptText class="size-5" /><p>No payments yet</p><span>Free token grants appear in Activity.</span></div>
-          <ul v-else class="payment-list"><li v-for="payment in deposits" :key="payment.id"><div><strong>{{ money(payment.amountCents) }}<small v-if="payment.kind === 'test_purchase'" class="test-payment">Simulated</small></strong><span>{{ number(payment.amountTokens) }} tokens</span></div><time :datetime="new Date(payment.createdAt).toISOString()">{{ date(payment.createdAt) }}</time></li></ul>
+          <div v-if="!deposits.length" class="history-empty"><ReceiptText class="size-5" /><p>{{ t('No payments yet') }}</p><span>{{ t('Free token grants appear in Activity.') }}</span></div>
+          <ul v-else class="payment-list"><li v-for="payment in deposits" :key="payment.id"><div><strong>{{ money(payment.amountCents) }}<small v-if="payment.kind === 'test_purchase'" class="test-payment">{{ t('Simulated') }}</small></strong><span>{{ number(payment.amountTokens) }} {{ t('tokens') }}</span></div><time :datetime="new Date(payment.createdAt).toISOString()">{{ date(payment.createdAt) }}</time></li></ul>
         </template>
-        <template v-else><p v-if="!recentActivity.length" class="activity-empty">No admin changes yet.</p><ol v-else class="activity-list"><li v-for="entry in recentActivity" :key="entry.id"><p>{{ entry.label }}</p><time :datetime="new Date(entry.createdAt).toISOString()">{{ activityDate(entry.createdAt) }}</time><span class="activity-actor">By {{ entry.actorId }}</span></li></ol></template>
+        <template v-else><p v-if="!recentActivity.length" class="activity-empty">{{ t('No admin changes yet.') }}</p><ol v-else class="activity-list"><li v-for="entry in recentActivity" :key="entry.id"><p>{{ entry.label }}</p><time :datetime="new Date(entry.createdAt).toISOString()">{{ activityDate(entry.createdAt) }}</time><span class="activity-actor">{{ t('By') }} {{ entry.actorId }}</span></li></ol></template>
       </div>
-      <p v-if="historyTruncated" class="history-limit">Showing the most recent records. Deposit totals include all payments.</p>
+      <p v-if="historyTruncated" class="history-limit">{{ t('Showing the most recent records. Deposit totals include all payments.') }}</p>
     </section>
     <AdminLegalHistory :user-id="user.id" :actor-id="actorId" />
-    <footer class="user-access"><div><h3>{{ user.blocked ? 'Restore access' : 'Account access' }}</h3><p>{{ protectedAccount ? 'Administrator accounts cannot be blocked here.' : user.blocked ? 'Restore access and keep account settings.' : 'Block access while keeping balance and history.' }}</p></div><VButton :variant="user.blocked ? 'soft' : 'danger'" size="sm" :disabled="locked || action.conflict || protectedAccount" @click="openBlockDialog"><component :is="user.blocked ? LockKeyholeOpen : Ban" class="size-4" />{{ user.blocked ? 'Unblock' : 'Block user' }}</VButton></footer>
+    <footer class="user-access"><div><h3>{{ user.blocked ? t('Restore access') : t('Account access') }}</h3><p>{{ protectedAccount ? t('Administrator accounts cannot be blocked here.') : user.blocked ? t('Restore access and keep account settings.') : t('Block access while keeping balance and history.') }}</p></div><VButton :variant="user.blocked ? 'soft' : 'danger'" size="sm" :disabled="locked || action.conflict || protectedAccount" @click="openBlockDialog"><component :is="user.blocked ? LockKeyholeOpen : Ban" class="size-4" />{{ user.blocked ? t('Unblock') : t('Block user') }}</VButton></footer>
   </section>
 
   <AdminGrantTokens v-model:open="grantOpen" :user-name="user.name" :balance="balance" :action="action" :confirmed="grantConfirmed" @retry="emit('retry')" @refresh="emit('refresh')" @grant="emit('grantTokens', $event)" />
-  <VModal v-model:open="blockModalOpen" :title="desiredBlocked ? 'Block user?' : 'Unblock user?'" :initial-focus="desiredBlocked ? 'admin-block-reason' : 'admin-unblock-cancel'">
+  <VModal v-model:open="blockModalOpen" :title="desiredBlocked ? t('Block user?') : t('Unblock user?')" :initial-focus="desiredBlocked ? 'admin-block-reason' : 'admin-unblock-cancel'">
     <form class="block-form" novalidate @submit.prevent="confirmBlocked">
-      <p class="block-description"><strong>{{ user.name }}</strong> {{ desiredBlocked ? 'will lose access to Vela immediately.' : 'will regain access to Vela.' }} Their token balance and payment history will stay intact.</p>
-      <template v-if="desiredBlocked"><label class="block-label" for="admin-block-reason">Reason</label><textarea id="admin-block-reason" v-model="blockReason" :disabled="locked" class="block-reason" rows="3" maxlength="160" placeholder="Why is this account being blocked?" :aria-invalid="Boolean(blockError)" :aria-describedby="blockError ? 'admin-block-error' : undefined" @input="blockError = ''" /><p v-if="blockError" id="admin-block-error" class="form-error" role="alert">{{ blockError }}</p></template>
-      <p v-if="action.kind === 'status' && action.error" class="form-error" role="alert">{{ action.error }}</p>
-      <div class="block-actions"><VButton id="admin-unblock-cancel" variant="ghost" :disabled="locked" @click="blockOpen = false">Cancel</VButton><VButton v-if="action.uncertain" @click="emit('retry')">Check result / retry</VButton><VButton v-else-if="action.conflict" @click="emit('refresh')">Refresh account</VButton><VButton v-else type="submit" :variant="desiredBlocked ? 'danger' : 'primary'" :disabled="locked">{{ action.pending ? 'Saving…' : desiredBlocked ? 'Block user' : 'Unblock user' }}</VButton></div>
+      <p class="block-description"><strong>{{ user.name }}</strong> {{ desiredBlocked ? t('will lose access to Vela immediately.') : t('will regain access to Vela.') }} {{ t('Their token balance and payment history will stay intact.') }}</p>
+      <template v-if="desiredBlocked"><label class="block-label" for="admin-block-reason">{{ t('Reason') }}</label><textarea id="admin-block-reason" v-model="blockReason" :disabled="locked" class="block-reason" rows="3" maxlength="160" :placeholder="t('Why is this account being blocked?')" :aria-invalid="Boolean(blockError)" :aria-describedby="blockError ? 'admin-block-error' : undefined" @input="blockError = ''" /><p v-if="blockError" id="admin-block-error" class="form-error" role="alert">{{ t(blockError) }}</p></template>
+      <p v-if="action.kind === 'status' && action.error" class="form-error" role="alert">{{ t(action.error) }}</p>
+      <div class="block-actions"><VButton id="admin-unblock-cancel" variant="ghost" :disabled="locked" @click="blockOpen = false">{{ t('Cancel') }}</VButton><VButton v-if="action.uncertain" @click="emit('retry')">{{ t('Check result / retry') }}</VButton><VButton v-else-if="action.conflict" @click="emit('refresh')">{{ t('Refresh account') }}</VButton><VButton v-else type="submit" :variant="desiredBlocked ? 'danger' : 'primary'" :disabled="locked">{{ action.pending ? t('Saving…') : desiredBlocked ? t('Block user') : t('Unblock user') }}</VButton></div>
     </form>
   </VModal>
 </template>

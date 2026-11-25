@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowLeft, Check, Coins } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import { useBillingStore } from '~/stores/billing'
@@ -49,29 +52,29 @@ async function confirm() {
 
 <template>
   <div class="checkout-page">
-    <NuxtLink to="/billing" class="checkout-back"><ArrowLeft class="size-4" /> Back to tokens</NuxtLink>
-    <div v-if="loading" class="checkout-loading" role="status">Loading checkout…</div>
+    <NuxtLink to="/billing" class="checkout-back"><ArrowLeft class="size-4" /> {{ t('Back to tokens') }}</NuxtLink>
+    <div v-if="loading" class="checkout-loading" role="status">{{ t('Loading checkout…') }}</div>
     <section v-else-if="checkout" class="checkout-card" :aria-busy="confirming">
       <template v-if="checkout.status === 'paid'">
         <Check class="checkout-symbol" aria-hidden="true" />
-        <h1>Tokens added</h1>
-        <p role="status">{{ formatTokens(checkout.tokens) }} tokens are now in your account.</p>
-        <div class="checkout-total"><span>Available balance</span><strong>{{ billing.wallet ? formatTokens(billing.wallet.availableTokens) : '…' }} tokens</strong></div>
-        <NuxtLink to="/studio" class="checkout-primary">Back to studio</NuxtLink>
-        <p class="checkout-caption">This was a test payment. No money was charged. Test tokens do not enable paid generation.</p>
+        <h1>{{ t('Tokens added') }}</h1>
+        <p role="status">{{ formatTokens(checkout.tokens) }} {{ t('tokens are now in your account.') }}</p>
+        <div class="checkout-total"><span>{{ t('Available balance') }}</span><strong>{{ billing.wallet ? formatTokens(billing.wallet.availableTokens) : '…' }} {{ t('tokens') }}</strong></div>
+        <NuxtLink to="/studio" class="checkout-primary">{{ t('Back to studio') }}</NuxtLink>
+        <p class="checkout-caption">{{ t('This was a test payment. No money was charged. Test tokens do not enable paid generation.') }}</p>
       </template>
       <template v-else>
         <Coins class="checkout-symbol" aria-hidden="true" />
-        <h1>Test checkout</h1>
-        <p>Complete a simulated purchase. No card details or real payment needed.</p>
-        <dl class="checkout-summary"><div><dt>Token pack</dt><dd>{{ formatTokens(checkout.tokens) }} tokens</dd></div><div><dt>One-time price</dt><dd>{{ formatPrice(checkout.priceCents) }} {{ checkout.currency }}</dd></div></dl>
-        <div class="checkout-total"><span>Charged today</span><strong>$0.00</strong></div>
-        <VButton variant="primary" size="lg" class="checkout-confirm" :disabled="confirming || !checkout.demo" @click="confirm">{{ confirming ? 'Confirming…' : 'Complete test purchase' }}</VButton>
-        <p class="checkout-caption">Your tokens will be added after confirmation. Retrying this purchase will not add them twice.</p>
+        <h1>{{ t('Test checkout') }}</h1>
+        <p>{{ t('Complete a simulated purchase. No card details or real payment needed.') }}</p>
+        <dl class="checkout-summary"><div><dt>{{ t('Token pack') }}</dt><dd>{{ formatTokens(checkout.tokens) }} {{ t('tokens') }}</dd></div><div><dt>{{ t('One-time price') }}</dt><dd>{{ formatPrice(checkout.priceCents) }} {{ checkout.currency }}</dd></div></dl>
+        <div class="checkout-total"><span>{{ t('Charged today') }}</span><strong>$0.00</strong></div>
+        <VButton variant="primary" size="lg" class="checkout-confirm" :disabled="confirming || !checkout.demo" @click="confirm">{{ confirming ? t('Confirming…') : t('Complete test purchase') }}</VButton>
+        <p class="checkout-caption">{{ t('Your tokens will be added after confirmation. Retrying this purchase will not add them twice.') }}</p>
       </template>
-      <p v-if="error" class="checkout-error" role="alert">{{ error }}</p>
+      <p v-if="error" class="checkout-error" role="alert">{{ t(error) }}</p>
     </section>
-    <div v-else-if="error" class="checkout-loading" role="alert"><p>{{ error }}</p><VButton class="mt-4" @click="load">Try again</VButton></div>
+    <div v-else-if="error" class="checkout-loading" role="alert"><p>{{ t(error) }}</p><VButton class="mt-4" @click="load">{{ t('Try again') }}</VButton></div>
   </div>
 </template>
 
