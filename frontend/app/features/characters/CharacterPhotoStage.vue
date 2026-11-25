@@ -155,7 +155,7 @@ onBeforeUnmount(() => emit('busy', false))
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 .character-preview {
   position: sticky;
@@ -163,7 +163,7 @@ onBeforeUnmount(() => emit('busy', false))
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
 }
 .preview-heading {
   display: flex;
@@ -181,7 +181,7 @@ onBeforeUnmount(() => emit('busy', false))
   height: 365px;
   border-radius: 10px;
   overflow: hidden;
-  background: #121415;
+  background: var(--reference-placeholder-bg, #121415);
 }
 .portrait-preview > img {
   width: 100%;
@@ -195,7 +195,7 @@ onBeforeUnmount(() => emit('busy', false))
   align-items: center;
   justify-content: center;
   gap: 22px;
-  color: #626b65;
+  color: var(--reference-placeholder-ink, #626b65);
 }
 .portrait-placeholder svg {
   width: 96px;
@@ -218,7 +218,7 @@ onBeforeUnmount(() => emit('busy', false))
   font-weight: 500;
 }
 .preview-caption span {
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 .approved-face {
   display: flex;
@@ -247,7 +247,7 @@ onBeforeUnmount(() => emit('busy', false))
   margin-top: 3px;
 }
 .approved-face svg {
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 @media (max-width: 1080px) {
   .character-stage-grid {

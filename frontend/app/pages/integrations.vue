@@ -150,7 +150,7 @@ function scopesLabel(key: DeveloperCredential) { return DEVELOPER_SCOPES.filter(
 .keys-table strong { display: block; color: var(--ink); font-weight: 500; font-size: 14px; overflow-wrap: anywhere; }
 .keys-table small { display: block; font-size: 11px; margin-top: 5px; color: var(--ink-3); }
 .key-state { display: inline-block; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 5px; }
-.key-state.active { color: #a7c4ae; }
+.key-state.active { color: var(--sage-ink, #a7c4ae); }
 .revoke-button { color: var(--ink-2); min-height: 34px; text-decoration: underline; text-underline-offset: 4px; }
 .revoke-button:hover { color: var(--danger); }
 .revoke-button:disabled { opacity: .4; }

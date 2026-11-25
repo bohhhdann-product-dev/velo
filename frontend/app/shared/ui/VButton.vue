@@ -32,3 +32,9 @@ const classes = computed(() => {
     <slot />
   </button>
 </template>
+
+<style scoped>
+button.bg-accent {
+  color: var(--accent-ink, #000);
+}
+</style>

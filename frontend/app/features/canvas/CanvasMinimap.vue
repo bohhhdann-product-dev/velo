@@ -162,10 +162,10 @@ function onKeyDown(event: KeyboardEvent) {
   width: min(240px, calc(100% - 96px));
   aspect-ratio: 240 / 154;
   overflow: hidden;
-  border: 1px solid #ffffff1c;
+  border: 1px solid var(--control-border, #ffffff1c);
   border-radius: 16px;
-  background: #1a1c1d;
-  box-shadow: 0 8px 24px #0004;
+  background: var(--panel-bg, #1a1c1d);
+  box-shadow: var(--shadow-toolbar, 0 8px 24px #0004);
   z-index: 34;
   cursor: grab;
   touch-action: none;
@@ -180,18 +180,18 @@ svg {
   pointer-events: none;
 }
 .minimap-node {
-  fill: #424647;
-  stroke: #ffffff20;
+  fill: var(--minimap-node, #424647);
+  stroke: var(--control-border, #ffffff20);
   stroke-width: 0.75;
 }
 .minimap-node-detail {
   fill: none;
-  stroke: #969c9b;
+  stroke: var(--minimap-detail, #969c9b);
   stroke-width: 1;
 }
 .minimap-selected {
   fill: none;
-  stroke: #a7c4b0;
+  stroke: var(--selection-border, #a7c4b0);
   stroke-width: 1;
 }
 .minimap-shade {
@@ -199,8 +199,8 @@ svg {
   opacity: 0.3;
 }
 .minimap-viewport {
-  fill: #a7c4b008;
-  stroke: #a7c4b0;
+  fill: var(--minimap-viewport, #a7c4b008);
+  stroke: var(--selection-border, #a7c4b0);
   stroke-width: 1.5;
 }
 </style>

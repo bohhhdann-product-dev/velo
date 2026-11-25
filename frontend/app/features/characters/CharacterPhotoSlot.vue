@@ -108,7 +108,7 @@ function drop(event: DragEvent) {
   min-width: 0;
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
-  background: #151719;
+  background: var(--field-bg, #151719);
   overflow: hidden;
   transition:
     border-color 0.16s,
@@ -116,8 +116,8 @@ function drop(event: DragEvent) {
 }
 .photo-slot:hover,
 .photo-slot.dragging {
-  border-color: #839c8b;
-  background: #1b211e;
+  border-color: var(--selection-border, #839c8b);
+  background: var(--control-hover, #1b211e);
 }
 .photo-slot.filled {
   border-style: solid;
@@ -139,7 +139,7 @@ function drop(event: DragEvent) {
 .photo-icon {
   width: 25px;
   height: 25px;
-  color: #9aaa9d;
+  color: var(--sage-ink, #9aaa9d);
   margin-bottom: 5px;
   stroke-width: 1.3;
 }
@@ -201,7 +201,7 @@ function drop(event: DragEvent) {
   background: #101112a0;
 }
 .photo-error {
-  color: #ffa49b;
+  color: var(--error-ink, #ffa49b);
   padding: 8px 10px;
   font-size: 11px;
 }

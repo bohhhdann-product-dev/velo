@@ -228,7 +228,7 @@ const steps = [
 }
 .study-content {
   height: 350px;
-  background-image: radial-gradient(#ffffff12 1px, transparent 1px);
+  background-image: radial-gradient(var(--board-dot, #ffffff12) 1px, transparent 1px);
   background-size: 18px 18px;
   padding: 28px;
 }

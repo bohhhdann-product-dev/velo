@@ -61,7 +61,7 @@ async function resolve(action: 'retry' | 'reload' | 'copy') {
   text-underline-offset: 3px;
 }
 .save-status[role='alert'] {
-  color: #dfba9d;
+  color: var(--warning-ink, #dfba9d);
 }
 @media (max-width: 600px) {
   .save-status[role='alert'] {

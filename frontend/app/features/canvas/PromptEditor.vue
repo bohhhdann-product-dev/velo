@@ -233,12 +233,12 @@ watch(expanded, (open) => {
 .prompt-done {
   padding: 8px 20px;
   border-radius: 8px;
-  background: #bed4c3;
-  color: #14231a;
+  background: var(--sage-button-bg, #bed4c3);
+  color: var(--sage-button-ink, #14231a);
   font-size: 13px;
   font-weight: 600;
 }
 .prompt-done:hover {
-  background: #cee3d3;
+  background: var(--sage-button-hover, #cee3d3);
 }
 </style>

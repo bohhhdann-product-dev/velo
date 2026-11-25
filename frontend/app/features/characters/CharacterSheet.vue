@@ -208,7 +208,7 @@ async function save() {
   margin-bottom: 28px;
 }
 .sheet-heading p span {
-  color: #b5cbbb;
+  color: var(--sage-ink, #b5cbbb);
 }
 .sheet-layout {
   display: grid;
@@ -220,7 +220,7 @@ async function save() {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
 }
 .sheet-image {
   display: block;
@@ -291,7 +291,7 @@ async function save() {
   border: 1px solid var(--line);
   padding: 20px;
   border-radius: 16px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
 }
 .sheet-identity {
   display: flex;
@@ -312,7 +312,7 @@ async function save() {
 .sheet-identity span {
   display: block;
   font-size: 12px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   margin-top: 4px;
 }
 .sheet-source {
@@ -329,7 +329,7 @@ async function save() {
   margin-top: 15px;
 }
 .sheet-source svg {
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 .sheet-source span {
   flex: 1;
@@ -367,7 +367,7 @@ async function save() {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   font-size: 12px;
 }
 @media (max-width: 900px) {

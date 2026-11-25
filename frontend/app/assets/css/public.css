@@ -3,7 +3,7 @@
   --print: var(--ink);
   --print-muted: var(--ink-2);
   --rule: var(--line-strong);
-  color-scheme: dark;
+  color-scheme: var(--color-scheme, dark);
   background: var(--paper);
   color: var(--print);
   font-family: var(--font-ui);
@@ -34,7 +34,7 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius-control);
   background: var(--accent);
-  color: #09200f;
+  color: var(--accent-ink, #09200f);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;

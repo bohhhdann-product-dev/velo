@@ -189,9 +189,9 @@ defineExpose({ onKeyDown, activeId })
   max-width: calc(100vw - 32px);
   border: 1px solid var(--line-strong);
   border-radius: 14px;
-  background: #202223;
+  background: var(--menu-bg, #202223);
   color: var(--ink);
-  box-shadow: 0 12px 40px #0008;
+  box-shadow: var(--shadow-menu, 0 12px 40px #0008);
   overflow: hidden;
 }
 .reference-menu-path {
@@ -255,7 +255,7 @@ defineExpose({ onKeyDown, activeId })
   text-align: left;
 }
 .reference-menu-list button.active {
-  background: #ffffff0b;
+  background: var(--control-active, #ffffff0b);
 }
 .reference-menu-list button:disabled {
   opacity: 0.4;
@@ -273,8 +273,8 @@ defineExpose({ onKeyDown, activeId })
   display: grid;
   place-items: center;
   border-radius: 7px;
-  background: #9cb8d00b;
-  color: #a2b8cb;
+  background: var(--reference-placeholder-bg, #9cb8d00b);
+  color: var(--reference-placeholder-ink, #a2b8cb);
 }
 .reference-option-copy {
   min-width: 0;
@@ -291,7 +291,7 @@ defineExpose({ onKeyDown, activeId })
 .reference-option-copy small {
   display: block;
   font-size: 10px;
-  color: #9eb5a5;
+  color: var(--sage-ink, #9eb5a5);
   margin-top: 2px;
 }
 .reference-menu-list button > svg {
@@ -306,9 +306,9 @@ defineExpose({ onKeyDown, activeId })
 }
 .reference-menu-empty svg {
   margin: 0 auto 10px;
-  color: #8c9c90;
+  color: var(--muted-ink, #8c9c90);
 }
 .reference-menu-list .create-character-option {
-  color: #b8d1c0;
+  color: var(--sage-ink, #b8d1c0);
 }
 </style>

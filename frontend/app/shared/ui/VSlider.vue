@@ -30,3 +30,9 @@ const sliderValue = computed({
     />
   </SliderRoot>
 </template>
+
+<style scoped>
+[role='slider'] {
+  border-color: var(--slider-border, var(--line));
+}
+</style>

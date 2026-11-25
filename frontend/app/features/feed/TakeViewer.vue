@@ -66,3 +66,9 @@ const isVideo = computed(() => props.generation?.draft.mode === 'video')
     </template>
   </VModal>
 </template>
+
+<style scoped>
+.bg-accent.text-black {
+  color: var(--accent-ink, #000);
+}
+</style>

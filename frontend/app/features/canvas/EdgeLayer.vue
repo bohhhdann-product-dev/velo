@@ -133,10 +133,14 @@ const edges = computed(() =>
   outline: none;
 }
 .wire-hit:focus-visible {
-  stroke: #a2c4ad;
+  stroke: var(--selection-border, #a2c4ad);
   stroke-width: 3.5;
 }
 
+/* The hover stroke is also emitted as an SVG presentation attribute. */
+.wire-path[stroke='#a2c4ad'] {
+  stroke: var(--selection-border, #a2c4ad);
+}
 .wire-path {
   transition:
     stroke-width 160ms ease,

@@ -244,7 +244,7 @@ async function remove(id: string) {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
   transition: border-color 0.16s;
 }
 .character-card:hover {
@@ -255,7 +255,7 @@ async function remove(id: string) {
   aspect-ratio: 4/4.2;
   display: grid;
   place-items: center;
-  background: #202522;
+  background: var(--reference-placeholder-bg, #202522);
 }
 .character-cover > img {
   width: 100%;
@@ -266,7 +266,7 @@ async function remove(id: string) {
   width: 64px;
   height: 64px;
   stroke-width: 0.8;
-  color: #5f7265;
+  color: var(--reference-placeholder-ink, #5f7265);
 }
 .character-card-status {
   position: absolute;
@@ -294,7 +294,7 @@ async function remove(id: string) {
 }
 .character-card-name span {
   display: block;
-  color: #91a596;
+  color: var(--sage-ink, #91a596);
   font-size: 11px;
   margin-top: 4px;
 }
@@ -336,9 +336,9 @@ async function remove(id: string) {
   position: absolute;
   width: 102px;
   height: 132px;
-  border: 1px solid #a7c4b024;
+  border: 1px solid var(--decorative-line, #a7c4b024);
   border-radius: 17px;
-  background: linear-gradient(150deg, #2b362e, #181c1a);
+  background: linear-gradient(150deg, var(--decorative-bg-start, #2b362e), var(--decorative-bg-end, #181c1a));
 }
 .empty-identity-art > div:first-child {
   transform: rotate(-14deg);
@@ -362,10 +362,10 @@ async function remove(id: string) {
   width: 52px;
   height: 52px;
   stroke-width: 0.8;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 .character-empty-eyebrow {
-  color: #99b5a2;
+  color: var(--sage-ink, #99b5a2);
   font-size: 11px;
   margin-bottom: 12px;
 }
@@ -381,7 +381,7 @@ async function remove(id: string) {
   margin: 14px 0 26px;
 }
 .characters-empty > small {
-  color: #616d65;
+  color: var(--muted-ink, #616d65);
   font-size: 10px;
   margin-top: 18px;
 }

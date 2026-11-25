@@ -91,7 +91,7 @@ async function confirm() {
 .checkout-total span { color: var(--ink-2); }
 .checkout-total strong { font-weight: 500; text-align: right; }
 .checkout-confirm { width: 100%; }
-.checkout-primary { display: flex; justify-content: center; padding: 12px 20px; border-radius: var(--radius-xs); background: var(--accent); color: #000; font-size: 14px; font-weight: 500; }
+.checkout-primary { display: flex; justify-content: center; padding: 12px 20px; border-radius: var(--radius-xs); background: var(--accent); color: var(--accent-ink, #000); font-size: 14px; font-weight: 500; }
 .checkout-primary:hover { background: var(--accent-hover); }
 .checkout-card .checkout-caption { font-size: 12px; margin-top: 18px; }
 .checkout-card .checkout-error { color: var(--danger); margin-top: 18px; }

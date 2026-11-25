@@ -342,11 +342,11 @@ function saved() {
 .character-status i {
   width: 5px;
   height: 5px;
-  background: #7d8189;
+  background: var(--muted-ink, #7d8189);
   border-radius: 50%;
 }
 .character-status i.saved {
-  background: #9ab6a1;
+  background: var(--status-ready, #9ab6a1);
 }
 .character-steps {
   display: flex;
@@ -374,12 +374,12 @@ function saved() {
   font-size: 10px;
 }
 .character-steps button[aria-current] {
-  color: #dae7de;
-  border-color: #a7c4b0;
+  color: var(--selected-ink, #dae7de);
+  border-color: var(--sage-ink, #a7c4b0);
 }
 .character-steps button[aria-current] > span {
-  color: #18251d;
-  background: #bed4c3;
+  color: var(--sage-button-ink, #18251d);
+  background: var(--sage-button-bg, #bed4c3);
 }
 .character-steps button:disabled {
   opacity: 0.4;
@@ -395,7 +395,7 @@ function saved() {
   padding-top: 12px;
 }
 .character-eyebrow {
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   font-size: 11px;
   margin-bottom: 16px;
 }
@@ -425,16 +425,16 @@ function saved() {
   padding: 30px;
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: linear-gradient(150deg, #222922, #181b1a 60%);
+  background: linear-gradient(150deg, var(--decorative-bg-start, #222922), var(--decorative-bg-end, #181b1a) 60%);
 }
 .identity-symbol {
   width: 70px;
   height: 70px;
   display: grid;
   place-items: center;
-  border: 1px solid #adc7b325;
+  border: 1px solid var(--decorative-line, #adc7b325);
   border-radius: 20px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   margin-bottom: 28px;
 }
 .identity-symbol svg {
@@ -463,7 +463,7 @@ function saved() {
   width: 20px;
   height: 20px;
   stroke-width: 1.3;
-  color: #a7b7aa;
+  color: var(--sage-ink, #a7b7aa);
 }
 .identity-outline-step div {
   flex: 1;
@@ -480,13 +480,13 @@ function saved() {
   margin-top: 4px;
 }
 .identity-outline-step > span {
-  color: #657469;
+  color: var(--muted-ink, #657469);
   font-size: 10px;
 }
 .identity-outline > small {
   display: block;
   font-size: 10px;
-  color: #88958a;
+  color: var(--muted-ink, #88958a);
   margin-top: 20px;
 }
 @media (max-width: 1080px) {

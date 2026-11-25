@@ -182,7 +182,7 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   margin: 0;
   resize: none;
   background: none;
-  color: #dadce0;
+  color: var(--input-ink, #dadce0);
   font-size: 13px;
   line-height: 1.65;
   outline: none;
@@ -207,7 +207,7 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
 }
 .expanded .clear-prompt { top: 8px; right: 8px; }
 .prompt-field textarea::placeholder {
-  color: #747a83;
+  color: var(--placeholder-ink, #747a83);
 }
 .expanded textarea {
   height: min(48vh, 420px);
@@ -219,10 +219,10 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   padding: 16px 40px 16px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #111314;
+  background: var(--field-bg, #111314);
 }
 .expanded textarea:focus {
-  border-color: #73997d;
+  border-color: var(--selection-border, #73997d);
 }
 .mention-popover {
   outline: none;
