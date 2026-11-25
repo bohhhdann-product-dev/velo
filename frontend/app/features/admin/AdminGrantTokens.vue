@@ -74,19 +74,21 @@ function submit() {
 <style scoped>
 .grant-description { color: var(--ink-2); font-size: 14px; line-height: 1.6; margin-bottom: 22px; overflow-wrap: anywhere; }
 .grant-description strong { color: var(--ink); font-weight: 500; }
-.grant-label { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; margin: 18px 0 8px; }
+.grant-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; font-weight: 500; margin: 18px 0 8px; }
 .grant-label span { color: var(--ink-3); font-weight: 400; }
 .grant-input { width: 100%; min-width: 0; height: 42px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--canvas); color: var(--ink); padding: 0 12px; font-size: 14px; }
 .grant-input::placeholder { color: var(--ink-3); }
 .grant-input[aria-invalid="true"] { border-color: var(--danger); }
-.grant-presets { display: flex; gap: 8px; margin-top: 10px; }
+.grant-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .grant-presets button { padding: 6px 12px; font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); border-radius: 6px; }
 .grant-presets button:hover, .grant-presets button[aria-pressed="true"] { color: var(--ink); background: var(--surface-2); border-color: var(--line-strong); }
-.grant-error { color: var(--danger); font-size: 12px; margin-top: 8px; }
+.grant-error { color: var(--danger); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
 .grant-total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; font-size: 13px; }
 .grant-total > span { color: var(--ink-2); }
-.grant-total strong { font-weight: 500; font-variant-numeric: tabular-nums; }
+.grant-total strong { min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .grant-total small { font-size: 12px; font-weight: 400; color: var(--ink-2); }
 .grant-footnote { color: var(--ink-3); font-size: 12px; margin-top: 9px; }
-.grant-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 26px; }
+.grant-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 26px; }
+.grant-actions > button { max-width: 100%; height: auto; min-height: 38px; padding-block: 8px; white-space: normal; }
+@media (max-width: 480px) { .grant-actions > button { flex: 1 1 160px; } }
 </style>

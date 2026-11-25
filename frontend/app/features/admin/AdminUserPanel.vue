@@ -161,10 +161,10 @@ async function tabKey(event: KeyboardEvent) {
 
 <style scoped>
 .user-panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.user-header { display: flex; align-items: center; gap: 10px; padding: 22px 22px 0; }
+.user-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 22px 22px 0; }
 .user-avatar { width: 38px; height: 38px; display: grid; place-items: center; flex: none; border: 1px solid var(--line-strong); background: var(--surface-2); border-radius: 11px; color: var(--ink-2); font-size: 13px; font-weight: 500; }
-.user-identity { min-width: 0; flex: 1; }
-.user-identity h2 { font-size: 16px; font-weight: 500; letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-identity { min-width: 0; flex: 1 1 150px; }
+.user-identity h2 { font-size: 16px; font-weight: 500; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .user-identity p { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; margin-top: 3px; }
 .user-state { flex-shrink: 0; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 5px; padding: 3px 6px; font-size: 11px; }
 .user-state.blocked { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
@@ -174,11 +174,10 @@ async function tabKey(event: KeyboardEvent) {
 .blocked-note svg { color: var(--danger); }
 .blocked-note p { overflow-wrap: anywhere; }
 .user-wallet { padding: 20px 22px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.wallet-values { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
-.wallet-values > div { display: flex; flex-direction: column; gap: 6px; }
-.wallet-values > div + div { border-left: 1px solid var(--line); padding-left: 20px; }
+.wallet-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 18px 12px; margin-bottom: 18px; }
+.wallet-values > div { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .wallet-values span { font-size: 12px; color: var(--ink-2); }
-.wallet-values strong { font-size: 24px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.wallet-values strong { font-size: 24px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .grant-button { width: 100%; }
 .wallet-note { margin: 0 0 14px; font-size: 11px; color: var(--ink-3); line-height: 1.6; }
 .test-payment { margin-left: 7px; font-size: 10px; color: var(--ink-3); border: 1px solid var(--line-strong); padding: 2px 5px; border-radius: 4px; }
@@ -201,29 +200,31 @@ async function tabKey(event: KeyboardEvent) {
 .discount-field span { color: var(--ink-3); font-size: 12px; padding-right: 10px; }
 .discount-field:has(input[aria-invalid="true"]) { border-color: var(--danger); }
 .discount-example { color: var(--ink-3); font-size: 12px; line-height: 1.6; margin-top: 11px; }
-.settings-actions { display: flex; align-items: center; gap: 5px; margin-top: 20px; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .unsaved-label, .saved-label { margin-right: auto; font-size: 11px; color: var(--ink-3); display: flex; align-items: center; gap: 4px; }
-.unsaved-label { color: var(--ink-2); }
-.form-error { color: var(--danger); font-size: 12px; margin-top: 8px; }
+.unsaved-label { color: var(--ink-2); flex-basis: 100%; }
+.form-error { color: var(--danger); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
 .user-history { border-top: 1px solid var(--line); }
-.history-tabs { display: flex; gap: 24px; padding: 0 22px; border-bottom: 1px solid var(--line); }
-.history-tabs button { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); border-bottom: 2px solid transparent; padding: 15px 0 12px; }
+.history-tabs { display: flex; gap: 18px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+.history-tabs button { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); border-bottom: 2px solid transparent; padding: 15px 0 12px; overflow-wrap: anywhere; }
 .history-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink-2); }
 .history-tabs button span { font-size: 11px; color: var(--ink-3); }
 .history-content { max-height: 245px; min-height: 112px; overflow-y: auto; padding: 0 22px; }
 .payment-list, .activity-list { list-style: none; padding: 0; margin: 0; }
-.payment-list li { padding: 13px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
+.payment-list li { padding: 13px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; border-bottom: 1px solid var(--line); }
 .payment-list li:last-child, .activity-list li:last-child { border-bottom: 0; }
-.payment-list li > div { display: flex; flex-direction: column; gap: 3px; }
-.payment-list strong { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.payment-list li > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.payment-list strong { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .payment-list span, .payment-list time, .activity-list time { font-size: 11px; color: var(--ink-3); }
 .activity-list li { padding: 13px 0; border-bottom: 1px solid var(--line); }
 .activity-list p { font-size: 12px; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; margin-bottom: 3px; }
-.history-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 25px 0; color: var(--ink-3); }
+.history-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 25px 0; color: var(--ink-3); text-align: center; }
 .history-empty p { font-size: 13px; color: var(--ink-2); }
 .history-empty span, .activity-empty { font-size: 12px; color: var(--ink-3); }
 .activity-empty { padding: 25px 0; }
-.user-access { padding: 18px 22px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.user-access { padding: 18px 22px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.user-access > div { flex: 1 1 160px; min-width: 0; }
+.user-access > button { margin-left: auto; }
 .user-access h3 { color: var(--ink-2); font-size: 12px; font-weight: 500; }
 .user-access p { color: var(--ink-3); font-size: 11px; line-height: 1.6; margin-top: 4px; }
 .block-description { color: var(--ink-2); font-size: 14px; line-height: 1.65; margin-bottom: 22px; overflow-wrap: anywhere; }
@@ -232,7 +233,9 @@ async function tabKey(event: KeyboardEvent) {
 .block-reason { display: block; width: 100%; resize: vertical; min-height: 88px; max-height: 180px; padding: 10px 12px; color: var(--ink); background: var(--canvas); border: 1px solid var(--line-strong); border-radius: var(--radius-control); font-size: 13px; line-height: 1.6; }
 .block-reason::placeholder { color: var(--ink-3); }
 .block-reason[aria-invalid="true"] { border-color: var(--danger); }
-.block-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.block-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.block-actions > button, .settings-actions > button, .user-access > button { max-width: 100%; height: auto; min-height: 32px; padding-block: 7px; white-space: normal; }
+@media (max-width: 480px) { .block-actions > button { flex: 1 1 160px; } }
 @media (max-width: 400px) { .user-header { gap: 8px; } .user-state { margin-left: 0; } .user-header, .user-settings, .user-wallet, .user-access { padding-left: 18px; padding-right: 18px; } .user-meta { padding-left: 18px; padding-right: 18px; } .user-avatar { display: none; } .user-identity h2 { font-size: 15px; } .wallet-values strong { font-size: 23px; } }
 @media (prefers-reduced-motion: reduce) { .setting-switch span { transition: none; } }
 </style>

@@ -143,50 +143,56 @@ async function retry() {
 
 <style scoped>
 .admin-page { min-height: 100dvh; background: var(--canvas); }
-.admin-topbar { height: 64px; display: flex; align-items: center; gap: 20px; padding: 0 32px; border-bottom: 1px solid var(--line); }
+.admin-topbar { min-height: 64px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 32px; border-bottom: 1px solid var(--line); }
 .admin-brand { display: flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 600; letter-spacing: -.04em; }
 .admin-divider { color: var(--ink-3); font-size: 20px; font-weight: 300; }
 .admin-section-label { font-size: 14px; color: var(--ink-2); }
 .preview-badge { font-size: 11px; color: var(--ink-2); padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 5px; }
-.open-studio { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 12px; }
+.open-studio { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; color: var(--ink-2); font-size: 12px; }
+.open-studio svg { flex-shrink: 0; }
 .open-studio:hover { color: var(--ink); }
 .admin-main { max-width: 1620px; padding: 28px 32px 60px; margin: 0 auto; }
-.admin-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.admin-heading h1 { display: flex; align-items: center; gap: 12px; font-size: 30px; letter-spacing: -.04em; font-weight: 500; }
+.admin-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+.admin-heading > div { min-width: 0; }
+.admin-heading > button { flex-shrink: 0; }
+.admin-heading h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 30px; letter-spacing: -.04em; font-weight: 500; }
 .admin-heading h1 > span { border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12px; letter-spacing: 0; padding: 2px 7px; color: var(--ink-2); }
 .admin-heading p { margin-top: 5px; font-size: 13px; color: var(--ink-2); }
 .preview-context { display: flex; align-items: center; gap: 8px; color: var(--ink-3); margin-top: 18px; font-size: 12px; }
 .preview-context > svg { flex-shrink: 0; }
 .admin-content { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 28px; align-items: start; }
 .user-directory { min-width: 0; }
-.directory-tools { display: flex; gap: 10px; }
-.search-field { flex: 1; display: flex; align-items: center; gap: 9px; padding: 0 12px; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); height: 38px; color: var(--ink-3); }
+.directory-tools { display: flex; flex-wrap: wrap; gap: 10px; }
+.search-field { flex: 1 1 220px; display: flex; align-items: center; gap: 9px; padding: 0 12px; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); height: 38px; color: var(--ink-3); }
 .search-field:focus-within { border-color: var(--accent); }
 .search-field > svg { flex-shrink: 0; }
 .search-field input { width: 100%; min-width: 0; font-size: 13px; background: transparent; color: var(--ink); outline: none; }
 .search-field input::-webkit-search-cancel-button { display: none; }
 .search-field button { display: grid; place-items: center; flex-shrink: 0; height: 26px; width: 26px; border-radius: 5px; }
 .search-field button:hover { color: var(--ink); background: var(--surface-2); }
-.directory-select { padding: 0 28px 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background-color: var(--surface); font-size: 12px; max-width: 160px; }
-.directory-sort { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 18px 0 10px; color: var(--ink-3); font-size: 11px; }
-.directory-sort label { display: flex; align-items: center; gap: 5px; }
-.directory-sort select { padding: 3px; background: var(--canvas); color: var(--ink-2); }
+.directory-select { flex: 0 0 auto; max-width: 100%; min-height: 38px; padding: 0 28px 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background-color: var(--surface); color: var(--ink); font-size: 12px; }
+.directory-sort { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 18px 0 10px; color: var(--ink-3); font-size: 11px; }
+.directory-sort label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; margin-left: auto; }
+.directory-sort select { max-width: 100%; min-height: 32px; padding: 3px; background: var(--canvas); color: var(--ink-2); }
 .directory-caption { margin-top: 14px; font-size: 11px; color: var(--ink-3); }
 .user-detail { min-width: 0; scroll-margin-top: 24px; }
 .user-detail:focus { outline: none; }
 .detail-empty, .admin-loading { padding: 44px 20px; color: var(--ink-2); font-size: 14px; }
-.admin-error { margin-top: 16px; border: 1px solid var(--line-strong); border-left: 2px solid var(--warning); padding: 12px 16px; border-radius: 6px; color: var(--ink-2); font-size: 13px; }
-.admin-dialog-copy { color: var(--ink-2); font-size: 14px; line-height: 1.6; }
+.admin-error { margin-top: 16px; border: 1px solid var(--line-strong); border-left: 2px solid var(--warning); padding: 12px 16px; border-radius: 6px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.admin-dialog-copy { color: var(--ink-2); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .admin-dialog-actions { margin-top: 24px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.admin-dialog-actions > button, .action-notice > button { max-width: 100%; height: auto; min-height: 38px; padding-block: 8px; white-space: normal; }
 @media (max-width: 1200px) { .admin-content { grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; } .admin-main { padding-inline: 24px; } }
 @media (max-width: 1020px) { .admin-content { grid-template-columns: 1fr; gap: 28px; } .user-detail { width: 100%; max-width: 640px; } }
-@media (max-width: 600px) { .admin-topbar { padding-inline: 18px; gap: 12px; height: 64px; } .admin-main { padding: 26px 16px 40px; } .admin-heading { align-items: flex-start; } .admin-heading h1 { font-size: 27px; } .admin-heading p { max-width: 210px; line-height: 1.5; } .preview-badge { font-size: 10px; padding-inline: 6px; } .open-studio { font-size: 11px; gap: 4px; } .admin-section-label, .admin-divider { display: none; } .directory-tools { flex-wrap: wrap; } .search-field { min-width: 180px; } .directory-select { height: 38px; flex: 1; max-width: none; } }
+@media (max-width: 600px) { .admin-topbar { padding-inline: 18px; gap: 12px; } .admin-main { padding: 26px 16px 40px; } .admin-heading h1 { font-size: 27px; } .admin-heading p { line-height: 1.5; } .preview-badge { font-size: 10px; padding-inline: 6px; } .open-studio { font-size: 11px; gap: 4px; } .admin-section-label, .admin-divider { display: none; } .search-field { flex-basis: 100%; } .directory-select { width: 100%; } .directory-sort label { width: 100%; justify-content: space-between; } }
 .admin-access-state { padding: 100px 24px; text-align: center; }
 .admin-access-state h1 { font-size: 25px; font-weight: 500; letter-spacing: -.03em; }
 .admin-access-state p { margin: 12px auto 22px; max-width: 420px; font-size: 14px; color: var(--ink-2); line-height: 1.7; }
 .access-link { display: inline-block; border: 1px solid var(--line-strong); padding: 10px 16px; border-radius: 8px; font-size: 13px; }
-.directory-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; font-size: 12px; color: var(--ink-2); }
+.directory-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; font-size: 12px; color: var(--ink-2); }
+.directory-pagination > span { text-align: center; }
 .admin-error button:not(.v-button) { text-decoration: underline; margin-top: 8px; }
 .action-notice { margin: 0 0 14px; line-height: 1.6; }
 .action-notice > button { margin-top: 12px; }
+@media (max-width: 600px) { .directory-pagination > span { order: -1; flex-basis: 100%; } .directory-pagination > button { flex: 1; } .admin-dialog-actions > button { flex: 1 1 160px; } }
 </style>

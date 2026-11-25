@@ -96,10 +96,10 @@ onBeforeUnmount(() => { ++epoch })
 
 <style scoped>
 .legal-history { border-top: 1px solid var(--line); padding: 16px 22px 20px; }
-.legal-history-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.legal-history-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
 .legal-history-title { font-size: 13px; font-weight: 500; color: var(--ink); }
 .legal-history-status { color: var(--ink-3); font-size: 12px; line-height: 1.6; padding: 10px 0 4px; }
-.legal-history-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; color: var(--danger); font-size: 12px; line-height: 1.6; }
+.legal-history-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; color: var(--danger); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .legal-records { list-style: none; padding: 0; margin: 0; max-height: 440px; overflow-y: auto; }
 .legal-record { padding: 14px 0; }
 .legal-record + .legal-record { border-top: 1px solid var(--line); }
