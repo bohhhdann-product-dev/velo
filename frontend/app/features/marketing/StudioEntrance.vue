@@ -115,9 +115,11 @@ const appearance = {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .entrance-back {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 7px;

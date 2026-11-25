@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Toaster } from 'vue-sonner'
 import { normalizeLocale, normalizeTheme, providePreferences, type Locale, type Theme } from '~/shared/i18n/useLocale'
+import { useClerkLocale } from '~/shared/auth/useClerkLocale'
 import 'vue-sonner/style.css'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { isPublicLegalRoute } from '~/entities/legal/routes'
@@ -22,6 +23,7 @@ const publicPage = computed(() => route.value.path === '/' || isPublicLegalRoute
 const workspace = useWorkspaceStore()
 workspace.live = config.public.appMode === 'live'
 const configured = Boolean(config.public.clerkPublishableKey)
+if (configured) useClerkLocale(locale)
 </script>
 
 <template>

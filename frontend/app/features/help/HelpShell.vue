@@ -23,8 +23,8 @@ watch(() => route.path, () => { navigationOpen.value = false })
         <span class="help-divider" aria-hidden="true">/</span>
         <NuxtLink to="/help" class="help-home">{{ t('Help center') }}</NuxtLink>
         <NuxtLink to="/studio" class="help-studio">{{ t('Open studio') }} <ArrowUpRight :size="16" aria-hidden="true" /></NuxtLink>
+        <DisplayPreferences class="help-preferences" />
       </div>
-    <DisplayPreferences />
     </header>
     <div class="help-grid">
       <aside class="help-sidebar">
@@ -77,6 +77,9 @@ watch(() => route.path, () => { navigationOpen.value = false })
 @media (max-width: 760px) {
   .help-header-inner, .help-grid, .help-footer { width: calc(100% - 40px); }
   .help-header-inner { min-height: 74px; gap: 14px; }
+  .help-header-inner { flex-wrap: wrap; padding-block: 12px; gap: 8px 14px; }
+  .help-preferences { margin-left: auto; }
+  .help-studio { order: 1; flex-basis: 100%; min-height: 32px; margin-left: 0; }
   .help-grid { display: block; }
   .help-sidebar { padding-block: 12px; border-bottom: 1px solid var(--line); }
   .help-menu { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; color: var(--ink-2); text-align: left; font-size: 13px; }

@@ -72,13 +72,13 @@ const questions = [
           <a href="#pricing">{{ t('Models & pricing') }}</a>
         </nav>
         <div class="header-actions">
+          <DisplayPreferences />
           <NuxtLink to="/studio" class="login-link">{{ t('Log in') }}</NuxtLink>
           <NuxtLink to="/studio?auth=sign-up" class="public-button header-try">
             {{ t('Try Vela') }} <ArrowUpRight aria-hidden="true" />
           </NuxtLink>
         </div>
       </div>
-    <DisplayPreferences />
     </header>
     <main id="main" tabindex="-1">
       <section class="hero public-wrap" aria-labelledby="hero-title">
@@ -214,7 +214,7 @@ const questions = [
   font-size: 14px;
 }
 .landing-nav a:hover, .login-link:hover { color: var(--accent); }
-.header-actions { display: flex; align-items: center; gap: 24px; }
+.header-actions { display: flex; align-items: center; gap: 18px; }
 .header-try {
   min-height: 44px;
   padding: 10px 16px;
@@ -347,7 +347,7 @@ const questions = [
 }
 @media (max-width: 800px) {
   .header-inner { gap: 24px; min-height: 80px; }
-  .landing-nav { gap: 20px; }
+  .landing-nav { display: none; }
   .landing-nav a:last-child { display: none; }
   .hero { padding-top: 40px; }
   .hero-intro { grid-template-columns: 1fr; gap: 24px; }
@@ -359,7 +359,9 @@ const questions = [
 }
 @media (max-width: 600px) {
   .landing-nav { display: none; }
-  .header-actions { margin-left: auto; gap: 16px; }
+  .header-inner { gap: 12px; }
+  .header-actions { margin-left: auto; gap: 8px; }
+  .login-link { display: none; }
   .header-try { padding-inline: 12px; gap: 12px; }
   .hero h1 { font-size: clamp(36px, 10vw, 56px); }
   .hero-intro { margin-bottom: 32px; }

@@ -32,7 +32,7 @@ useSeoMeta({ title: 'Legal documents (draft) — Vela', description: 'Vela legal
 <style scoped>
 .legal-hub { width: min(1000px, calc(100% - 96px)); margin-inline: auto; padding-bottom: 36px; }
 .hub-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 96px; border-bottom: 1px solid var(--line); }
-.hub-back { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); font-size: 13px; }
+.hub-back { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); font-size: 13px; margin-left: auto; }
 .hub-back:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 5px; }
 .hub-main { max-width: 72ch; margin-inline: auto; padding-block: 64px; }
 .hub-label { margin-bottom: 14px; color: var(--ink-2); font-size: 13px; }
@@ -52,4 +52,5 @@ useSeoMeta({ title: 'Legal documents (draft) — Vela', description: 'Vela legal
 @media (max-width: 900px) { .legal-hub { width: calc(100% - 48px); } }
 @media (max-width: 540px) { .legal-hub { width: calc(100% - 36px); } .hub-header { min-height: 76px; } .hub-main { padding-block: 36px; } .hub-draft { padding: 18px; } }
 @media print { .legal-hub { width: 100%; color: #111; background: #fff; } .hub-header, .hub-footer { display: none; } .hub-main { padding: 0; } .hub-label, .hub-draft p, .hub-version, .hub-document-summary { color: #111; } .hub-draft { background: #fff; } }
+@media (max-width: 540px) { .hub-header { flex-wrap: wrap; padding-block: 12px; gap: 8px 12px; } .hub-header :deep(.display-preferences) { margin-left: auto; } .hub-back { order: 1; flex-basis: 100%; min-height: 32px; margin-left: 0; } }
 </style>
