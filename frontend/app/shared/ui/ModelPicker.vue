@@ -29,7 +29,7 @@ const descriptions: Record<string, string> = {
       <span class="model-current">{{ current }}</span><ChevronDown :size="14" aria-hidden="true" />
     </SelectTrigger>
     <SelectPortal>
-      <SelectContent class="model-menu" position="popper" align="start" :side-offset="6" :collision-padding="12" @pointerdown.stop @wheel.stop>
+      <SelectContent class="vela-model-menu" position="popper" align="start" :side-offset="6" :collision-padding="12" @pointerdown.stop @wheel.stop>
         <SelectViewport class="model-viewport">
           <SelectGroup>
             <SelectLabel class="model-menu-label">{{ t(mode === 'image' ? 'Image models' : 'Video models') }}</SelectLabel>
@@ -52,7 +52,7 @@ const descriptions: Record<string, string> = {
 .model-trigger[data-state='open'] { border-color: var(--ink-3); background: var(--surface-2); }
 .model-current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-trigger > svg { flex-shrink: 0; color: var(--ink-3); }
-.model-menu { z-index: 110; width: max(288px, var(--reka-select-trigger-width)); max-width: min(360px, calc(100vw - 24px)); max-height: min(416px, var(--reka-select-content-available-height)); overflow: hidden; padding: 5px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); transform-origin: var(--reka-select-content-transform-origin); }
+:global(.vela-model-menu) { z-index: 110; width: max(288px, var(--reka-select-trigger-width)); max-width: min(360px, calc(100vw - 24px)); max-height: min(416px, var(--reka-select-content-available-height)); overflow: hidden; padding: 5px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); transform-origin: var(--reka-select-content-transform-origin); }
 .model-viewport { max-height: inherit; }
 .model-menu-label { padding: 8px 10px; color: var(--ink-3); font-size: 11px; font-weight: 500; }
 .model-option { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px; border: 1px solid transparent; border-radius: 8px; outline: none; cursor: pointer; }

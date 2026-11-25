@@ -40,7 +40,7 @@ const current = computed(
         :side-offset="5"
         align="start"
         :collision-padding="12"
-        class="parameter-menu"
+        class="vela-parameter-menu"
         @pointerdown.stop @wheel.stop
       >
         <DropdownMenuItem
@@ -61,7 +61,7 @@ const current = computed(
 </template>
 
 <style scoped>
-.parameter-menu { z-index: 110; min-width: max(148px, var(--reka-dropdown-menu-trigger-width)); max-width: calc(100vw - 24px); max-height: var(--reka-dropdown-menu-content-available-height); overflow-y: auto; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-float); }
+:global(.vela-parameter-menu) { z-index: 110; min-width: max(148px, var(--reka-dropdown-menu-trigger-width)); max-width: calc(100vw - 24px); max-height: var(--reka-dropdown-menu-content-available-height); overflow-y: auto; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-float); }
 .parameter-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; padding: 7px 10px; border-radius: 6px; font-size: 12px; line-height: 1.4; cursor: pointer; outline: none; }
 .parameter-option[data-selected] { background: var(--accent-soft); }
 .parameter-option[data-highlighted] { background: var(--surface-2); }

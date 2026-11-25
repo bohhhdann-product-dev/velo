@@ -18,7 +18,7 @@ function changeLanguage(value: unknown) { if (value === 'en' || value === 'uk') 
         <span aria-hidden="true">{{ locale === 'uk' ? 'УК' : 'EN' }}</span>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
-        <DropdownMenuContent class="language-menu" side="top" align="end" :side-offset="8" :collision-padding="12">
+        <DropdownMenuContent class="vela-language-menu" side="top" align="end" :side-offset="8" :collision-padding="12">
           <DropdownMenuLabel class="language-label">{{ t('Language') }}</DropdownMenuLabel>
           <DropdownMenuRadioGroup :model-value="locale" @update:model-value="changeLanguage">
             <DropdownMenuRadioItem class="language-option" value="en"><span lang="en">English</span><DropdownMenuItemIndicator><Check :size="15" /></DropdownMenuItemIndicator></DropdownMenuRadioItem>
@@ -35,7 +35,7 @@ function changeLanguage(value: unknown) { if (value === 'en' || value === 'uk') 
 .preference-button { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); border: 1px solid transparent; border-radius: 8px; }
 .preference-button:hover, .preference-button[data-state='open'] { background: var(--surface-2); color: var(--ink); }
 .language-trigger { font-size: 11px; font-weight: 600; letter-spacing: .02em; }
-.language-menu { z-index: 120; width: 192px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); color: var(--ink); }
+:global(.vela-language-menu) { z-index: 120; width: 192px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); color: var(--ink); }
 .language-label { padding: 8px 10px 6px; color: var(--ink-3); font-size: 11px; }
 .language-option { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 38px; padding: 8px 10px; border-radius: 7px; font-size: 13px; cursor: pointer; outline: none; }
 .language-option[data-highlighted] { background: var(--surface-2); }
