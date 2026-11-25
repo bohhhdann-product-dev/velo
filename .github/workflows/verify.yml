@@ -46,6 +46,9 @@ jobs:
       - run: pnpm test:studio
       - run: pnpm test:live
       - run: pnpm test:onboarding
+      - run: pnpm test:preferences
+      - run: pnpm test:locale
+      - run: pnpm test:auth-locale
       - run: pnpm test:admin
       - run: pnpm test:legal
       - run: pnpm test:help
