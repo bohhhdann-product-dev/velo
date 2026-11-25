@@ -54,6 +54,7 @@ async function resolve(action: 'retry' | 'reload' | 'copy') {
   gap: 10px;
   color: var(--ink-3);
   font-size: 11px;
+  min-width: 0;
 }
 .save-status button {
   flex-shrink: 0;
@@ -65,7 +66,10 @@ async function resolve(action: 'retry' | 'reload' | 'copy') {
 }
 .save-status[role='alert'] {
   color: var(--warning-ink, #dfba9d);
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
+.save-status[role='alert'] > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 @media (max-width: 600px) {
   .save-status[role='alert'] {
     flex-wrap: wrap;

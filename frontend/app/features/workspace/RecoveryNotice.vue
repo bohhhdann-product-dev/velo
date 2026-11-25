@@ -108,7 +108,9 @@ async function restore(draft: RecoveryDraft) {
   gap: 16px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
+  flex-wrap: wrap;
 }
+.recovery-row > div:first-child { min-width: 0; flex: 1 1 160px; overflow-wrap: anywhere; }
 .recovery-row strong {
   display: block;
   font-size: 13px;
@@ -124,7 +126,8 @@ async function restore(draft: RecoveryDraft) {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .recovery-actions > button:first-child {
   font-size: 12px;

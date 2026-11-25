@@ -11,11 +11,11 @@ const props = withDefaults(
 
 const classes = computed(() => {
   const base =
-    'inline-flex items-center justify-center gap-1.5 font-medium rounded-(--radius-xs) transition-all duration-200 select-none whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none active:scale-[0.97]'
+    'vela-button inline-flex min-w-0 max-w-full items-center justify-center gap-1.5 font-medium rounded-(--radius-xs) transition-all duration-200 select-none whitespace-normal text-center leading-snug disabled:opacity-40 disabled:pointer-events-none active:scale-[0.97]'
   const sizes = {
-    sm: 'h-8 px-3.5 text-[13px]',
-    md: 'h-9.5 px-4.5 text-[14px]',
-    lg: 'h-11 px-6 text-[15px]',
+    sm: 'min-h-8 px-3.5 py-1.5 text-[13px]',
+    md: 'min-h-9.5 px-4.5 py-2 text-[14px]',
+    lg: 'min-h-11 px-6 py-2.5 text-[15px]',
   }
   const variants = {
     primary: 'bg-accent text-black hover:bg-accent-hover shadow-card',
@@ -34,6 +34,8 @@ const classes = computed(() => {
 </template>
 
 <style scoped>
+.vela-button { overflow-wrap: anywhere; }
+.vela-button :deep(svg) { flex-shrink: 0; }
 button.bg-accent {
   color: var(--accent-ink, #000);
 }
