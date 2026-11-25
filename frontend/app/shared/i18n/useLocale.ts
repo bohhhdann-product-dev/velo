@@ -1,4 +1,4 @@
-import { inject, provide, readonly, shallowRef, type InjectionKey, type Ref } from 'vue'
+import { hasInjectionContext, inject, provide, readonly, shallowRef, type InjectionKey, type Ref } from 'vue'
 import { uk } from './uk'
 
 export type Locale = 'en' | 'uk'
@@ -38,4 +38,6 @@ const defaultPreferences: Preferences = {
   t: (source, values) => translate('en', source, values),
   setLocale() {}, setTheme() {}, toggleTheme() {},
 }
-export function useLocale(): Preferences { return inject(preferencesKey, defaultPreferences) }
+export function useLocale(): Preferences {
+  return hasInjectionContext() ? inject(preferencesKey, defaultPreferences) : defaultPreferences
+}

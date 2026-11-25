@@ -48,6 +48,8 @@ test('invalid saved preferences fall back and unknown technical messages remain 
 })
 
 test('standalone previews default to English without changing other requests', async () => {
+  // Store/composable regression harnesses may run without a component instance.
+  assert.equal(useLocale().t('Projects'), 'Projects')
   const markup = await renderToString(createSSRApp({ setup() {
     const p = useLocale()
     p.setLocale('uk')
