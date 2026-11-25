@@ -11,7 +11,8 @@ import {
   COUNTS,
   DURATION,
   IMAGE_QUALITIES,
-  MODELS,
+  IMAGE_MODELS,
+  imageModel,
   LIVE_VIDEO_MODELS,
   VIDEO_MODELS,
   videoModel,
@@ -19,7 +20,7 @@ import {
 } from '~/entities/studio/catalog'
 import { GENERATOR_W, clampScale, inPort, outPort } from '~/entities/studio/geometry'
 import { useStudioStore } from '~/stores/studio'
-import { capabilitiesForModel } from '~/entities/studio/generation'
+import { capabilitiesForModel, imageModelIds } from '~/entities/studio/generation'
 import { toast } from 'vue-sonner'
 import { useBillingStore } from '~/stores/billing'
 import { formatTokens } from '~/entities/billing/types'
@@ -74,9 +75,9 @@ function run() {
 }
 
 const modelOptions = computed(() => {
-  const options = props.node.draft.mode === 'image' ? [{ value: MODELS.image.id, label: MODELS.image.label }] : studio.live ? LIVE_VIDEO_MODELS : VIDEO_MODELS
+  const options = props.node.draft.mode === 'image' ? IMAGE_MODELS : studio.live ? LIVE_VIDEO_MODELS : VIDEO_MODELS
   if (!studio.live) return options
-  const available = props.node.draft.mode === 'image' ? [studio.generationCapabilities.imageModel] : studio.generationCapabilities.videoModels
+  const available = props.node.draft.mode === 'image' ? imageModelIds(studio.generationCapabilities) : studio.generationCapabilities.videoModels
   return options.map((option) => {
     const caps = capabilitiesForModel(studio.generationCapabilities, { modelId: option.value })
     // Drafts can be prepared before a provider is funded or enabled; Generate owns the access gate.
@@ -123,7 +124,7 @@ const exactFrames = computed(() => hasFrames.value && !inputState.value.approxim
 const supportsFrames = computed(() => props.node.draft.mode === 'video' && (!studio.live || capabilities.value.referenceModes.includes('start-end')))
 const supportsReferences = computed(() => !studio.live || capabilities.value.referenceModes.includes('images'))
 const referenceLimit = computed(() =>
-  studio.live ? (props.node.draft.mode === 'image' ? capabilities.value.maxImageReferences : capabilities.value.maxVideoReferences) : props.node.draft.mode === 'image' ? 6 : model.value.maxReferences,
+  studio.live ? (props.node.draft.mode === 'image' ? capabilities.value.maxImageReferences : capabilities.value.maxVideoReferences) : props.node.draft.mode === 'image' ? imageModel(props.node.draft).maxReferences : model.value.maxReferences,
 )
 const referencePickerDisabled = computed(() => !supportsReferences.value || (!mixedFrames.value && hasFrames.value)
   || (!mixedFrames.value && references.value.length >= referenceLimit.value))
@@ -320,7 +321,7 @@ const blocked = computed(() => {
     <div class="generation-price" @pointerdown.stop>
       <div><span>{{ node.draft.count }} {{ node.draft.count === 1 ? 'output' : 'outputs' }}</span><strong>{{ price === null ? 'Pricing pending' : `${formatTokens(price)} tokens` }}</strong></div>
       <p v-if="quote?.referenceSurchargeTokens">Includes {{ formatTokens(quote.referenceSurchargeTokens * node.draft.count) }} tokens for additional references.</p>
-      <p v-else-if="quote && (references.length || hasFrames)">{{ node.draft.mode === 'image' ? 'First reference included.' : 'Image references included.' }}</p>
+      <p v-else-if="quote && (references.length || hasFrames)">{{ node.draft.mode === 'image' && node.draft.modelId === 'seedream-5-pro' ? 'First reference included.' : 'Image references included.' }}</p>
       <NuxtLink v-if="insufficientTokens && studio.live" to="/billing" class="generation-buy">You need {{ formatTokens(price! - studio.tokens) }} more tokens · Buy tokens</NuxtLink>
       <p v-if="!quote">This model will be available once its price is confirmed.</p>
     </div>
