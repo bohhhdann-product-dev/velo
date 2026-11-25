@@ -471,6 +471,8 @@ export const uk: Record<string, string> = {
   "Reviewed references for image generation. Video needs separate identity authorization.": "Перевірені референси для зображень. Для відео потрібна окрема авторизація особи.",
   "Your face. Your presence. Ready for your next scene.": "Ваше обличчя. Ваш образ. Для наступної сцени.",
   "Create character": "Створити персонажа",
+  "All characters": "Усі персонажі",
+  "Drafts": "Чернетки",
   "Search characters": "Пошук персонажів",
   "Character portrait": "Портрет персонажа",
   "Draft": "Чернетка",
