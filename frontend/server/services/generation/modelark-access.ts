@@ -1,5 +1,5 @@
 import { generationConfig } from './config'
-import { MODELARK_IMAGE_MODEL, MODELARK_VIDEO_MODELS } from './modelark-models'
+import { MODELARK_IMAGE_MODELS, MODELARK_VIDEO_MODELS } from './modelark-models'
 
 interface ReadCheck { ok: boolean; httpStatus: number | null }
 
@@ -23,10 +23,10 @@ export async function checkModelArkAccess(fetcher: typeof fetch = fetch) {
   }
   const catalog = await read('/models', 'data')
   const models: { modelId: string; configured: boolean; visible: boolean | null; taskRead: ReadCheck | null }[] = []
-  for (const model of [{ id: 'seedream-5-pro', providerModel: MODELARK_IMAGE_MODEL }, ...MODELARK_VIDEO_MODELS]) {
+  for (const model of [...MODELARK_IMAGE_MODELS, ...MODELARK_VIDEO_MODELS]) {
     const selected = config.modelArkModels[model.id]!
     let taskRead: ReadCheck | null = null
-    if (selected.configured && model.id !== 'seedream-5-pro') {
+    if (selected.configured && MODELARK_VIDEO_MODELS.some(video => video.id === model.id)) {
       const query = new URLSearchParams({ page_size: '1', 'filter.model': selected.providerModel })
       const result = await read(`/contents/generations/tasks?${query}`, 'items')
       taskRead = { ok: result.ok, httpStatus: result.httpStatus }

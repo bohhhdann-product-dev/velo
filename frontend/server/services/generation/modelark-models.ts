@@ -1,5 +1,10 @@
 export const MODELARK_BASE_URL = 'https://ark.ap-southeast.bytepluses.com/api/v3'
 export const MODELARK_IMAGE_MODEL = 'dola-seedream-5-0-pro-260628'
+export const MODELARK_IMAGE_MODELS = [
+  { id: 'seedream-5-pro', providerModel: MODELARK_IMAGE_MODEL, env: 'ARK_SEEDREAM_5_PRO_MODEL' },
+  { id: 'seedream-5-5', providerModel: 'dola-seedream-5-5-261028', env: 'ARK_SEEDREAM_5_5_MODEL' },
+  { id: 'seedream-5-flash', providerModel: 'dola-seedream-5-0-flash-260915', env: 'ARK_SEEDREAM_5_FLASH_MODEL' },
+] as const
 
 /** Provider IDs are account-independent defaults; a local endpoint can override each model. */
 export const MODELARK_VIDEO_MODELS = [

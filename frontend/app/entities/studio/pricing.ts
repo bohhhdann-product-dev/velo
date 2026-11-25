@@ -2,7 +2,7 @@ import type { Draft } from './types'
 
 /** Vela usage tokens are not provider tokens or a withdrawable currency. */
 export const BILLING_TOKEN_USD = 0.001
-export const PRICING_VERSION = '2026-11-23-v2'
+export const PRICING_VERSION = '2026-11-25-v1'
 export const MARKUP_PERCENT = 75
 
 export interface GenerationQuote {
@@ -47,9 +47,12 @@ export function quoteGeneration(draft: Draft, referenceCount = 0, discountPercen
     if (!['1k', '2k'].includes(draft.imageQuality)) return null
     baseMicros = draft.modelId === 'seedream-5-pro'
       ? (draft.imageQuality === '1k' ? 45_000 : 90_000)
+      : draft.modelId === 'seedream-5-5' ? (draft.imageQuality === '1k' ? 20_000 : 35_000)
       : IMAGE_COST_MICROS[draft.modelId] ?? 0
     if (!baseMicros) return null
-    costMicros = baseMicros + (draft.modelId === 'seedream-5-pro' ? Math.max(0, referenceCount - 1) * 3_000 : 0)
+    // https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing.md
+    costMicros = baseMicros + (draft.modelId === 'seedream-5-pro' ? Math.max(0, referenceCount - 1) * 3_000
+      : draft.modelId === 'seedream-5-5' ? referenceCount * 8_000 : 0)
   } else if (draft.mode === 'video') {
     const rate = VIDEO_RATES[draft.modelId]
     const duration = draft.trial ? 4 : draft.durationS

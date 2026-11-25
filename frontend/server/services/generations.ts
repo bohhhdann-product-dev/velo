@@ -12,7 +12,7 @@ import { projectSnapshot, hydrateProject, type DurableProject, type ProjectRow }
 import { validateProjectReferences } from './project-media'
 import { replayReceipt } from './mutation-receipts'
 import { generationConfig, generationCapabilities, modelArkModelConfig } from './generation/config'
-import { capabilitiesForModel } from '../../app/entities/studio/generation'
+import { capabilitiesForModel, imageModelIds } from '../../app/entities/studio/generation'
 import { VOPLICA_MODELS, voplicaConfig } from './generation/voplica-config'
 import { generatedMediaReservation } from './generated-media'
 import type { GenerationManifest, GenerationReference } from './generation/provider'
@@ -52,7 +52,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
   await assertGenerationPolicy(tx, ownerId, draft.modelId)
   const catalog = generationCapabilities()
   const capabilities = capabilitiesForModel(catalog, draft)
-  if (draft.trial || (draft.mode === 'image' ? draft.modelId !== catalog.imageModel : !catalog.videoModels.includes(draft.modelId)))
+  if (draft.trial || (draft.mode === 'image' ? !imageModelIds(catalog).includes(draft.modelId) : !catalog.videoModels.includes(draft.modelId)))
     fail(400, 'unsupported_model', 'Choose a connected model. Draft mode is not supported yet.')
   if (!allowDisabled && !capabilities.enabled) fail(503, 'model_disabled', capabilities.reason ?? 'This model is not connected yet.')
   const voplicaModel = VOPLICA_MODELS[draft.modelId as keyof typeof VOPLICA_MODELS]
@@ -65,6 +65,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       fail(400, 'invalid_duration', `Choose a duration from ${min} to ${max} seconds in ${step}-second steps.`)
     if (!capabilities.videoQualities.includes(draft.videoQuality)) fail(400, 'invalid_quality', 'Choose a supported video resolution.')
   }
+  if (draft.mode === 'image' && !capabilities.imageQualities.includes(draft.imageQuality)) fail(400, 'invalid_quality', 'Choose a supported image resolution.')
   if (draft.mode === 'image' && !draft.prompt.trim()) fail(400, 'prompt_required', 'Add a prompt describing the image to create.')
   const edges = board.edges.filter(edge => edge.to === generator.id)
   if (edges.some(edge => edge.slot) && !capabilities.referenceModes.includes('start-end'))

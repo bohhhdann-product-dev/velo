@@ -1102,6 +1102,10 @@ capabilityDraft.modelId = 'seedream-5-pro'
 capabilityDraft.count = 4
 assert.match(capabilitiesStudio.generationBlocked('job-project', 'generator'), /output count/)
 capabilityDraft.count = 1
+for (const modelId of ['seedream-5-pro', 'seedream-5-5', 'seedream-5-flash']) {
+  capabilityDraft.modelId = modelId
+  assert.equal(capabilitiesStudio.generationBlocked('job-project', 'generator'), '', `${modelId} admits through live model validation`)
+}
 capabilityDraft.mode = 'video'
 capabilityDraft.modelId = 'seedance-2-5'
 capabilityDraft.durationS = 5

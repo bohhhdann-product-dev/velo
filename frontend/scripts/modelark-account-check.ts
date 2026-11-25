@@ -1,8 +1,8 @@
 import { modelArkControlClient, ModelArkControlFailure } from '../server/services/generation/modelark-control'
-import { MODELARK_IMAGE_MODEL, MODELARK_VIDEO_MODELS } from '../server/services/generation/modelark-models'
+import { MODELARK_IMAGE_MODELS, MODELARK_VIDEO_MODELS } from '../server/services/generation/modelark-models'
 
 // Only read actions: never activate a paid service, create a group, upload photos or generate.
-const catalog = [{ id: 'seedream-5-pro', providerModel: MODELARK_IMAGE_MODEL }, ...MODELARK_VIDEO_MODELS]
+const catalog = [...MODELARK_IMAGE_MODELS, ...MODELARK_VIDEO_MODELS]
 const names = catalog.map(model => model.providerModel.replace(/-\d{6}$/, ''))
 const object = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : undefined

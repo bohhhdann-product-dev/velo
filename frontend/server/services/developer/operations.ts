@@ -4,6 +4,7 @@ import { idSchema } from '../../utils/project-validation'
 import { fail } from '../media'
 import { balances } from '../billing'
 import { getAccountPolicy } from '../account-policy'
+import { imageModelIds } from '../../../app/entities/studio/generation'
 import { generationCapabilities } from '../generation/config'
 import { quoteSavedGeneration } from '../generations'
 import type { Scope } from './credentials'
@@ -33,8 +34,8 @@ export async function developerOperation(ownerId: string, method: string, path: 
   if (path === 'models') {
     const policy = await getAccountPolicy(db, ownerId)
     const catalog = generationCapabilities()
-    const ids = [catalog.imageModel, ...catalog.videoModels].filter(id => policy.nsfwEnabled || id !== 'h3-eros-max')
-    return { models: ids.map(id => ({ id, mode: id === catalog.imageModel ? 'image' : 'video',
+    const ids = [...imageModelIds(catalog), ...catalog.videoModels].filter(id => policy.nsfwEnabled || id !== 'h3-eros-max')
+    return { models: ids.map(id => ({ id, mode: imageModelIds(catalog).includes(id) ? 'image' : 'video',
       ...catalog.modelSettings?.[id] })), generationDispatchAvailable: false }
   }
   // Unlike the Studio wallet bootstrap, this read never grants welcome/demo funds.

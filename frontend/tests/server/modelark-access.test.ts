@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkModelArkAccess } from '../../server/services/generation/modelark-access'
-import { MODELARK_VIDEO_MODELS, MODELARK_IMAGE_MODEL } from '../../server/services/generation/modelark-models'
+import { MODELARK_VIDEO_MODELS, MODELARK_IMAGE_MODELS } from '../../server/services/generation/modelark-models'
 
 test('ModelArk diagnostics only read, filter each model, and never return private responses', async () => {
   const previous = { ...process.env }
@@ -18,7 +18,7 @@ test('ModelArk diagnostics only read, filter each model, and never return privat
       assert.equal(options?.body, undefined)
       assert.equal(options?.redirect, 'error')
       assert.equal((options?.headers as Record<string, string>).Authorization, 'Bearer synthetic-secret')
-      if (url.pathname.endsWith('/models')) return Response.json({ data: [{ id: MODELARK_IMAGE_MODEL }, ...MODELARK_VIDEO_MODELS.map(m => ({ id: m.providerModel }))] })
+      if (url.pathname.endsWith('/models')) return Response.json({ data: [...MODELARK_IMAGE_MODELS, ...MODELARK_VIDEO_MODELS].map(m => ({ id: m.providerModel })) })
       assert.equal(url.pathname, '/api/v3/contents/generations/tasks')
       assert.equal(url.searchParams.get('page_size'), '1')
       assert.equal(url.searchParams.get('filter.model'), MODELARK_VIDEO_MODELS[calls - 2]?.providerModel)

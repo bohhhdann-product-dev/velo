@@ -2,10 +2,27 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { imageRequest, videoRequest, modelArkProvider, ProviderFailure, type GenerationManifest } from '../../server/services/generation/modelark'
 import { generationCapabilities } from '../../server/services/generation/config'
+import { MODELARK_IMAGE_MODELS } from '../../server/services/generation/modelark-models'
 
 const manifest: GenerationManifest = { draft: { modelId: 'seedream-5-pro', mode: 'image', trial: false, prompt: 'A forest',
   aspect: '16:9', imageQuality: '2k', videoQuality: '720p', durationS: 6, count: 2, referenceId: null },
   prompt: 'A forest', providerModel: 'dola-seedream-5-0-pro-260628', references: [] }
+
+test('all supported image families use the verified size range and one image per take', () => {
+  for (const model of MODELARK_IMAGE_MODELS) for (const quality of ['1k', '2k'] as const) for (const aspect of ['1:1', '16:9', '9:16'] as const) {
+    const request = imageRequest({ ...manifest, draft: { ...manifest.draft, modelId: model.id, imageQuality: quality, aspect }, providerModel: model.providerModel }, ['first', 'second'])
+    const [width, height] = request.size.split('x').map(Number)
+    const pixels = width! * height!
+    assert.ok(pixels >= 921600 && pixels <= 4624220)
+    assert.equal(pixels > 2601123.84, quality === '2k', 'The explicit size must match the billed tier')
+    assert.equal(request.model, model.providerModel)
+    assert.equal(request.output_format, 'png')
+    assert.equal(request.response_format, 'url')
+    assert.deepEqual(request.image, ['first', 'second'])
+    assert.equal('n' in request, false)
+    assert.equal('sequential_image_generation' in request, false)
+  }
+})
 
 test('ModelArk payload uses verified image sizes and separate reference/frame video modes', () => {
   const image = imageRequest(manifest, ['data:image/png;base64,fixture'])

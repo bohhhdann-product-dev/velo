@@ -1,7 +1,7 @@
 import type { Aspect, Draft, ImageQuality, Mode, VideoQuality } from './types'
 import { quoteGeneration } from './pricing'
 
-/** Default model per generator type; the video picker exposes the supported catalog. */
+/** Default model per generator type; pickers expose the supported catalogs. */
 export const MODELS: Record<Mode, { id: string; label: string }> = {
   image: { id: 'seedream-5-pro', label: 'Seedream 5 Pro' },
   video: { id: 'seedance-2-5', label: 'Seedance 2.5' },
@@ -28,6 +28,16 @@ export const COUNTS = [1, 2, 3, 4]
 export const DURATION = { min: 4, max: 12, step: 2, default: 6 }
 
 /** Live limits and availability come from the server; these are display names only. */
+export const IMAGE_MODELS = [
+  { value: 'seedream-5-pro', label: 'Seedream 5 Pro', maxReferences: 6 },
+  { value: 'seedream-5-5', label: 'Seedream 5.5', maxReferences: 10 },
+  { value: 'seedream-5-flash', label: 'Seedream 5 Flash', maxReferences: 10 },
+]
+export const LIVE_IMAGE_MODELS = IMAGE_MODELS
+export function imageModel(draft: Pick<Draft, 'modelId'>) {
+  return IMAGE_MODELS.find(model => model.value === draft.modelId) ?? IMAGE_MODELS[0]!
+}
+
 export const LIVE_VIDEO_MODELS = [
   { value: 'seedance-2-5', label: 'Seedance 2.5' },
   { value: 'seedance-2-5-flash', label: 'Seedance 2.5 Flash' },

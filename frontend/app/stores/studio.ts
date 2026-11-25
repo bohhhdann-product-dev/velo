@@ -24,7 +24,7 @@ import type {
 import type { MentionAsset } from '~/entities/studio/prompt'
 import { appendTakes, takePointer, takePointers } from '~/entities/studio/takes'
 import { imageCropMutationKey, type ImageCrop } from '~/entities/studio/imageCrop'
-import { defaultDraft, priceCredits, videoModel } from '~/entities/studio/catalog'
+import { defaultDraft, priceCredits, imageModel, videoModel } from '~/entities/studio/catalog'
 import { GENERATOR_W, nodeSize, takeBodySize, intersects } from '~/entities/studio/geometry'
 import {
   referenceHandle,
@@ -34,7 +34,7 @@ import {
   insertMention,
 } from '~/entities/studio/mentions'
 import { mockImageUrl, mockVideo } from '~/entities/studio/mockMedia'
-import { CHARACTER_VIDEO_REASON, GENERATION_UNCONFIGURED, capabilitiesForModel, normalizeModelDraft, preferredVideoModel, type GenerationCapabilities } from '~/entities/studio/generation'
+import { CHARACTER_VIDEO_REASON, GENERATION_UNCONFIGURED, capabilitiesForModel, imageModelIds, normalizeModelDraft, preferredVideoModel, type GenerationCapabilities } from '~/entities/studio/generation'
 import { videoInputPlan } from '~/entities/studio/videoInputs'
 
 /* Canvas editing is shared by demo and live workspaces. Only demo mode runs
@@ -81,7 +81,7 @@ export const useStudioStore = defineStore('studio', () => {
   }
   function referenceLimit(draft: Draft) {
     const caps = capabilitiesForModel(generationCapabilities.value, draft)
-    return workspace.live ? (draft.mode === 'image' ? caps.maxImageReferences : caps.maxVideoReferences) : draft.mode === 'image' ? 6 : videoModel(draft).maxReferences
+    return workspace.live ? (draft.mode === 'image' ? caps.maxImageReferences : caps.maxVideoReferences) : draft.mode === 'image' ? imageModel(draft).maxReferences : videoModel(draft).maxReferences
   }
   function generatorInputState(projectId: string, generatorId: string, edges?: CanvasEdge[]) {
     const target = project(projectId)
@@ -190,7 +190,7 @@ export const useStudioStore = defineStore('studio', () => {
     if (generations.value.some((job) => job.projectId === projectId && job.generatorId === generatorId && job.takes.some((take) => take.status === 'unknown')))
       return 'A previous provider outcome is unconfirmed. Check its status before starting another generation.'
     if (activeCount(projectId, generatorId)) return 'Generation in progress'
-    if (!(draft.mode === 'image' ? [caps.imageModel] : caps.videoModels).includes(draft.modelId)) return 'Choose a supported model.'
+    if (!(draft.mode === 'image' ? imageModelIds(caps) : caps.videoModels).includes(draft.modelId)) return 'Choose a supported model.'
     if (!caps.aspects.includes(draft.aspect) || !caps.counts.includes(draft.count)) return 'Choose a supported format and output count.'
     if (draft.trial && !caps.trial) return 'Trial generation is unavailable. Turn off trial to continue.'
     if (draft.mode === 'video' && draft.sound !== undefined && !caps.sound) return 'This model does not support a sound choice. Select the model again to use its default.'
@@ -1203,7 +1203,7 @@ export const useStudioStore = defineStore('studio', () => {
       }
 
     const limit =
-      generator.draft.mode === 'image' ? 6 : videoModel(generator.draft).maxReferences
+      generator.draft.mode === 'image' ? imageModel(generator.draft).maxReferences : videoModel(generator.draft).maxReferences
     if (generatorInputState(projectId, generatorId).count > limit)
       return {
         ok: false,

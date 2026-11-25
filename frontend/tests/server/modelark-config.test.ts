@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { generationCapabilities, generationConfig, modelArkModelConfig } from '../../server/services/generation/config'
-import { MODELARK_BASE_URL, MODELARK_VIDEO_MODELS } from '../../server/services/generation/modelark-models'
-import { capabilitiesForModel, normalizeModelDraft } from '../../app/entities/studio/generation'
-import { defaultDraft, LIVE_VIDEO_MODELS } from '../../app/entities/studio/catalog'
+import { MODELARK_BASE_URL, MODELARK_IMAGE_MODELS, MODELARK_VIDEO_MODELS } from '../../server/services/generation/modelark-models'
+import { capabilitiesForModel, imageModelIds, normalizeModelDraft } from '../../app/entities/studio/generation'
+import { defaultDraft, LIVE_IMAGE_MODELS, LIVE_VIDEO_MODELS } from '../../app/entities/studio/catalog'
 
 const ENV_KEYS = ['ARK_API_KEY', 'ARK_BASE_URL', 'ARK_IMAGE_MODEL', 'ARK_VIDEO_MODEL',
-  'VELA_GENERATION_ENABLED', 'VELA_VOPLICA_ENABLED', 'VOPLICA_API_KEY', ...MODELARK_VIDEO_MODELS.map(model => model.env)]
+  'VELA_GENERATION_ENABLED', 'VELA_VOPLICA_ENABLED', 'VOPLICA_API_KEY', ...MODELARK_IMAGE_MODELS.map(model => model.env), ...MODELARK_VIDEO_MODELS.map(model => model.env)]
 
 function withConfiguredArk(run: () => void) {
   const saved = Object.fromEntries(ENV_KEYS.map(key => [key, process.env[key]]))
@@ -22,6 +22,39 @@ function withConfiguredArk(run: () => void) {
     }
   }
 }
+
+test('each image model has independent routing, supported settings, and a backward-compatible capability list', () => withConfiguredArk(() => {
+  const capabilities = generationCapabilities()
+  assert.equal(capabilities.imageModel, 'seedream-5-pro')
+  assert.deepEqual(imageModelIds(capabilities), ['seedream-5-pro', 'seedream-5-5', 'seedream-5-flash'])
+  assert.deepEqual(imageModelIds({ imageModel: 'legacy-image' }), ['legacy-image'])
+  assert.deepEqual(LIVE_IMAGE_MODELS.map(model => model.value), imageModelIds(capabilities))
+  for (const model of MODELARK_IMAGE_MODELS) {
+    const config = modelArkModelConfig(model.id)!
+    assert.equal(config.providerModel, model.providerModel)
+    assert.equal(config.enabled, true)
+    const selected = capabilitiesForModel(capabilities, { modelId: model.id })
+    assert.deepEqual(selected.imageQualities, ['1k', '2k'])
+    assert.equal(selected.maxImageReferences, model.id === 'seedream-5-pro' ? 6 : 10)
+    const draft = { ...defaultDraft(), modelId: model.id, imageQuality: '2k' as const, prompt: 'Keep @subject', referenceId: 'subject' }
+    assert.deepEqual(normalizeModelDraft(draft, capabilities), draft)
+    for (const invalid of ['', ' ', 'unknown', 'dola-seedream-5-0-lite-260128', 'ep-']) {
+      process.env[model.env] = invalid
+      assert.equal(modelArkModelConfig(model.id)?.enabled, false)
+      for (const other of MODELARK_IMAGE_MODELS.filter(item => item.id !== model.id)) assert.equal(modelArkModelConfig(other.id)?.enabled, true)
+    }
+    process.env[model.env] = `ep-synthetic-${model.id}`
+    assert.equal(modelArkModelConfig(model.id)?.providerModel, `ep-synthetic-${model.id}`)
+    delete process.env[model.env]
+  }
+  process.env.ARK_IMAGE_MODEL = 'ep-legacy-pro'
+  assert.equal(generationConfig().imageModel, 'ep-legacy-pro')
+  process.env.ARK_SEEDREAM_5_PRO_MODEL = 'ep-explicit-pro'
+  assert.equal(generationConfig().imageModel, 'ep-explicit-pro')
+  process.env.ARK_SEEDREAM_5_PRO_MODEL = ''
+  assert.equal(modelArkModelConfig('seedream-5-pro')?.enabled, false)
+  assert.equal(modelArkModelConfig('seedream-5-5')?.enabled, true)
+}))
 
 test('each Seedance model selects its own provider ID and publishes its own live limits', () => withConfiguredArk(() => {
   const config = generationConfig()
@@ -92,10 +125,10 @@ test('only trusted credentials enable new submissions; disabling models preserve
   assert.match(capabilitiesForModel(generationCapabilities(), { modelId: 'seedance-2-0' }).reason!, /paused/)
   process.env.VELA_GENERATION_ENABLED = 'true'
   process.env.ARK_IMAGE_MODEL = ''
-  for (const model of MODELARK_VIDEO_MODELS) process.env[model.env] = ''
+  for (const model of [...MODELARK_IMAGE_MODELS, ...MODELARK_VIDEO_MODELS]) process.env[model.env] = ''
   assert.equal(generationConfig().modelArkConfigured, true, 'accepted tasks can still be polled after new submissions are disabled')
   assert.equal(generationConfig().modelArkEnabled, false)
-  for (const key of ['ARK_IMAGE_MODEL', ...MODELARK_VIDEO_MODELS.map(model => model.env)]) delete process.env[key]
+  for (const key of ['ARK_IMAGE_MODEL', ...MODELARK_IMAGE_MODELS.map(model => model.env), ...MODELARK_VIDEO_MODELS.map(model => model.env)]) delete process.env[key]
   for (const base of ['https://untrusted.example/api/v3', `${MODELARK_BASE_URL}.evil.example`, 'http://ark.ap-southeast.bytepluses.com/api/v3']) {
     process.env.ARK_BASE_URL = base
     const config = generationConfig()

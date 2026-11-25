@@ -1,10 +1,12 @@
 import type { Aspect, Draft, ImageQuality, VideoQuality } from './types'
+import { IMAGE_MODELS } from './catalog'
 import { SEEDANCE_VIDEO_MODELS } from './videoInputs'
 
 export interface GenerationCapabilities {
   enabled: boolean
   reason: string | null
   imageModel: string
+  imageModels?: string[]
   videoModels: string[]
   imageQualities: ImageQuality[]
   videoQualities: VideoQuality[]
@@ -24,6 +26,11 @@ export interface GenerationCapabilities {
 /** The selected model owns its availability and limits, including character support. */
 export function capabilitiesForModel(capabilities: GenerationCapabilities, draft: Pick<Draft, 'modelId'>): GenerationCapabilities {
   return { ...capabilities, ...capabilities.modelSettings?.[draft.modelId] }
+}
+
+/** Older capability responses expose only the default image model. */
+export function imageModelIds(capabilities: Pick<GenerationCapabilities, 'imageModel' | 'imageModels'>): string[] {
+  return capabilities.imageModels ?? [capabilities.imageModel]
 }
 
 /** Keep Seedance as its existing default; prefer Eros when only Voplica is available. */
@@ -65,14 +72,15 @@ export function characterVideoBlocked(capabilities: GenerationCapabilities): str
 export const GENERATION_UNCONFIGURED: GenerationCapabilities = {
   enabled: false,
   reason: 'Generation is not connected yet.',
-  imageModel: 'seedream-5-pro', videoModels: ['seedance-2-5'],
+  imageModel: 'seedream-5-pro', imageModels: IMAGE_MODELS.map(model => model.value), videoModels: ['seedance-2-5'],
   imageQualities: ['1k', '2k'], videoQualities: ['480p', '720p'],
   aspects: ['1:1', '16:9', '9:16'], counts: [1, 2, 3, 4],
   videoDuration: { min: 4, max: 30, step: 1 },
   referenceModes: ['images', 'start-end'], maxImageReferences: 6, maxVideoReferences: 15,
   trial: false, characterVideo: false,
   sound: false, mixedFrames: false,
-  modelSettings: Object.fromEntries([...SEEDANCE_VIDEO_MODELS].map(id => [id, { sound: true, mixedFrames: true }])),
+  modelSettings: { ...Object.fromEntries(IMAGE_MODELS.map(model => [model.value, { maxImageReferences: model.maxReferences }])),
+    ...Object.fromEntries([...SEEDANCE_VIDEO_MODELS].map(id => [id, { sound: true, mixedFrames: true }])) },
 }
 
 export const CHARACTER_VIDEO_REASON = 'Character photos cannot be used directly for BytePlus video. Separate identity authorization is required and is not available in Vela yet; reviewing photos here does not provide it.'
