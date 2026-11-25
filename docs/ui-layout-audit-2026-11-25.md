@@ -27,17 +27,42 @@ The existing palette, typography, authentication, API, billing policy and genera
 - Independent source review found no actionable issue in the measured-bounds lifecycle, billing scroll containers or shared sidebar/control reflow.
 - Reviewed source was synchronized into the running checkout and the isolated demo after checking for concurrent changes. No backend, database or provider configuration was changed; no paid generation, purchase, credential or acceptance was submitted.
 
-## Visual acceptance still pending
+## Native product follow-up
 
-The isolated browser reports `The browser access host is unavailable`. Native Chrome control was repeatedly interrupted by active-window changes. A quiet Chrome testing window was requested; it has not yet been provided. Do not label the whole product or mobile layouts visually verified.
+The user provided a quiet Chrome window and clarified that the main product is the priority. Native control still encountered intermittent active-window changes; Safari provided a stable fallback for the isolated demo. Chrome subsequently allowed the narrow-screen checks. No browser security or profile settings were changed.
 
-Remaining visual checks on the final source:
+Additional defects reproduced and fixed:
 
-1. Full admin filter text and selection menu; short-height sidebar/footer after duplicate-action removal.
-2. Both themes and languages at 320, 390, 768 and desktop CSS widths: account cards/details, dialogs, connections and Help captions.
-3. Billing/checkout bottom content and recovery on a short viewport; no purchase submission required.
-4. Character steps/photo/sheet actions; media and crop dialog footers; generator recovery and format labels.
-5. Group and minimap geometry after a locale change and a card-height change, including zoomed canvases.
-6. Landing walkthrough step 2 and Clerk footer at narrow widths; no account creation or legal acceptance required.
+- The Ukrainian sound button squeezed the video model picker until `Seedance 2.5` became `Seedance …`. Sound now has a separate row; the model selector keeps the available width and can wrap long names. Both `Seedance 2.5` and `Seedance 2.5 Flash` were rechecked with sound on/off.
+- Billing, checkout, generator quotes and the demo header still used English numeric formatting. They now follow the selected locale. System activity labels are translated by their ledger kind; administrator reasons and unknown labels remain literal user content. Stored amounts and billing policy are unchanged.
+- The Characters tabs `All characters` and `Drafts` were still English. Both now have Ukrainian dictionary entries.
+
+Observed native coverage on the final layout:
+
+| Surface | Evidence |
+| --- | --- |
+| Studio, desktop Safari | Dark English and light Ukrainian; three image model choices; keyboard selection of Flash; expanded prompt; Clear then Cmd+Z restored the original user prompt. |
+| Mock generation | Isolated demo only: two image outputs deducted 64 demo tokens; continuing an image into a video node with a starting image produced two mock video outputs, deducted 4,854 demo tokens, and opened a playable result preview. Closing returned focus to the canvas. This validates the UI flow, not provider output quality. |
+| Canvas geometry | Cmd+G grouped the selected frame-reference/video-generator pair. The group enclosed the full tall card. Fit reduced the viewport from 87% to 53%; minimap showed the seven nodes. The minimap was then closed. |
+| Updated model row | Full `Seedance 2.5` and `Seedance 2.5 Flash` names visible. Sound toggled off; dark-theme controls, group outline and quote remained legible. Quote and demo balance showed Ukrainian separators. |
+| Characters | Empty state, draft creation, name/tag editing and transition to the face-photo stage. Required portrait blocks the next action. Body/sheet upload was not repeated in this pass. |
+| Library and Favorites | Seeded image cards, captions, favorite state and preview/download controls inspected in light Ukrainian. |
+| Studio, Chrome 320×652 | Collapsed sidebar; expanded prompt fits with visible title, Close and Done; all three model choices and their descriptions fit in the menu. Canvas overview is necessarily small at 25%; this is not a claim of complete touch-device usability. |
+| Billing, live Chrome | Narrow page can scroll to the final ledger note. After the fix, balance `10 500`, packs `25 000`, Ukrainian currency formatting and `Тестова купівля · 10 000 токенів` were observed in the real signed-in test account. No purchase was submitted. |
+| Original reported screenshots | Full account filter visible at desktop and 320px; sidebar label no longer overlaps tokens; narrow account cards retain every field. The grant dialog was inspected and cancelled without submitting anything. |
+
+Integrated Studio and mounted locale checks, Nuxt typecheck and build passed after combining model-row and amount-formatting changes. Mounted locale tests switch EN→UK→EN through actual billing, pending/paid checkout, generator quote and project-header components; they assert exact preservation of custom notes and numeric wallet data. The final two dictionary additions passed the locale suite again. Logs: `/tmp/vela-native-{test-locale,test-studio,typecheck,build}.log` and `/tmp/vela-native-final-locale.log`.
+
+Chrome device emulation was turned off and DevTools closed. The signed-in local Studio was left open. Safari retains only the isolated demo changes (mock jobs and a draft character). No production/backend configuration, credentials, legal acceptance or paid provider calls changed.
+
+## Remaining visual coverage
+
+The isolated browser host remains unavailable. Native checks above cover specific screens and sizes; they do not establish full product acceptance. Still not repeated on the final source:
+
+1. A complete 390px/768px and short-height matrix across both languages and themes, including checkout and connections/Help.
+2. Character face/body upload, completed sheet and versioned character-output picker after the latest reflow.
+3. Crop/save/recovery dialog and failed-generation actions at narrow sizes (covered by mounted tests, not this native pass).
+4. Narrow landing walkthrough and actual Clerk registration/terms layout. No new account or legal acceptance was submitted.
+5. Touch gestures and a genuinely comfortable phone canvas workflow; a readable popup alone does not prove that workflow.
 
 Local previews: live `http://127.0.0.1:3457/studio`; isolated no-secrets demo `http://127.0.0.1:3458/studio`. Changes remain local.
