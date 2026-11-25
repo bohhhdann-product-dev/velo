@@ -1058,6 +1058,6 @@ export const uk: Record<string, string> = {
   "Unblocked account": "Обліковий запис розблоковано",
   "Account settings unchanged": "Налаштування облікового запису не змінено",
   "18+ content enabled": "Контент 18+ дозволено",
-  "18+ content disabled": "Контент 18+ вимкнено"
+  "18+ content disabled": "Контент 18+ вимкнено",
   'Demo tokens reset': 'Тестові токени відновлено',
 }
