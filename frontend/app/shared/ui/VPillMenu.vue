@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="T extends string | number">
 import {
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuTrigger,
 } from 'reka-ui'
@@ -17,6 +18,11 @@ const props = defineProps<{
 }>()
 
 const model = defineModel<T>({ required: true })
+
+function selectOption(value: unknown) {
+  const option = props.options.find((option) => option.value === value)
+  if (option && !option.disabled) model.value = option.value
+}
 
 const current = computed(
   () =>
@@ -43,18 +49,24 @@ const current = computed(
         class="vela-parameter-menu"
         @pointerdown.stop @wheel.stop
       >
-        <DropdownMenuItem
-          v-for="option in options"
-          :key="String(option.value)"
-          :disabled="option.disabled"
-          :title="option.reason ? t(option.reason) : undefined"
-          class="parameter-option"
-          :data-selected="model === option.value || undefined"
-          @select="model = option.value"
+        <DropdownMenuRadioGroup
+          :model-value="model"
+          :aria-label="label ? t(label) : undefined"
+          @update:model-value="selectOption"
         >
-          {{ t(option.label) }}
-          <span class="parameter-check"><Check v-if="model === option.value" :size="14" /></span>
-        </DropdownMenuItem>
+          <DropdownMenuRadioItem
+            v-for="option in options"
+            :key="String(option.value)"
+            :value="option.value"
+            :disabled="option.disabled"
+            :title="option.reason ? t(option.reason) : undefined"
+            class="parameter-option"
+            :data-selected="model === option.value || undefined"
+          >
+            {{ t(option.label) }}
+            <span class="parameter-check" aria-hidden="true"><Check v-if="model === option.value" :size="14" /></span>
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
