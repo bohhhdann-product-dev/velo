@@ -132,9 +132,6 @@ async function removeProject(id: string) {
             <Trash2 class="size-3.5" />
           </button>
         </div>
-        <button class="new-project sidebar-label" :disabled="pending" @click="newProject">
-          <Plus class="size-4" /> {{ t('New project') }}
-        </button>
       </div>
       <div class="sidebar-bottom">
         <NuxtLink v-if="billing.wallet?.isAdmin" to="/vl-admin-panel" class="nav-item" :title="t('Admin panel')">

@@ -447,18 +447,6 @@ a {
 .project-link:focus-within .project-delete {
   opacity: 1;
 }
-.new-project {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  gap: 8px;
-  margin: 14px 8px;
-  color: var(--ink-3);
-  font-size: 12px;
-}
-.new-project:hover {
-  color: var(--ink);
-}
 .sidebar-bottom {
   margin-top: auto;
   padding-top: 16px;
@@ -1194,6 +1182,7 @@ kbd {
   .project-breadcrumb {
     display: none;
   }
+  .project-breadcrumb + svg { display: none; }
 }
 @media (max-width: 600px) {
   .project-header:has(.save-status[role='alert']) {
