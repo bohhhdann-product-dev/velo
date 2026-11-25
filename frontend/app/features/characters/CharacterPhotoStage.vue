@@ -272,4 +272,13 @@ onBeforeUnmount(() => emit('busy', false))
     flex-wrap: wrap;
   }
 }
+.photo-workspace, .character-preview { min-width: 0; }
+.preview-heading { gap: 12px; flex-wrap: wrap; }
+.preview-caption { align-items: flex-start; flex-wrap: wrap; gap: 4px 16px; overflow-wrap: anywhere; }
+.preview-caption > * { min-width: 0; max-width: 100%; }
+.portrait-placeholder { padding: 16px; text-align: center; }
+.approved-face img, .approved-face > svg, .approved-note > svg { flex-shrink: 0; }
+.approved-face div { min-width: 0; overflow-wrap: anywhere; }
+.stage-actions { flex-wrap: wrap; }
+
 </style>

@@ -56,7 +56,7 @@ function openViewer(entry: { take: Take; generation: Generation }) {
     <div v-if="favoriteCount" class="collection-grid">
       <article v-for="item in favoriteAssets" :key="item.id" class="library-card">
         <div class="library-media">
-          <video v-if="item.mediaType === 'video'" :src="item.url" :poster="item.posterUrl ?? undefined" controls preload="metadata" :aria-label="item.name" />
+          <video v-if="item.mediaType === 'video'" :src="item.url" :poster="item.posterUrl ?? undefined" controls preload="metadata" :aria-label="item.name" class="size-full object-cover" />
           <img v-else :src="item.url" :alt="item.name" loading="lazy" />
           <AssetFavoriteButton :id="item.id" :favorite="item.favorite" />
         </div>

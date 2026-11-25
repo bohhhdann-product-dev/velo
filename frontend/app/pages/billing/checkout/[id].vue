@@ -99,4 +99,9 @@ async function confirm() {
 .checkout-card .checkout-caption { font-size: 12px; margin-top: 18px; }
 .checkout-card .checkout-error { color: var(--danger); margin-top: 18px; }
 .checkout-loading { color: var(--ink-2); font-size: 14px; padding: 32px 0; }
+.checkout-page { height: 100%; overflow-y: auto; }
+.checkout-summary > div, .checkout-total { flex-wrap: wrap; gap: 8px 20px; }
+.checkout-summary dd, .checkout-total strong { margin-left: auto; max-width: 100%; overflow-wrap: anywhere; }
+.checkout-primary, .checkout-error { overflow-wrap: anywhere; text-align: center; }
+
 </style>

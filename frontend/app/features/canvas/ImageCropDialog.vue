@@ -175,4 +175,12 @@ async function save() {
 button:disabled, fieldset:disabled { opacity: 0.5; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 560px) { .crop-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.crop-presets, .crop-footer { flex-wrap: wrap; }
+.crop-fields label, .crop-fields input { min-width: 0; }
+.crop-fields label { align-content: start; }
+.crop-footer button { max-width: 100%; overflow-wrap: anywhere; }
+.crop-discard { display: flex; flex-wrap: wrap; gap: 8px; }
+.crop-discard p { flex-basis: 100%; margin-bottom: 2px; }
+.crop-error { overflow-wrap: anywhere; }
+
 </style>

@@ -512,4 +512,14 @@ function saved() {
     padding: 24px;
   }
 }
+/* User names and translated step labels must not set the page width. */
+.character-title-row { flex-wrap: wrap; }
+.character-title-row > div, .identity-form, .identity-outline { min-width: 0; }
+.character-title-row h1 { overflow-wrap: anywhere; }
+.character-back > svg, .character-status i, .identity-outline-step > svg { flex-shrink: 0; }
+.character-steps { flex-wrap: wrap; row-gap: 12px; }
+.character-steps button { text-align: left; }
+.character-steps button > span { flex-shrink: 0; }
+.identity-outline-step div { min-width: 0; overflow-wrap: anywhere; }
+
 </style>

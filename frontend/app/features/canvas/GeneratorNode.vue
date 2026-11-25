@@ -342,7 +342,7 @@ const blocked = computed(() => {
       >
         <Play class="size-3.5" /> {{ submission?.status === 'unconfirmed' ? t('Check request') : submission?.status === 'submitting' ? t('Submitting…') : activeTakes ? t('Creating…') : t('Generate') }}
       </button>
-      <button v-if="submission?.status === 'expired'" class="text-xs underline" @click="reloadCanvas">{{ t('Reload saved canvas') }}</button>
+      <button v-if="submission?.status === 'expired'" class="generation-reload text-xs underline" @click="reloadCanvas">{{ t('Reload saved canvas') }}</button>
     </div>
     <template #ports>
       <button
@@ -384,4 +384,17 @@ const blocked = computed(() => {
 .generation-price strong { font-weight: 500; font-variant-numeric: tabular-nums; }
 .generation-price p { color: var(--ink-2); font-size: 11px; line-height: 1.5; margin: 6px 0 0; }
 .generation-buy { display: block; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; margin-top: 8px; line-height: 1.5; }
+/* Text can grow without hiding a recovery action or its reason. */
+.fixed-parameter { height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.generator-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; height: auto; min-height: 60px; }
+.generation-note { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; text-overflow: clip; }
+.generate-button { white-space: nowrap; }
+.generate-button > svg, .sound-toggle > svg { flex-shrink: 0; }
+.generation-reload { grid-column: 1 / -1; justify-self: start; padding-block: 4px; text-align: left; overflow-wrap: anywhere; }
+.generation-price > div { flex-wrap: wrap; gap: 4px 12px; }
+.generation-price strong { margin-left: auto; }
+.frame-thumbnail { flex-shrink: 0; }
+.frame-picker { min-width: 0; }
+.frame-picker > span:last-child { min-width: 0; }
+
 </style>

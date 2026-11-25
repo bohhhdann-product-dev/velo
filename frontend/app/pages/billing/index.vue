@@ -117,4 +117,18 @@ function dateLabel(value: number) {
 .billing-error { margin-top: 14px; font-size: 13px; color: var(--danger); }
 @media (max-width: 850px) { .token-packs { grid-template-columns: 1fr; } .token-pack { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; } .token-pack > svg { display: none; } .token-pack h3 { font-size: 22px; } .pack-price { margin: 0; text-align: right; } .token-pack button { grid-column: 1 / -1; margin-top: 8px; } }
 @media (max-width: 520px) { .billing-heading { flex-direction: column; gap: 20px; } .wallet-summary { text-align: left; } .activity-list strong small { display: block; text-align: right; } }
+/* The studio shell clips overflow; billing owns its vertical scrolling. */
+.billing-page { height: 100%; overflow-y: auto; }
+.billing-heading > div, .token-pack { min-width: 0; }
+.wallet-summary strong, .token-pack h3 { white-space: normal; overflow-wrap: anywhere; }
+.activity-list li { flex-wrap: wrap; gap: 8px 18px; }
+.activity-list li > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.activity-list strong { max-width: 100%; margin-left: auto; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+.billing-error, .billing-message { overflow-wrap: anywhere; }
+@media (max-width: 850px) { .token-pack { grid-template-columns: minmax(0, 1fr) auto; } }
+@media (max-width: 420px) {
+  .token-pack { grid-template-columns: minmax(0, 1fr); }
+  .pack-price { text-align: left; }
+}
+
 </style>

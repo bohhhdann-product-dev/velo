@@ -101,7 +101,8 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
         <!-- failed -->
         <div
           v-else-if="take.status === 'failed' || take.status === 'unknown'"
-          class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-3 text-center"
+          class="take-failure absolute inset-0 flex flex-col items-center gap-2.5 p-3 text-center"
+          tabindex="0" @pointerdown.stop @keydown.stop @wheel.stop
         >
           <span class="text-[11px] leading-snug text-ink-2">{{
             t(take.errorMessage ?? (take.status === 'unknown' ? t('Provider outcome unconfirmed. No automatic resubmission.') : t('Generation failed.')))
@@ -253,4 +254,9 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
     pointer-events: auto;
   }
 }
+.take-actions { flex-wrap: wrap; }
+.take-action { flex-shrink: 0; }
+.take-failure { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.take-failure > * { flex-shrink: 0; max-width: 100%; }
+
 </style>

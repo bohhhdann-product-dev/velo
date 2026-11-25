@@ -209,4 +209,12 @@ function drop(event: DragEvent) {
   padding: 8px 10px;
   font-size: 11px;
 }
+.photo-pick > span:not(.replace-photo):not(.photo-loading), .photo-pick > small { max-width: 100%; padding-inline: 8px; overflow-wrap: anywhere; text-align: center; }
+.photo-caption { gap: 6px; padding-block: 4px; }
+.photo-caption > span { min-width: 0; overflow-wrap: anywhere; }
+.photo-caption button { flex-shrink: 0; }
+.replace-photo { max-width: calc(100% - 12px); font-size: 11px; }
+.replace-photo > svg { flex-shrink: 0; }
+.photo-error { overflow-wrap: anywhere; }
+
 </style>

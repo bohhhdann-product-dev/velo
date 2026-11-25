@@ -409,4 +409,16 @@ async function remove(id: string) {
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
   }
 }
+.characters-heading > div, .characters-toolbar, .character-search { min-width: 0; }
+.characters-toolbar > div { flex-wrap: wrap; }
+.character-search { max-width: 100%; }
+.character-search input { min-width: 0; max-width: 100%; }
+.character-search > svg { flex-shrink: 0; }
+.character-card-name span { overflow-wrap: anywhere; }
+.character-card-actions > :first-child { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.character-card-actions > :last-child, .character-card-actions svg { flex-shrink: 0; }
+.empty-identity-art { max-width: 100%; }
+.empty-identity-art > div:nth-child(2) { left: calc(50% - 51px); }
+@media (max-width: 700px) { .characters-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); } }
+
 </style>

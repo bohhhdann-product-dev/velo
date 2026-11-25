@@ -28,6 +28,7 @@ import TakeNode from './TakeNode.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
 import { useCanvasViewport } from './composables/useCanvasViewport'
 import { useCanvasSelection } from './composables/useCanvasSelection'
+import { useCanvasNodeBounds } from './composables/useCanvasNodeBounds'
 import type { CanvasNode, Mode } from '~/entities/studio/types'
 import {
   ZOOM_MAX,
@@ -53,6 +54,7 @@ const project = computed(() => studio.project(props.projectId)!)
 const container = ref<HTMLElement | null>(null)
 const layer = ref<HTMLElement | null>(null)
 const nodeElements = new Map<string, HTMLElement>()
+const { register: observeNodeElement, sizeOf: measuredSize } = useCanvasNodeBounds(() => view.scale)
 function aspect(node: CanvasNode) {
   return node.type === 'take'
     ? studio.findTake(node.takeId)?.generation.draft.aspect
@@ -68,6 +70,16 @@ function nodeRect(node: CanvasNode): Bounds {
     h: (size ? size.height / view.scale : nodeSize(node, aspect(node)).h) + 34,
   }
 }
+// Selection updates use observed sizes; explicit fit/resize reads fresh layout.
+function selectionRect(node: CanvasNode): Bounds {
+  const size = measuredSize(node.id) ?? nodeSize(node, aspect(node))
+  return {
+    x: node.x,
+    y: node.y - 34,
+    w: size.w,
+    h: size.h + 34,
+  }
+}
 const {
   view,
   visibleBounds,
@@ -81,10 +93,7 @@ const {
   onWheel,
 } = useCanvasViewport(project, container, layer, () => project.value?.nodes.map(nodeRect) ?? [])
 const { selectedIds, selectedNodes, selectedEdge, groups, unitOf, select, pick } =
-  useCanvasSelection(project, (node) => {
-    const size = nodeSize(node, aspect(node))
-    return { x: node.x, y: node.y - 34, w: size.w, h: size.h + 34 }
-  })
+  useCanvasSelection(project, selectionRect)
 const tool = shallowRef<'select' | 'pan'>('select')
 const spaceDown = shallowRef(false)
 const zoomMenu = shallowRef(false)
@@ -97,7 +106,7 @@ const minimapNodes = computed(() =>
     id: node.id,
     x: node.x,
     y: node.y,
-    ...nodeSize(node, aspect(node)),
+    ...(measuredSize(node.id) ?? nodeSize(node, aspect(node))),
     url: studio.sourceMedia(props.projectId, node.id)?.url,
     selected: selectedIds.value.has(node.id),
   })),
@@ -320,7 +329,7 @@ function onPointerMove(event: PointerEvent) {
       ...new Set([
         ...active.initial,
         ...project.value.nodes
-          .filter((n) => intersects(marquee.value!, nodeRect(n)))
+          .filter((n) => intersects(marquee.value!, selectionRect(n)))
           .flatMap((n) => unitOf(n.id)),
       ]),
     ])
@@ -694,6 +703,7 @@ onBeforeUnmount(() => {
           (el) => {
             if (el) nodeElements.set(node.id, el as HTMLElement)
             else nodeElements.delete(node.id)
+            observeNodeElement(node.id, el as HTMLElement | null)
           }
         "
         class="absolute"

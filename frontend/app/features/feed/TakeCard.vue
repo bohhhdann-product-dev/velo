@@ -37,7 +37,8 @@ const previewUrl = computed(() => (isVideo.value ? props.take.posterUrl : props.
     <!-- failed -->
     <div
       v-else-if="take.status === 'failed' || take.status === 'unknown'"
-      class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center"
+      class="take-failure absolute inset-0 flex flex-col items-center gap-3 p-4 text-center"
+      tabindex="0"
     >
       <span class="text-[12px] text-ink-2">{{ t(take.errorMessage ?? (take.status === 'unknown' ? t('Provider outcome unconfirmed. No automatic resubmission.') : t('Generation failed.'))) }}</span>
       <button
@@ -94,3 +95,9 @@ const previewUrl = computed(() => (isVideo.value ? props.take.posterUrl : props.
     </template>
   </div>
 </template>
+
+<style scoped>
+.take-failure { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.take-failure > * { flex-shrink: 0; max-width: 100%; }
+
+</style>

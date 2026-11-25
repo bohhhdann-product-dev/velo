@@ -81,4 +81,6 @@ const outputs = computed<CharacterOutput[]>(() => {
 .video-badge { position: absolute; bottom: 8px; left: 8px; display: flex; align-items: center; gap: 4px; background: rgb(0 0 0 / 65%); color: white; padding: 4px 7px; border-radius: 12px; font-size: 10px; }
 .retry { text-decoration: underline; margin-left: 8px; }
 @media (max-width: 480px) { .outputs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.character-outputs h2 { overflow-wrap: anywhere; }
+
 </style>

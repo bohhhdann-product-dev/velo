@@ -377,4 +377,12 @@ async function save() {
     grid-template-columns: 1fr;
   }
 }
+.sheet-heading p, .sheet-identity { overflow-wrap: anywhere; }
+.sheet-canvas, .sheet-details, .sheet-identity > div { min-width: 0; }
+.sheet-identity img, .sheet-source svg, .sheet-source button { flex-shrink: 0; }
+.sheet-source span { min-width: 0; }
+.sheet-caption { flex-wrap: wrap; gap: 2px 10px; padding-block: 8px; }
+.sheet-caption a { margin-left: auto; flex-shrink: 0; }
+@media (max-width: 900px) { .sheet-layout { grid-template-columns: minmax(0, 1fr); } }
+
 </style>

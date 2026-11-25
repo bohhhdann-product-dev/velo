@@ -244,4 +244,8 @@ watch(expanded, (open) => {
 .prompt-done:hover {
   background: var(--sage-button-hover, #cee3d3);
 }
+.prompt-dialog-footer { flex-wrap: wrap; }
+.prompt-dialog-footer > span { flex: 1 1 180px; }
+.prompt-done { flex-shrink: 0; margin-left: auto; }
+
 </style>
