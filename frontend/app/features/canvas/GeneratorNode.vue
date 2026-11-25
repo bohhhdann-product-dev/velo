@@ -376,7 +376,8 @@ const blocked = computed(() => {
 </template>
 
 <style scoped>
-.sound-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.generator-model { display: grid; grid-template-columns: auto minmax(0, 1fr); height: auto; min-height: 54px; gap: 8px 12px; padding: 10px 16px; }
+.sound-toggle { grid-column: 1 / -1; justify-self: end; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .sound-toggle:hover { color: var(--ink); border-color: var(--line-strong); }
 .generation-price { padding: 12px 16px; border-top: 1px solid var(--line); }
 .generation-price > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; }

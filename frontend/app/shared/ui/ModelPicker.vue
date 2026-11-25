@@ -48,9 +48,9 @@ const descriptions: Record<string, string> = {
 </template>
 
 <style scoped>
-.model-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: 32px; padding-inline: 10px; }
+.model-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; height: auto; min-height: 32px; padding: 6px 10px; }
 .model-trigger[data-state='open'] { border-color: var(--ink-3); background: var(--surface-2); }
-.model-current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-current { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .model-trigger > svg { flex-shrink: 0; color: var(--ink-3); }
 :global(.vela-model-menu) { z-index: 110; width: max(288px, var(--reka-select-trigger-width)); max-width: min(360px, calc(100vw - 24px)); max-height: min(416px, var(--reka-select-content-available-height)); overflow: hidden; padding: 5px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); transform-origin: var(--reka-select-content-transform-origin); }
 .model-viewport { max-height: inherit; }
