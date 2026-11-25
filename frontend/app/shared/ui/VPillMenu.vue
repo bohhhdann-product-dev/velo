@@ -7,6 +7,8 @@ import {
   DropdownMenuTrigger,
 } from 'reka-ui'
 import { Check, ChevronDown } from 'lucide-vue-next'
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t } = useLocale()
 
 const props = defineProps<{
   /** short name shown before the value, e.g. "Aspect" */
@@ -28,28 +30,41 @@ const current = computed(
   <DropdownMenuRoot>
     <DropdownMenuTrigger
       class="parameter-select"
-      :aria-label="label ? `${label}: ${current}` : current"
+      :aria-label="label ? `${t(label)}: ${t(current)}` : t(current)"
     >
-      {{ current }}
+      {{ t(current) }}
       <ChevronDown class="size-3.5 text-ink-3" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
-        :side-offset="6"
-        class="z-50 min-w-40 rounded-(--radius-md) bg-surface border border-line shadow-float p-1.5 vela-rise"
+        :side-offset="5"
+        align="start"
+        :collision-padding="12"
+        class="parameter-menu"
+        @pointerdown.stop @wheel.stop
       >
         <DropdownMenuItem
           v-for="option in options"
           :key="String(option.value)"
           :disabled="option.disabled"
-          :title="option.reason"
-          class="flex items-center justify-between gap-3 rounded-(--radius-xs) px-3 py-2 text-[13px] cursor-pointer outline-none data-highlighted:bg-surface-2 data-disabled:opacity-40 data-disabled:cursor-not-allowed"
+          :title="option.reason ? t(option.reason) : undefined"
+          class="parameter-option"
+          :data-selected="model === option.value || undefined"
           @select="model = option.value"
         >
-          {{ option.label }}
-          <Check v-if="model === option.value" class="size-3.5 text-accent" />
+          {{ t(option.label) }}
+          <span class="parameter-check"><Check v-if="model === option.value" :size="14" /></span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
 </template>
+
+<style scoped>
+.parameter-menu { z-index: 110; min-width: max(148px, var(--reka-dropdown-menu-trigger-width)); max-width: calc(100vw - 24px); max-height: var(--reka-dropdown-menu-content-available-height); overflow-y: auto; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-float); }
+.parameter-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; padding: 7px 10px; border-radius: 6px; font-size: 12px; line-height: 1.4; cursor: pointer; outline: none; }
+.parameter-option[data-selected] { background: var(--accent-soft); }
+.parameter-option[data-highlighted] { background: var(--surface-2); }
+.parameter-option[data-disabled] { opacity: .45; cursor: not-allowed; }
+.parameter-check { display: inline-flex; width: 14px; flex-shrink: 0; color: var(--accent); }
+</style>

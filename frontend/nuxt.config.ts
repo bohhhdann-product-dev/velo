@@ -7,7 +7,7 @@ export default defineNuxtConfig({
   ssr: true,
   // Public content is readable before JavaScript; the editor keeps its client-only lifecycle.
   routeRules: {
-    '/': { prerender: true },
+    '/': { ssr: true },
     '/help': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/help/**': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/legal': { ssr: true, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
@@ -85,7 +85,9 @@ export default defineNuxtConfig({
           content: 'Create images and video with AI. Simply.',
         },
       ],
-      htmlAttrs: { lang: 'en' },
+      htmlAttrs: { lang: 'en', 'data-theme': 'dark' },
+      // Client-only workspace routes still apply saved appearance before paint.
+      script: [{ key: 'vela-preferences', innerHTML: `(function(){var c=document.cookie;var t=c.match(/(?:^|; )vela-theme=(dark|light)(?:;|$)/);var l=c.match(/(?:^|; )vela-locale=(en|uk)(?:;|$)/);if(t)document.documentElement.dataset.theme=t[1];if(l)document.documentElement.lang=l[1]})()` }],
     },
   },
 })

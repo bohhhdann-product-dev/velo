@@ -2,6 +2,7 @@
 import { Image as ImageIcon, Clapperboard, Play, Plus, X, Volume2, VolumeX } from 'lucide-vue-next'
 import NodeFrame from './NodeFrame.vue'
 import PromptEditor from './PromptEditor.vue'
+import ModelPicker from '~/shared/ui/ModelPicker.vue'
 import VPillMenu from '~/shared/ui/VPillMenu.vue'
 import VSlider from '~/shared/ui/VSlider.vue'
 import type { GeneratorNode } from '~/entities/studio/types'
@@ -243,10 +244,10 @@ const blocked = computed(() => {
     />
     <div class="generator-model" @pointerdown.stop>
       <span>Model</span>
-      <VPillMenu
+      <ModelPicker
+        :mode="node.draft.mode"
         :model-value="node.draft.modelId"
         :options="modelOptions"
-        label="Model"
         @update:model-value="update({ modelId: $event })"
       />
       <button v-if="supportsSound" type="button" class="sound-toggle"
