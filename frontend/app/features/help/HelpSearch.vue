@@ -32,6 +32,7 @@ function clear() { query.value = ''; input.value?.focus() }
 .help-search { margin-block: 32px 40px; max-width: 760px; }
 .search-label { display: block; font-size: 13px; margin-bottom: 10px; color: var(--ink-2); }
 .search-field { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-3); }
+.search-field > svg { flex-shrink: 0; }
 .search-field:focus-within { border-color: var(--edge-output); outline: 1px solid var(--edge-output); }
 .search-field input { min-width: 0; width: 100%; height: 52px; outline: none; color: var(--ink); font-size: 14px; background: transparent; }
 .search-field input::placeholder { color: var(--ink-3); }

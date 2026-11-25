@@ -60,6 +60,7 @@ watch(() => route.path, () => { navigationOpen.value = false })
 .help-sidebar { padding-block: 40px; }
 .help-navigation { position: sticky; top: 28px; }
 .help-nav-overview, .help-nav-link { display: flex; align-items: center; min-height: 42px; padding: 8px 12px; margin-left: -12px; border-radius: 6px; color: var(--ink-2); font-size: 14px; }
+.help-nav-link { overflow-wrap: anywhere; }
 .help-nav-overview:hover, .help-nav-link:hover { color: var(--ink); background: var(--surface); }
 [aria-current='page'] { color: var(--ink); background: var(--surface); box-shadow: inset 2px 0 var(--edge-output); }
 .help-nav-group { margin-top: 26px; }
@@ -84,6 +85,7 @@ watch(() => route.path, () => { navigationOpen.value = false })
   .help-sidebar { padding-block: 12px; border-bottom: 1px solid var(--line); }
   .help-menu { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; color: var(--ink-2); text-align: left; font-size: 13px; }
   .help-menu svg:last-child { margin-left: auto; }
+  .help-menu svg { flex-shrink: 0; }
   .rotated { transform: rotate(180deg); }
   .help-navigation { display: none; position: static; padding: 12px; }
   .help-navigation.is-open { display: block; }

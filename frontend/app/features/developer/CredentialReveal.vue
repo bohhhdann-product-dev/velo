@@ -51,9 +51,10 @@ async function testAccess() {
 </template>
 
 <style scoped>
-.key-reveal { padding: 24px; background: var(--surface); border: 1px solid var(--line-strong); border-left: 3px solid var(--edge-output); border-radius: var(--radius-control); margin-block: 28px; }
+.key-reveal { min-width: 0; overflow-wrap: anywhere; padding: 24px; background: var(--surface); border: 1px solid var(--line-strong); border-left: 3px solid var(--edge-output); border-radius: var(--radius-control); margin-block: 28px; }
 .key-reveal header { display: flex; align-items: center; gap: 10px; }
-.key-reveal h2 { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+.key-reveal header > svg { flex-shrink: 0; }
+.key-reveal h2 { min-width: 0; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
 .key-reveal > p { color: var(--ink-2); font-size: 13px; line-height: 1.7; margin-top: 12px; }
 .secret-field { display: flex; align-items: center; margin-top: 18px; background: var(--canvas); border: 1px solid var(--line-strong); border-radius: var(--radius-control); overflow: hidden; }
 .secret-field input { min-width: 0; width: 100%; background: transparent; padding: 14px; outline: none; font: 12px 'SFMono-Regular', Consolas, monospace; }

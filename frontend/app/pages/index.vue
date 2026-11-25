@@ -202,11 +202,13 @@ const questions = [
 .header-inner {
   min-height: 88px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 32px;
+  padding-block: 12px;
 }
-.landing-nav { display: flex; gap: 32px; margin-inline: auto; }
+.landing-nav { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-inline: auto; }
 .landing-nav a, .login-link {
   display: inline-flex;
   align-items: center;
@@ -214,7 +216,7 @@ const questions = [
   font-size: 14px;
 }
 .landing-nav a:hover, .login-link:hover { color: var(--accent); }
-.header-actions { display: flex; align-items: center; gap: 18px; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: 100%; margin-left: auto; }
 .header-try {
   min-height: 44px;
   padding: 10px 16px;
@@ -255,14 +257,15 @@ const questions = [
 .hero-caption { display: flex; justify-content: space-between; gap: 24px; padding-top: 18px; }
 .example-caption { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .example-caption > span:last-child { color: var(--ink-2); font-size: 13px; }
-.frame-controls { display: flex; align-items: start; gap: 6px; }
+.frame-controls { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; }
 .frame-controls button {
   min-height: 44px;
   padding: 10px 16px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--ink-2);
-  white-space: nowrap;
+  white-space: normal;
+  max-width: 100%;
   font-size: 14px;
 }
 .frame-controls button:hover { color: var(--ink); background: var(--surface); }
@@ -270,7 +273,7 @@ const questions = [
 .character-section { background: var(--surface); padding-block: 80px; }
 .character-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 80px;
   align-items: center;
 }
@@ -284,9 +287,9 @@ const questions = [
 .character-photo { width: 100%; height: auto; border-radius: var(--radius-control); }
 .file-caption { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; font-size: 24px; }
 .file-handle { font-size: 14px; color: var(--accent); }
-.file-steps { display: flex; gap: 20px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.file-steps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
 .file-steps > span { display: flex; align-items: center; gap: 6px; }
-.file-steps svg { width: 14px; height: 14px; }
+.file-steps svg { width: 14px; height: 14px; flex-shrink: 0; }
 .character-copy h2, .questions-section h2, .production-section h2 {
   font-size: clamp(32px, 3.5vw, 48px);
   font-weight: 600;
@@ -315,7 +318,7 @@ const questions = [
 .mention-chip img { border-radius: 4px; object-fit: cover; }
 .character-copy .public-link { margin-top: 24px; font-size: 15px; }
 .character-disclosure { margin-top: 16px; max-width: 46ch; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
-.production-section { display: grid; grid-template-columns: 1fr 1.5fr; gap: 72px; padding-block: 80px; border-bottom: 1px solid var(--line-strong); }
+.production-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 72px; padding-block: 80px; border-bottom: 1px solid var(--line-strong); }
 .production-section > div:first-child > p { margin-top: 24px; max-width: 45ch; font-size: 16px; line-height: 1.75; color: var(--ink-2); }
 .production-details > div { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding-block: 22px; border-bottom: 1px solid var(--line-strong); }
 .production-details > div:first-child { border-top: 1px solid var(--line-strong); }
@@ -323,7 +326,7 @@ const questions = [
 .production-details dd { text-align: right; font-size: 20px; font-weight: 500; }
 .production-details small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
 .pricing-note { margin-top: 16px; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
-.questions-section { display: grid; grid-template-columns: 1fr 1.5fr; gap: 72px; padding-block: 96px; }
+.questions-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 72px; padding-block: 96px; }
 .question-list details { border-bottom: 1px solid var(--line-strong); }
 .question-list details:first-child { border-top: 1px solid var(--line-strong); }
 .question-list summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-block: 24px; font-size: 17px; cursor: pointer; list-style: none; }
@@ -335,12 +338,13 @@ const questions = [
 .start-section { display: flex; align-items: center; justify-content: space-between; gap: 32px; border-top: 1px solid var(--line-strong); padding-block: 48px; }
 .start-section h2 { font-size: clamp(26px, 3vw, 36px); font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
 .start-section .public-button { flex-shrink: 0; min-width: 170px; }
-.landing-footer { display: flex; align-items: center; gap: 24px; border-top: 1px solid var(--line); padding-block: 24px; font-size: 13px; color: var(--ink-2); }
+.landing-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; border-top: 1px solid var(--line); padding-block: 24px; font-size: 13px; color: var(--ink-2); }
 .landing-footer > a:last-child { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; }
 .landing-footer > a:last-child:hover { color: var(--ink); }
 .landing-footer > a:last-child svg { width: 14px; height: 14px; }
 .landing-legal-link { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 5px; }
 .landing-legal-link:hover { color: var(--ink); text-decoration: underline; }
+.hero h1, .character-copy, .production-section > *, .questions-section > *, .landing-footer > * { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 1100px) {
   .hero-intro { gap: 40px; grid-template-columns: minmax(0, 1fr) 280px; }
   .character-layout { gap: 48px; }
@@ -386,5 +390,9 @@ const questions = [
   .landing-footer { flex-wrap: wrap; gap: 8px 20px; padding-block: 20px; }
   .landing-footer > span { margin-left: auto; }
   .landing-footer > a:last-child { margin-left: 0; }
+}
+@media (max-width: 420px) {
+  .production-details > div { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .production-details dd { text-align: left; }
 }
 </style>

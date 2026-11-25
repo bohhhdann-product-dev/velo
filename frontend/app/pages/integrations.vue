@@ -113,15 +113,17 @@ function scopesLabel(key: DeveloperCredential) { return DEVELOPER_SCOPES.filter(
 </template>
 
 <style scoped>
-.integrations-page { width: min(1100px, 100%); margin-inline: auto; padding: 44px 48px 72px; }
-.integrations-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.integrations-page { width: min(1100px, 100%); min-width: 0; overflow-wrap: anywhere; margin-inline: auto; padding: 44px 48px 72px; }
+.integrations-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+.integrations-heading > div, .keys-heading > div { min-width: 0; }
 .integrations-heading h1 { font-size: 30px; font-weight: 500; letter-spacing: -.035em; }
 .integrations-heading p { color: var(--ink-2); font-size: 14px; margin-top: 8px; }
 .integrations-docs { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink-2); font-size: 13px; }
 .integrations-docs:hover { color: var(--ink); }
-.integration-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin-block: 32px; }
+.integration-tabs { display: flex; flex-wrap: wrap; gap: 0 24px; border-bottom: 1px solid var(--line); margin-block: 32px; }
 .integration-tabs a { display: inline-flex; align-items: center; gap: 8px; padding-block: 15px; border-bottom: 2px solid transparent; color: var(--ink-3); font-size: 14px; }
 .integration-tabs a[aria-current='page'] { border-color: var(--edge-output); color: var(--ink); }
+.integration-tabs svg, .integrations-docs svg { flex-shrink: 0; }
 .integration-notice { padding: 20px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); margin-bottom: 24px; font-size: 13px; line-height: 1.75; }
 .integration-notice strong { font-weight: 500; }
 .integration-notice p { color: var(--ink-2); margin-block: 5px 12px; }
@@ -134,10 +136,10 @@ function scopesLabel(key: DeveloperCredential) { return DEVELOPER_SCOPES.filter(
 .endpoint-row span { display: block; font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
 .endpoint-row code { font-size: 13px; overflow-wrap: anywhere; }
 .endpoint-row button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); flex-shrink: 0; }
-.keys-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.keys-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px; }
 .keys-heading h2 { font-size: 19px; font-weight: 500; }
 .keys-heading p { font-size: 13px; color: var(--ink-2); margin-top: 6px; }
-.key-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.key-actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .key-limit { font-size: 12px; color: var(--ink-3); margin-block: 20px; }
 .keys-empty { margin-top: 24px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 42px; text-align: center; }
 .keys-empty > svg { margin: 0 auto 14px; color: var(--ink-3); }
@@ -159,7 +161,7 @@ function scopesLabel(key: DeveloperCredential) { return DEVELOPER_SCOPES.filter(
 .revoke-button:disabled { opacity: .4; }
 .integration-footnote { color: var(--ink-3); font-size: 12px; line-height: 1.8; margin-top: 24px; }
 .revoke-explanation { color: var(--ink-2); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-.revoke-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+.revoke-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 24px; }
 .revoke-error { color: var(--danger); font-size: 13px; margin-top: 12px; }
 @media (max-width: 900px) { .integrations-page { padding: 32px 24px 56px; } }
 @media (max-width: 600px) { .integrations-page { padding: 28px 18px; } .integrations-heading { align-items: flex-start; flex-direction: column; gap: 8px; } .keys-heading { align-items: flex-start; flex-direction: column; gap: 18px; } .keys-empty { padding: 28px 18px; } }

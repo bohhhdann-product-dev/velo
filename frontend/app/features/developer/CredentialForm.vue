@@ -28,16 +28,18 @@ function submit() {
 </template>
 
 <style scoped>
-.credential-form { display: grid; gap: 20px; }
+.credential-form { display: grid; gap: 20px; min-width: 0; overflow-wrap: anywhere; }
 .form-intro, .form-note { color: var(--ink-2); font-size: 13px; line-height: 1.7; }
 .form-field { display: grid; gap: 8px; font-size: 13px; }
-.form-field input, .form-field select { min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--canvas); padding: 10px 12px; color: var(--ink); }
+.form-field input, .form-field select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--canvas); padding: 10px 12px; color: var(--ink); }
+.scope-fields { min-width: 0; }
 .scope-fields legend { font-size: 13px; margin-bottom: 12px; }
 .scope-fields label { display: flex; align-items: flex-start; gap: 12px; padding-block: 9px; cursor: pointer; }
 .scope-fields input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex-shrink: 0; }
+.scope-fields label > span { min-width: 0; }
 .scope-fields strong { display: block; font-size: 13px; font-weight: 500; }
 .scope-fields small { display: block; font-size: 12px; color: var(--ink-3); margin-top: 3px; line-height: 1.5; }
 .form-note { border-top: 1px solid var(--line); padding-top: 16px; font-size: 12px; }
 .form-error { color: var(--danger); font-size: 13px; line-height: 1.6; }
-.form-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 </style>

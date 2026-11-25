@@ -60,15 +60,15 @@ function download() {
 </template>
 
 <style scoped>
-.mcp-setup { max-width: 780px; }
+.mcp-setup { min-width: 0; max-width: 780px; overflow-wrap: anywhere; }
 .mcp-setup h2 { font-size: 22px; font-weight: 500; letter-spacing: -.025em; line-height: 1.4; }
 .mcp-setup header p, .mcp-step > p { color: var(--ink-2); font-size: 14px; line-height: 1.75; margin-block: 12px 18px; }
-.client-picker { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+.client-picker { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; min-width: 0; }
 .client-picker legend { font-size: 14px; font-weight: 500; margin-bottom: 16px; }
-.client-picker label { display: flex; align-items: center; gap: 14px; min-width: 220px; flex: 1; padding: 18px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); cursor: pointer; background: var(--surface); }
+.client-picker label { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 220px; padding: 18px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); cursor: pointer; background: var(--surface); }
 .client-picker label.selected { border-color: var(--edge-output); box-shadow: inset 0 0 0 1px var(--edge-output); }
-.client-picker input { accent-color: var(--accent); width: 16px; height: 16px; }
-.client-picker span { font-size: 14px; }
+.client-picker input { accent-color: var(--accent); width: 16px; height: 16px; flex-shrink: 0; }
+.client-picker span { min-width: 0; font-size: 14px; }
 .client-picker small { display: block; margin-top: 5px; color: var(--ink-3); font-size: 12px; }
 .mcp-step { padding-top: 30px; margin-top: 30px; border-top: 1px solid var(--line); }
 .mcp-step h3 { font-size: 14px; font-weight: 500; }
@@ -77,11 +77,12 @@ function download() {
 .mcp-detail, .mcp-secret-note { font-size: 12px !important; line-height: 1.75; color: var(--ink-3); margin-top: 16px; }
 .mcp-secret-note { color: var(--ink-2); }
 .configuration { border: 1px solid var(--line-strong); border-radius: var(--radius-control); overflow: hidden; background: var(--canvas); }
-.configuration-title { display: flex; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+.configuration-title { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
 .configuration pre { padding: 20px; overflow-x: auto; font: 12px/1.8 'SFMono-Regular', Consolas, monospace; color: var(--ink-2); }
 .mcp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .mcp-guide { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
 .mcp-guide:hover { color: var(--accent); }
+.mcp-guide svg { flex-shrink: 0; }
 .mcp-boundary { margin-top: 32px; border-left: 2px solid var(--edge-output); padding: 8px 18px; font-size: 12px; line-height: 1.8; color: var(--ink-3); }
 .mcp-boundary strong { font-weight: 500; color: var(--ink-2); }
 .mcp-boundary p { margin-top: 6px; }

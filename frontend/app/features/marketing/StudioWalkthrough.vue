@@ -148,7 +148,7 @@ const steps = [
 .walkthrough-heading,
 .walkthrough-layout {
   display: grid;
-  grid-template-columns: 1fr 1.5fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   gap: 60px;
 }
 .walkthrough-heading {
@@ -190,6 +190,8 @@ const steps = [
 }
 .step-copy {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .step-copy strong {
   display: block;
@@ -214,6 +216,7 @@ const steps = [
   color: var(--accent);
 }
 .studio-study {
+  min-width: 0;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line-strong);
@@ -229,7 +232,9 @@ const steps = [
   border-bottom: 1px solid var(--line);
 }
 .study-content {
-  height: 350px;
+  display: grid;
+  align-items: center;
+  min-height: 350px;
   background-image: radial-gradient(var(--board-dot, #ffffff12) 1px, transparent 1px);
   background-size: 18px 18px;
   padding: 28px;
@@ -237,7 +242,7 @@ const steps = [
 .reference-study,
 .prompt-study,
 .connection-study {
-  height: 100%;
+  min-width: 0;
   position: relative;
 }
 .reference-study {
@@ -261,6 +266,7 @@ const steps = [
 .study-reference figcaption svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
 }
 .study-reference img {
   width: 100%;
@@ -303,11 +309,13 @@ const steps = [
 }
 .prompt-refs {
   display: flex;
+  flex-wrap: wrap;
   gap: 9px;
   align-items: center;
   margin-bottom: 18px;
 }
 .prompt-refs img {
+  flex-shrink: 0;
   height: 56px;
   width: auto;
   object-fit: cover;
@@ -342,6 +350,8 @@ const steps = [
 }
 .prompt-bottom {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   font-size: 10px;
   color: var(--ink-2);
@@ -356,6 +366,7 @@ const steps = [
 .prompt-bottom svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
 }
 .connection-study {
   display: flex;
@@ -434,14 +445,14 @@ const steps = [
 }
 @media (min-width: 1600px) {
   .study-content {
-    height: 400px;
+    min-height: 400px;
   }
 }
 @media (max-width: 1000px) {
   .walkthrough-layout,
   .walkthrough-heading {
     gap: 32px;
-    grid-template-columns: 1fr 1.3fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   }
   .study-content {
     padding: 22px;
@@ -487,7 +498,7 @@ const steps = [
     width: 100%;
   }
   .study-content {
-    height: 330px;
+    min-height: 330px;
   }
   .portrait-ref {
     max-width: 140px;
@@ -499,7 +510,7 @@ const steps = [
 @media (max-width: 380px) {
   .study-content {
     padding: 18px;
-    height: 310px;
+    min-height: 310px;
   }
   .study-header {
     padding: 14px;

@@ -43,9 +43,10 @@ const appearance = {
       backgroundColor: 'var(--surface-2)',
       color: 'var(--ink)',
     },
-    formButtonPrimary: { minHeight: '44px', color: 'var(--accent-ink, var(--ink-inverse))', fontWeight: '600' },
-    socialButtonsBlockButton: { minHeight: '44px' },
-    footerActionLink: { whiteSpace: 'nowrap' },
+    formButtonPrimary: { minHeight: '44px', height: 'auto', whiteSpace: 'normal', color: 'var(--accent-ink, var(--ink-inverse))', fontWeight: '600' },
+    socialButtonsBlockButton: { minHeight: '44px', height: 'auto', whiteSpace: 'normal' },
+    footerAction: { flexWrap: 'wrap', gap: '4px 8px' },
+    footerActionLink: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
     cardBox: { boxShadow: 'none', width: '100%', maxWidth: '400px' },
     rootBox: { width: '100%', maxWidth: '400px' },
   },
@@ -102,7 +103,7 @@ const appearance = {
 <style scoped>
 .studio-entrance {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 100dvh;
 }
 .entrance-form-side {
@@ -130,6 +131,7 @@ const appearance = {
 .entrance-back svg {
   width: 13px;
   height: 13px;
+  flex-shrink: 0;
 }
 .entrance-main {
   display: flex;
@@ -139,9 +141,11 @@ const appearance = {
   flex: 1;
   padding: 48px 0 32px;
   width: min(100%, 400px);
+  min-width: 0;
   margin-inline: auto;
 }
 .entrance-preview {
+  overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.9;
   color: var(--print-muted);
