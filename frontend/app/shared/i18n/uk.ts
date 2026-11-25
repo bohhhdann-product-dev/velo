@@ -1,4 +1,5 @@
 // Product UI copy. Keys remain the English source; unknown messages fall back to English.
+import { helpUk } from './help.uk'
 export const uk: Record<string, string> = {
   "Token balance and purchases": "Баланс і купівля токенів",
   "Tokens · Buy tokens": "Токени · Купити токени",
@@ -1060,4 +1061,5 @@ export const uk: Record<string, string> = {
   "18+ content enabled": "Контент 18+ дозволено",
   "18+ content disabled": "Контент 18+ вимкнено",
   'Demo tokens reset': 'Тестові токени відновлено',
+  ...helpUk,
 }
