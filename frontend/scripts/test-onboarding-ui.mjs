@@ -48,7 +48,7 @@ registerHooks({
     }
     if (url === 'vela-onboarding:recovery') return { format: 'module', shortCircuit: true,
       source: 'export const createDraftRecovery = () => ({ list: () => [], clearUser: () => {} });' }
-    if (url.endsWith('/RecoveryNotice.vue') || url.endsWith('.css')) return { format: 'module', shortCircuit: true,
+    if (url.endsWith('/RecoveryNotice.vue') || url.endsWith('/DisplayPreferences.vue') || url.endsWith('.css')) return { format: 'module', shortCircuit: true,
       source: 'export default { render() { return null; } };' }
     if (!url.endsWith('.vue')) return next(url, context)
     const filename = fileURLToPath(url)

@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', beforeUnload); leaveDecision?.(false)
 })
 async function selectUser(id: string) {
-  if (locked.value) { toast.message('Confirm the pending account update before switching users.'); return }
+  if (locked.value) { toast.message(t('Confirm the pending account update before switching users.')); return }
   if (id !== selectedId.value && dirty.value) { pendingSelection.value = id; discardOpen.value = true; return }
   if (id !== selectedId.value) { dirty.value = false; void client.loadUser(id) }
   await nextTick()
@@ -77,7 +77,7 @@ function discardChanges() {
 }
 watch(discardOpen, open => { if (!open) { pendingSelection.value = null; leaveDecision?.(false); leaveDecision = null } })
 onBeforeRouteLeave(() => {
-  if (locked.value) { toast.message('Confirm the pending account update before leaving.'); return false }
+  if (locked.value) { toast.message(t('Confirm the pending account update before leaving.')); return false }
   if (!dirty.value) return true
   discardOpen.value = true
   return new Promise<boolean>(resolve => { leaveDecision = resolve })
@@ -92,10 +92,10 @@ async function refreshAccount() {
 async function refresh() { await loadDirectory(); await refreshAccount() }
 async function mutate(input: AdminMutation) {
   const saved = await client.mutate(input)
-  if (saved) { toast.success(input.kind === 'grants' ? 'Tokens added to the account' : 'Account updated'); void loadDirectory(); void billing.refresh() }
+  if (saved) { toast.success(input.kind === 'grants' ? t('Tokens added to the account') : t('Account updated')); void loadDirectory(); void billing.refresh() }
 }
 async function retry() {
-  if (await client.retry()) { toast.success('Account update confirmed'); void loadDirectory(); void billing.refresh() }
+  if (await client.retry()) { toast.success(t('Account update confirmed')); void loadDirectory(); void billing.refresh() }
 }
 </script>
 

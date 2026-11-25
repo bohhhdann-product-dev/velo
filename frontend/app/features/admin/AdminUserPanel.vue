@@ -140,7 +140,7 @@ async function tabKey(event: KeyboardEvent) {
           <div v-if="!deposits.length" class="history-empty"><ReceiptText class="size-5" /><p>{{ t('No payments yet') }}</p><span>{{ t('Free token grants appear in Activity.') }}</span></div>
           <ul v-else class="payment-list"><li v-for="payment in deposits" :key="payment.id"><div><strong>{{ money(payment.amountCents) }}<small v-if="payment.kind === 'test_purchase'" class="test-payment">{{ t('Simulated') }}</small></strong><span>{{ number(payment.amountTokens) }} {{ t('tokens') }}</span></div><time :datetime="new Date(payment.createdAt).toISOString()">{{ date(payment.createdAt) }}</time></li></ul>
         </template>
-        <template v-else><p v-if="!recentActivity.length" class="activity-empty">{{ t('No admin changes yet.') }}</p><ol v-else class="activity-list"><li v-for="entry in recentActivity" :key="entry.id"><p>{{ entry.label }}</p><time :datetime="new Date(entry.createdAt).toISOString()">{{ activityDate(entry.createdAt) }}</time><span class="activity-actor">{{ t('By') }} {{ entry.actorId }}</span></li></ol></template>
+        <template v-else><p v-if="!recentActivity.length" class="activity-empty">{{ t('No admin changes yet.') }}</p><ol v-else class="activity-list"><li v-for="entry in recentActivity" :key="entry.id"><p>{{ t(entry.label) }}</p><time :datetime="new Date(entry.createdAt).toISOString()">{{ activityDate(entry.createdAt) }}</time><span class="activity-actor">{{ t('By') }} {{ entry.actorId }}</span></li></ol></template>
       </div>
       <p v-if="historyTruncated" class="history-limit">{{ t('Showing the most recent records. Deposit totals include all payments.') }}</p>
     </section>

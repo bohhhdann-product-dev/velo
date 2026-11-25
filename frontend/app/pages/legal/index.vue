@@ -21,7 +21,7 @@ useSeoMeta({ title: 'Legal documents (draft) — Vela', description: 'Vela legal
       <aside class="hub-draft" :aria-label="t('Draft status')"><strong>{{ t('Not yet in effect') }}</strong><p>{{ LEGAL_DRAFT_NOTE }}</p><span class="hub-version">{{ t('Version') }} {{ LEGAL_VERSION }}</span></aside>
       <nav class="hub-documents" :aria-label="t('Choose a legal document')">
         <NuxtLink v-for="link in LEGAL_LINKS" :key="link.id" :to="link.path" class="hub-document">
-          <div><h2 class="hub-document-title">{{ t(link.title) }}</h2><p class="hub-document-summary">{{ link.summary }}</p></div><span class="hub-arrow" aria-hidden="true">↗</span>
+          <div><h2 class="hub-document-title">{{ t(link.title) }}</h2><p class="hub-document-summary">{{ t(link.summary) }}</p></div><span class="hub-arrow" aria-hidden="true">↗</span>
         </NuxtLink>
       </nav>
     </main>
