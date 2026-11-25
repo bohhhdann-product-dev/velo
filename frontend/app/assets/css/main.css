@@ -136,6 +136,11 @@ html[data-theme='light'] .tool-rail button.rail-active:hover:not(:disabled) {
   background: var(--active-tool-hover);
 }
 
+html[data-theme='light'] :is(.prompt-field textarea, .character-search input, .palette-search input, .reference-search input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @theme inline {
   --font-sans: var(--font-ui);
 

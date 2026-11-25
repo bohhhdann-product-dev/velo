@@ -199,6 +199,7 @@ function drop(event: DragEvent) {
   display: grid;
   place-items: center;
   background: #101112a0;
+  color: var(--media-control-ink, inherit);
 }
 .photo-error {
   color: var(--error-ink, #ffa49b);
