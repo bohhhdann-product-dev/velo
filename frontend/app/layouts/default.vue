@@ -34,7 +34,7 @@ async function newProject() {
     const p = await studio.createProjectAsync()
     await navigateTo(`/p/${p.id}`)
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('Could not create the project.'))
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not create the project.'))
   } finally {
     pending.value = false
   }
@@ -48,7 +48,7 @@ async function removeProject(id: string) {
     if (active) await navigateTo(studio.projects[0] ? `/p/${studio.projects[0].id}` : '/studio')
   } catch (cause) {
     toast.error(
-      cause instanceof Error ? cause.message : t('Could not delete the project.'),
+      t(cause instanceof Error ? cause.message : 'Could not delete the project.'),
       cause instanceof ApiError && cause.status === 410
         ? { duration: Infinity, action: { label: t('Reload workspace'), onClick: () => window.location.reload() } }
         : undefined,

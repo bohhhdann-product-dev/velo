@@ -33,7 +33,7 @@ const descriptions: Record<string, string> = {
         <SelectViewport class="model-viewport">
           <SelectGroup>
             <SelectLabel class="model-menu-label">{{ t(mode === 'image' ? 'Image models' : 'Video models') }}</SelectLabel>
-            <SelectItem v-for="option in options" :key="option.value" :value="option.value" :disabled="option.disabled" class="model-option" :title="option.reason">
+            <SelectItem v-for="option in options" :key="option.value" :value="option.value" :disabled="option.disabled" class="model-option" :title="option.reason ? t(option.reason) : undefined">
               <span class="model-option-copy">
                 <SelectItemText class="model-option-name">{{ option.label }}</SelectItemText>
                 <span v-if="option.disabled || descriptions[option.value]" class="model-option-detail">{{ t(option.disabled ? 'Unavailable' : descriptions[option.value]!) }}</span>
