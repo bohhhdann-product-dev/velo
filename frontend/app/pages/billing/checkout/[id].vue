@@ -58,8 +58,8 @@ async function confirm() {
       <template v-if="checkout.status === 'paid'">
         <Check class="checkout-symbol" aria-hidden="true" />
         <h1>{{ t('Tokens added') }}</h1>
-        <p role="status">{{ formatTokens(checkout.tokens) }} {{ t('tokens are now in your account.') }}</p>
-        <div class="checkout-total"><span>{{ t('Available balance') }}</span><strong>{{ billing.wallet ? formatTokens(billing.wallet.availableTokens) : '…' }} {{ t('tokens') }}</strong></div>
+        <p role="status">{{ formatTokens(checkout.tokens, locale) }} {{ t('tokens are now in your account.') }}</p>
+        <div class="checkout-total"><span>{{ t('Available balance') }}</span><strong>{{ billing.wallet ? formatTokens(billing.wallet.availableTokens, locale) : '…' }} {{ t('tokens') }}</strong></div>
         <NuxtLink to="/studio" class="checkout-primary">{{ t('Back to studio') }}</NuxtLink>
         <p class="checkout-caption">{{ t('This was a test payment. No money was charged. Test tokens do not enable paid generation.') }}</p>
       </template>
@@ -67,8 +67,8 @@ async function confirm() {
         <Coins class="checkout-symbol" aria-hidden="true" />
         <h1>{{ t('Test checkout') }}</h1>
         <p>{{ t('Complete a simulated purchase. No card details or real payment needed.') }}</p>
-        <dl class="checkout-summary"><div><dt>{{ t('Token pack') }}</dt><dd>{{ formatTokens(checkout.tokens) }} {{ t('tokens') }}</dd></div><div><dt>{{ t('One-time price') }}</dt><dd>{{ formatPrice(checkout.priceCents) }} {{ checkout.currency }}</dd></div></dl>
-        <div class="checkout-total"><span>{{ t('Charged today') }}</span><strong>$0.00</strong></div>
+        <dl class="checkout-summary"><div><dt>{{ t('Token pack') }}</dt><dd>{{ formatTokens(checkout.tokens, locale) }} {{ t('tokens') }}</dd></div><div><dt>{{ t('One-time price') }}</dt><dd>{{ formatPrice(checkout.priceCents, locale) }} {{ checkout.currency }}</dd></div></dl>
+        <div class="checkout-total"><span>{{ t('Charged today') }}</span><strong>{{ formatPrice(0, locale) }}</strong></div>
         <VButton variant="primary" size="lg" class="checkout-confirm" :disabled="confirming || !checkout.demo" @click="confirm">{{ confirming ? t('Confirming…') : t('Complete test purchase') }}</VButton>
         <p class="checkout-caption">{{ t('Your tokens will be added after confirmation. Retrying this purchase will not add them twice.') }}</p>
       </template>

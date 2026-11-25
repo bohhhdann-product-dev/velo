@@ -5,18 +5,27 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
-import { createRenderer, h, markRaw, nextTick, shallowRef } from 'vue'
+import { createRenderer, h, markRaw, nextTick, reactive, shallowRef } from 'vue'
+import { createPinia } from 'pinia'
 registerHooks({
   resolve(specifier, context, next) {
+    // These cases exercise quote/header copy; canvas and picker internals have
+    // dedicated mounted suites and do not need browser layout in this host.
+    if (specifier.endsWith('.vue') && (context.parentURL?.endsWith('/GeneratorNode.vue') || context.parentURL?.includes('/pages/p/')))
+      return { url: new URL('./test-locale-shell.stub.js', import.meta.url).href, shortCircuit: true }
     if (specifier.startsWith('~/')) return { url: new URL(`../app/${specifier.slice(2)}${specifier.endsWith('.vue') ? '' : '.ts'}`, import.meta.url).href, shortCircuit: true }
     if (specifier.startsWith('.') && context.parentURL?.endsWith('.ts') && !specifier.endsWith('.ts')) return next(specifier + '.ts', context)
     return next(specifier, context)
   },
   load(url, context, next) {
+    if (url.endsWith('/test-locale-shell.stub.js')) return { format: 'module', shortCircuit: true, source: `
+      import { h } from 'vue'; export default { props: ['open'], render() {
+        return this.open === false ? null : h('section', this.$slots.default?.())
+      } }` }
     let source
     if (url.endsWith('.vue')) {
       const { descriptor } = parse(readFileSync(fileURLToPath(url), 'utf8'), { filename: fileURLToPath(url) })
-      source = `import { computed, shallowRef, watch, onMounted, onBeforeUnmount, nextTick, useTemplateRef } from 'vue';\n` + compileScript(descriptor, { id: url, inlineTemplate: true }).content
+      source = `import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick, useTemplateRef } from 'vue';\n` + compileScript(descriptor, { id: url, inlineTemplate: true }).content
     } else if (url.endsWith('.ts')) source = readFileSync(fileURLToPath(url), 'utf8')
     else return next(url, context)
     return { format: 'module', shortCircuit: true, source: ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText }
@@ -77,6 +86,133 @@ try {
   assert.match(text(root), /Find an answer/)
   assert.equal(image.props.alt, userName)
 } finally { app.unmount(); if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument }
+
+// Mount the actual billing pages with fixture-only reads. Changing the locale
+// must reformat every number without rewriting ledger data or making a purchase.
+const { default: BillingPage } = await import('../app/pages/billing/index.vue')
+const { default: CheckoutPage } = await import('../app/pages/billing/checkout/[id].vue')
+const { useBillingStore } = await import('../app/stores/billing.ts')
+const { useWorkspaceStore } = await import('../app/stores/workspace.ts')
+const pinia = createPinia(), billing = useBillingStore(pinia), workspace = useWorkspaceStore(pinia)
+const ledger = [
+  { kind: 'welcome', amount: 500, label: 'Welcome tokens' },
+  { kind: 'demo_purchase', amount: 10000, label: 'Test purchase · 10,000 tokens' },
+  { kind: 'reserve', amount: 0, label: 'Reserved 2000 tokens for generation' },
+  { kind: 'release', amount: 0, label: '1000 reserved tokens returned' },
+  { kind: 'spend', amount: -1234, label: 'Generation completed' },
+  { kind: 'admin_grant', amount: 10, label: 'Welcome tokens' },
+  { kind: 'admin_grant', amount: 25, label: 'Test purchase · 25,000 tokens' },
+  { kind: 'future_event', amount: 1, label: 'Generation completed' },
+].map((entry, index) => ({ ...entry, id: `entry-${index}`, createdAt: 1700000000000 }))
+billing.wallet = {
+  availableTokens: 10500, reservedTokens: 2000, totalTokens: 12500, welcomeTokens: 500,
+  discountPercent: 0, nsfwEnabled: false, isAdmin: false, tokenUsd: .001, demoCheckoutEnabled: true,
+  packs: [{ id: 'starter', tokens: 10000, priceCents: 1000, currency: 'USD' }, { id: 'creator', tokens: 25000, priceCents: 2500, currency: 'USD' }],
+  ledger,
+}
+const initialWallet = structuredClone(billing.wallet), initialLedger = structuredClone(ledger)
+const route = reactive({ params: { id: 'pending' } })
+const checkoutFixture = { id: 'pending', packId: 'starter', tokens: 10000, priceCents: 1000, currency: 'USD', demo: true, createdAt: 1700000000000 }
+billing.refresh = async () => {}
+billing.getCheckout = async id => ({ ...checkoutFixture, id, status: id === 'paid' ? 'paid' : 'pending' })
+billing.createCheckout = billing.confirmCheckout = async () => { assert.fail('Locale changes must not create or confirm purchases') }
+workspace.live = true
+const originalUseHead = globalThis.useHead, originalUseRoute = globalThis.useRoute
+globalThis.useHead = () => {}
+globalThis.useRoute = () => route
+const billingApp = renderer.createApp({ setup() {
+  providePreferences(locale, theme)
+  return () => h('main', [h(BillingPage), h(CheckoutPage)])
+} })
+billingApp.use(pinia)
+billingApp.component('NuxtLink', { props: ['to'], render() { return h('a', { href: this.to }, this.$slots.default?.()) } })
+const billingRoot = element('root')
+const inClass = name => all(billingRoot).find(el => el.props.class === name)
+const activityRows = () => all(inClass('activity-list')).filter(el => el.type === 'li')
+const activityLabels = () => activityRows().map(row => all(row).find(el => el.type === 'span').text)
+const settled = async () => { await nextTick(); await Promise.resolve(); await nextTick() }
+try {
+  billingApp.mount(billingRoot); await settled()
+  assert.match(text(inClass('wallet-summary')), /10,500/)
+  assert.match(text(inClass('token-packs')), /25,000/)
+  assert.equal(activityLabels()[1], 'Test purchase · 10,000 tokens')
+  assert.match(text(inClass('checkout-summary')), /10,000/)
+  assert.match(text(inClass('checkout-total')), /\$0\.00/)
+  locale.value = 'uk'; await settled()
+  const number = value => new Intl.NumberFormat('uk-UA').format(value)
+  const money = cents => new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }).format(cents / 100)
+  assert.ok(text(inClass('wallet-summary')).includes(number(10500)), 'Available balance follows Ukrainian grouping')
+  assert.ok(text(inClass('wallet-summary')).includes(number(2000)), 'Reserved balance follows Ukrainian grouping')
+  assert.ok(text(inClass('token-packs')).includes(number(25000)), 'Pack quantities follow Ukrainian grouping')
+  assert.ok(text(inClass('token-packs')).includes(money(2500)), 'Pack prices follow Ukrainian decimal formatting')
+  assert.deepEqual(activityLabels(), [
+    'Вітальні токени', `Тестова купівля · ${number(10000)} токенів`,
+    `Зарезервовано ${number(2000)} токенів для генерації`, `Повернено ${number(1000)} зарезервованих токенів`,
+    'Генерацію завершено', 'Welcome tokens', 'Test purchase · 25,000 tokens', 'Generation completed',
+  ], 'Only known system activities are translated; notes and unknown entries remain exact')
+  assert.ok(text(activityRows()[1]).includes(`+${number(10000)}`), 'Positive ledger amount is localized')
+  assert.ok(text(activityRows()[4]).includes(number(-1234)), 'Negative ledger amount retains its sign and value')
+  assert.ok(text(inClass('checkout-summary')).includes(number(10000)))
+  assert.ok(text(inClass('checkout-summary')).includes(money(1000)))
+  assert.ok(text(inClass('checkout-total')).includes(money(0)), 'Test charge uses the same locale formatter')
+  route.params.id = 'paid'; await settled()
+  assert.ok(text(inClass('checkout-card')).includes(`${number(10000)} токенів тепер на вашому рахунку.`))
+  assert.ok(text(inClass('checkout-total')).includes(number(10500)), 'Paid checkout balance follows the locale')
+  locale.value = 'en'; await settled()
+  assert.match(text(inClass('wallet-summary')), /10,500/)
+  assert.equal(activityLabels()[1], 'Test purchase · 10,000 tokens')
+  assert.match(text(inClass('checkout-total')), /10,500/)
+  assert.deepEqual(billing.wallet, initialWallet)
+  assert.deepEqual(ledger, initialLedger, 'Formatting must never rewrite server ledger values or labels')
+} finally {
+  billingApp.unmount()
+  if (originalUseHead === undefined) delete globalThis.useHead; else globalThis.useHead = originalUseHead
+  if (originalUseRoute === undefined) delete globalThis.useRoute; else globalThis.useRoute = originalUseRoute
+}
+console.log('PASS: mounted billing/checkout locale changes, system activity labels, exact notes, signed amounts and immutable wallet data')
+
+const { default: GeneratorNode } = await import('../app/features/canvas/GeneratorNode.vue')
+const { default: CanvasPage } = await import('../app/pages/p/[id].vue')
+const { useStudioStore } = await import('../app/stores/studio.ts')
+const canvasPinia = createPinia(), studio = useStudioStore(canvasPinia)
+const canvasWorkspace = useWorkspaceStore(canvasPinia), canvasBilling = useBillingStore(canvasPinia)
+const canvasProject = studio.createProject('Unchanged project title')
+const generator = studio.addGeneratorNode(canvasProject.id, 0, 0, 'video')
+studio.credits = 9936
+globalThis.useRoute = () => ({ params: { id: canvasProject.id } })
+const canvasApp = renderer.createApp({ setup() {
+  providePreferences(locale, theme)
+  return () => h('main', [h(CanvasPage), h(GeneratorNode, { node: generator, projectId: canvasProject.id, selected: true })])
+} })
+canvasApp.use(canvasPinia)
+canvasApp.component('NuxtLink', { props: ['to'], render() { return h('a', { href: this.to }, this.$slots.default?.()) } })
+const canvasRoot = element('root')
+const canvasText = name => text(all(canvasRoot).find(el => el.props.class === name))
+try {
+  canvasApp.mount(canvasRoot); await settled()
+  assert.match(canvasText('credit-balance'), /9,936/)
+  assert.match(canvasText('generation-price'), /4,854/)
+  locale.value = 'uk'; await settled()
+  const number = value => new Intl.NumberFormat('uk-UA').format(value)
+  assert.ok(canvasText('credit-balance').includes(number(9936)))
+  assert.ok(canvasText('generation-price').includes(`Токенів: ${number(4854)}`))
+  assert.equal(canvasProject.title, 'Unchanged project title')
+  const originalQuote = studio.generationQuote(canvasProject.id, generator.id)
+  studio.generationQuote = () => ({ ...originalQuote, totalTokens: 4854, referenceSurchargeTokens: 1234 })
+  canvasBilling.wallet = { ...initialWallet, availableTokens: 100 }
+  canvasWorkspace.live = true
+  await settled()
+  assert.ok(canvasText('generation-price').includes(number(1234 * generator.draft.count)), 'Reference surcharge follows the locale')
+  assert.ok(canvasText('generation-buy').includes(number(4754)), 'Token shortage follows the locale')
+  locale.value = 'en'; await settled()
+  assert.match(canvasText('generation-price'), /4,854/)
+  assert.match(canvasText('generation-buy'), /4,754/)
+} finally {
+  canvasApp.unmount()
+  if (originalUseRoute === undefined) delete globalThis.useRoute; else globalThis.useRoute = originalUseRoute
+}
+console.log('PASS: mounted generator quote/surcharge/shortage and demo header balance follow locale changes')
+
 for (const [source, translated] of Object.entries(uk)) {
   const params = value => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
   assert.deepEqual(params(translated), params(source), `Interpolation parameters: ${source}`)

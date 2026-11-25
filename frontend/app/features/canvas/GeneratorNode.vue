@@ -322,10 +322,10 @@ const blocked = computed(() => {
       </button>
     </div>
     <div class="generation-price" @pointerdown.stop>
-      <div><span>{{ node.draft.count === 1 ? t('1 output') : t('{count} outputs', { count: node.draft.count }) }}</span><strong>{{ price === null ? t('Pricing pending') : t('{count} tokens', { count: formatTokens(price) }) }}</strong></div>
-      <p v-if="quote?.referenceSurchargeTokens">{{ t('Includes {count} tokens for references.', { count: formatTokens(quote.referenceSurchargeTokens * node.draft.count) }) }}</p>
+      <div><span>{{ node.draft.count === 1 ? t('1 output') : t('{count} outputs', { count: node.draft.count }) }}</span><strong>{{ price === null ? t('Pricing pending') : t('{count} tokens', { count: formatTokens(price, locale) }) }}</strong></div>
+      <p v-if="quote?.referenceSurchargeTokens">{{ t('Includes {count} tokens for references.', { count: formatTokens(quote.referenceSurchargeTokens * node.draft.count, locale) }) }}</p>
       <p v-else-if="quote && (references.length || hasFrames)">{{ node.draft.mode === 'image' && node.draft.modelId === 'seedream-5-pro' ? t('First reference included.') : t('Image references included.') }}</p>
-      <NuxtLink v-if="insufficientTokens && studio.live" to="/billing" class="generation-buy">{{ t('You need {count} more tokens · Buy tokens', { count: formatTokens(price! - studio.tokens) }) }}</NuxtLink>
+      <NuxtLink v-if="insufficientTokens && studio.live" to="/billing" class="generation-buy">{{ t('You need {count} more tokens · Buy tokens', { count: formatTokens(price! - studio.tokens, locale) }) }}</NuxtLink>
       <p v-if="!quote">{{ t('This model will be available once its price is confirmed.') }}</p>
     </div>
     <div class="generator-footer" @pointerdown.stop>

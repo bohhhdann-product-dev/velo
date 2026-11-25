@@ -26,7 +26,7 @@ export interface TokenCheckout extends TokenPack {
   createdAt: number
 }
 
-export const formatTokens = (value: number) => new Intl.NumberFormat('en-US').format(value)
-export const formatPrice = (cents: number) => new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', maximumFractionDigits: 2,
+export const formatTokens = (value: number, locale = 'en-US') => new Intl.NumberFormat(locale).format(value)
+export const formatPrice = (cents: number, locale = 'en-US') => new Intl.NumberFormat(locale, {
+  style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2,
 }).format(cents / 100)
