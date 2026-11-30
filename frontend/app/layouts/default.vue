@@ -28,6 +28,11 @@ const route = useRoute()
 const collapsed = shallowRef(false)
 const narrow = useMediaQuery('(max-width: 960px)')
 const compact = computed(() => collapsed.value || narrow.value)
+const activeFlyout = shallowRef<string | null>(null)
+function setFlyout(id: string, open: boolean) {
+  if (open) activeFlyout.value = id
+  else if (activeFlyout.value === id) activeFlyout.value = null
+}
 const characters = useCharactersStore()
 const pending = shallowRef(false)
 async function newProject() {
@@ -94,6 +99,7 @@ async function removeProject(id: string) {
       </div>
       <nav class="primary-nav" :aria-label="t('Main navigation')">
         <SidebarFlyout :compact="compact" :label="t('Canvas')" to="/studio"
+          :open="activeFlyout === 'canvas'" @update:open="setFlyout('canvas', $event)"
           :active="route.path.startsWith('/p/') || route.path === '/studio'">
           <template #icon><LayoutGrid class="size-[17px] shrink-0" /></template>
           <template #default="{ close }">
@@ -103,7 +109,8 @@ async function removeProject(id: string) {
             <NuxtLink v-for="project in studio.projects.slice(0, 6)" :key="project.id" :to="`/p/${project.id}`" class="flyout-link" @click="close">{{ project.title }}</NuxtLink>
           </template>
         </SidebarFlyout>
-        <SidebarFlyout :compact="compact" :label="t('Characters')" to="/characters" :active="route.path.startsWith('/characters')">
+        <SidebarFlyout :compact="compact" :label="t('Characters')" to="/characters" :active="route.path.startsWith('/characters')"
+          :open="activeFlyout === 'characters'" @update:open="setFlyout('characters', $event)">
           <template #icon><UsersRound class="size-[17px] shrink-0" /></template>
           <template #default="{ close }">
             <NuxtLink to="/characters" class="flyout-link" @click="close">{{ t('All characters') }}</NuxtLink>
@@ -112,14 +119,16 @@ async function removeProject(id: string) {
             <NuxtLink v-for="character in characters.items.slice(0, 6)" :key="character.id" :to="`/characters/${character.id}`" class="flyout-link" @click="close">{{ character.name || t('Untitled character') }}</NuxtLink>
           </template>
         </SidebarFlyout>
-        <SidebarFlyout :compact="compact" :label="t('Library')" to="/library" :active="route.path === '/library'">
+        <SidebarFlyout :compact="compact" :label="t('Library')" to="/library" :active="route.path === '/library'"
+          :open="activeFlyout === 'library'" @update:open="setFlyout('library', $event)">
           <template #icon><Images class="size-[17px] shrink-0" /></template>
           <template #default="{ close }">
             <NuxtLink to="/library" class="flyout-link" @click="close">{{ t('All references') }}</NuxtLink>
             <NuxtLink to="/favorites" class="flyout-link" @click="close">{{ t('Favorites') }}</NuxtLink>
           </template>
         </SidebarFlyout>
-        <SidebarFlyout :compact="compact" :label="t('Favorites')" to="/favorites" :active="route.path === '/favorites'">
+        <SidebarFlyout :compact="compact" :label="t('Favorites')" to="/favorites" :active="route.path === '/favorites'"
+          :open="activeFlyout === 'favorites'" @update:open="setFlyout('favorites', $event)">
           <template #icon><Heart class="size-[17px] shrink-0" /></template>
           <template #default="{ close }">
             <NuxtLink to="/favorites" class="flyout-link" @click="close">{{ t('Saved media') }}</NuxtLink>

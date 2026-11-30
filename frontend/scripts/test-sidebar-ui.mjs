@@ -43,14 +43,17 @@ const renderer = createRenderer({
   remove(el) { if (el.parent) el.parent.children.splice(el.parent.children.indexOf(el), 1); el.parent = null },
   parentNode: el => el.parent, nextSibling: el => el.parent?.children[el.parent.children.indexOf(el) + 1] ?? null,
 })
-const state = reactive({ compact: true }), root = element('root'), previousDocument = globalThis.document
+const state = reactive({ compact: true, active: null }), root = element('root'), previousDocument = globalThis.document
 const body = element('body')
 globalThis.document = { body, activeElement: body }
-const app = renderer.createApp({ render() { return h(SidebarFlyout, { label: 'Characters', to: '/characters', compact: state.compact }, {
+const app = renderer.createApp({ render() { return h('aside', ['Characters', 'Library'].map(label => h(SidebarFlyout, {
+  label, to: `/${label.toLowerCase()}`, compact: state.compact, open: state.active === label,
+  'onUpdate:open': open => { if (open) state.active = label; else if (state.active === label) state.active = null },
+}, {
   icon: () => h('svg'), default: ({ close }) => [h('a', { href: '/characters', onClick: close }, 'All characters'), h('button', { onClick: close }, 'Create character')],
-}) } })
+}))) } })
 app.component('NuxtLink', { props: ['to'], render() { return h('a', { href: this.to }, this.$slots.default?.()) } })
-const trigger = () => all(root).find(el => el.props['aria-controls'])
+const trigger = (label = 'Characters') => all(root).find(el => el.props['aria-controls'] && el.props['aria-label'] === label)
 const panel = () => all(root).find(el => el.type === 'panel')
 const settle = async () => { await nextTick(); await Promise.resolve(); await nextTick() }
 const afterCloseDelay = async () => { await new Promise(resolve => setTimeout(resolve, 185)); await settle() }
@@ -64,6 +67,20 @@ try {
   assert.equal(document.activeElement, body, 'Hover must not move keyboard focus')
   trigger().props.onPointerleave(); await afterCloseDelay()
   assert.equal(panel(), undefined, 'Leaving the trigger closes a hover-only menu')
+  // Moving to another icon must replace even a menu whose trigger retains focus.
+  trigger().focus()
+  trigger().props.onPointerenter({ pointerType: 'mouse' }); await settle()
+  trigger().props.onPointerleave()
+  trigger('Library').props.onPointerenter({ pointerType: 'mouse' }); await settle()
+  assert.equal(trigger().props['aria-expanded'], false)
+  assert.equal(trigger('Library').props['aria-expanded'], true)
+  assert.equal(all(root).filter(el => el.type === 'panel').length, 1, 'Sibling flyouts cannot overlap')
+  assert.equal(document.activeElement, trigger(), 'Hover replacement does not steal keyboard focus')
+  await afterCloseDelay()
+  assert.equal(trigger('Library').props['aria-expanded'], true, 'An old close timer cannot close the newly opened sibling')
+  document.activeElement = body
+  trigger('Library').props.onPointerleave(); await afterCloseDelay()
+  assert.equal(panel(), undefined)
   trigger().focus()
   for (const handler of [].concat(trigger().props.onKeydown)) handler({ key: 'ArrowRight', stopPropagation() {}, preventDefault() {} })
   await settle()

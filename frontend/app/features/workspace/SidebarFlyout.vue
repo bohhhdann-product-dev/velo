@@ -2,7 +2,7 @@
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'reka-ui'
 
 const props = defineProps<{ label: string; to: string; compact: boolean; active?: boolean }>()
-const open = shallowRef(false)
+const open = defineModel<boolean>('open', { required: true })
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const panel = useTemplateRef<HTMLElement>('panel')
 const id = useId()
@@ -42,6 +42,7 @@ function afterClose(event: Event) {
   restoreTrigger = false
 }
 watch(() => props.compact, close)
+watch(open, (value) => { if (!value) cancelClose() })
 onBeforeUnmount(cancelClose)
 </script>
 
