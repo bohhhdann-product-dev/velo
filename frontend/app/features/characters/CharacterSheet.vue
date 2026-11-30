@@ -11,7 +11,7 @@ import { composeCharacterSheet } from '~/entities/character/sheet'
 import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
 import { characterVideoBlocked } from '~/entities/studio/generation'
-const props = defineProps<{ character: Character; returning?: boolean; useBlockedReason?: string }>()
+const props = defineProps<{ character: Character; returning?: boolean; useBlockedReason?: string; placing?: boolean }>()
 const emit = defineEmits<{
   saved: []
   useVideo: []
@@ -179,8 +179,8 @@ async function save() {
         >
         <template v-else
           ><div class="saved-character"><Check class="size-4" /> {{ t('Saved to Characters') }}</div>
-          <VButton variant="primary" :disabled="!!useBlockedReason" @click="returning ? emit('saved') : videoBlocked ? emit('useImage') : emit('useVideo')"
-            >{{ returning ? t('Use in prompt') : videoBlocked ? t('Use in image') : t('Use in a video')
+          <VButton variant="primary" :disabled="!!useBlockedReason || placing" :aria-busy="placing || undefined" @click="returning ? emit('saved') : videoBlocked ? emit('useImage') : emit('useVideo')"
+            >{{ placing ? t('Opening your canvas…') : returning ? t('Use in prompt') : videoBlocked ? t('Use in image') : t('Use in a video')
             }}<ArrowRight class="size-4" /></VButton
         ></template>
         <p v-if="videoBlocked" class="sheet-explanation">{{ t(videoBlocked) }}</p>

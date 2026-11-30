@@ -27,7 +27,7 @@ const step = shallowRef<CharacterStep>(
 const error = shallowRef('')
 const page = useTemplateRef<HTMLElement>('page')
 const heading = useTemplateRef<HTMLElement>('heading')
-const { useInVideo, useInImage } = useCharacterPlacement()
+const { useInVideo, useInImage, placing } = useCharacterPlacement()
 const furthest = computed(() =>
   character.value
     ? CHARACTER_STEPS.findIndex((s) => s.id === characterStep(character.value!))
@@ -287,6 +287,7 @@ function saved() {
             :character="character"
             :returning="!!returnGenerator"
             :use-blocked-reason="characterUseBlocked"
+            :placing="placing"
             @saved="saved"
             @use-video="useInVideo(character)"
             @use-image="useInImage(character)"

@@ -254,6 +254,7 @@ export const uk: Record<string, string> = {
   "Approved": "Схвалено",
   "Review your references, then continue.": "Перевірте референси й продовжуйте.",
   "Add the front photo to continue.": "Додайте фото анфас, щоб продовжити.",
+  "Add a full-length front photo to continue.": "Додайте фото спереду на повний зріст, щоб продовжити.",
   "Approve face": "Схвалити обличчя",
   "Approve body": "Схвалити тіло",
   "Face reference": "Референс обличчя",

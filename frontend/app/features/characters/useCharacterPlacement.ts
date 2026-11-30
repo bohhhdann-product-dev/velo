@@ -1,4 +1,6 @@
 import { useLocale } from '~/shared/i18n/useLocale'
+import { getCurrentScope, onScopeDispose, readonly, shallowRef } from 'vue'
+import { isNavigationFailure } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { Character } from '~/entities/character/types'
 import type { MentionAsset } from '~/entities/studio/prompt'
@@ -21,35 +23,48 @@ export function characterAsset(character: Character): MentionAsset {
 export function useCharacterPlacement() {
   const { t } = useLocale()
   const studio = useStudioStore()
+  const placing = shallowRef(false)
+  let active = true
+  if (getCurrentScope()) onScopeDispose(() => { active = false })
+  // A failed/aborted navigation can leave a successfully created node behind.
+  // Retrying the same action reopens that node's canvas instead of duplicating it.
+  let placement: { key: string; projectId: string; nodeId: string } | undefined
   async function place(character: Character, mode: Mode) {
-    if (!character.savedAt || !character.sheetUrl) return
-    let modelId: string | undefined
-    if (mode === 'video' && studio.live) {
-      const reason = characterVideoBlocked(studio.generationCapabilities)
-      if (reason) { toast.error(t(reason)); return }
-      modelId = preferredVideoModel(studio.generationCapabilities, true)
-    }
-    studio.seed()
-    let project
+    if (placing.value || !active || !character.savedAt || !character.sheetUrl) return
+    placing.value = true
     try {
-      project = studio.projects[0] ?? (await studio.createProjectAsync())
+      let modelId: string | undefined
+      if (mode === 'video' && studio.live) {
+        const reason = characterVideoBlocked(studio.generationCapabilities)
+        if (reason) { toast.error(t(reason)); return }
+        modelId = preferredVideoModel(studio.generationCapabilities, true)
+      }
+      const key = JSON.stringify([character.id, character.characterVersionId, character.sheetAssetId, character.revision, mode, modelId])
+      const existing = placement?.key === key && studio.project(placement.projectId)?.nodes.some(node => node.id === placement!.nodeId)
+      if (!existing) {
+        studio.seed()
+        const project = studio.projects[0] ?? (await studio.createProjectAsync())
+        if (!active) return
+        const position = studio.freePosition(project.id, 480, 160, 336, mode === 'video' ? 589 : 429)
+        const generator = studio.addGeneratorNode(project.id, position.x, position.y, mode)
+        if (modelId) studio.updateDraft(project.id, generator.id, { modelId })
+        const result = studio.mentionAsset(project.id, generator.id, characterAsset(character), '', {
+          start: 0,
+          end: 0,
+        })
+        if (!result.ok) {
+          studio.removeNode(project.id, generator.id)
+          toast.error(t(result.error))
+          return
+        }
+        placement = { key, projectId: project.id, nodeId: generator.id }
+      }
+      const navigation = await navigateTo(`/p/${placement!.projectId}`)
+      if (active && (navigation === false || isNavigationFailure(navigation)))
+        toast.error(t('Could not open canvas.'))
     } catch (cause) {
-      toast.error(t(cause instanceof Error ? cause.message : 'Could not open canvas.'))
-      return
-    }
-    const position = studio.freePosition(project.id, 480, 160, 336, mode === 'video' ? 589 : 429)
-    const generator = studio.addGeneratorNode(project.id, position.x, position.y, mode)
-    if (modelId) studio.updateDraft(project.id, generator.id, { modelId })
-    const result = studio.mentionAsset(project.id, generator.id, characterAsset(character), '', {
-      start: 0,
-      end: 0,
-    })
-    if (!result.ok) {
-      studio.removeNode(project.id, generator.id)
-      toast.error(t(result.error))
-      return
-    }
-    return navigateTo(`/p/${project.id}`)
+      if (active) toast.error(t(cause instanceof Error ? cause.message : 'Could not open canvas.'))
+    } finally { placing.value = false }
   }
-  return { useInVideo: (character: Character) => place(character, 'video'), useInImage: (character: Character) => place(character, 'image') }
+  return { placing: readonly(placing), useInVideo: (character: Character) => place(character, 'video'), useInImage: (character: Character) => place(character, 'image') }
 }

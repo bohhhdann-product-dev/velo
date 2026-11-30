@@ -73,7 +73,7 @@ onBeforeUnmount(() => emit('busy', false))
         <span v-else-if="current.approved" class="approved-note"
           ><Check class="size-3.5" /> {{ t('Approved') }}</span
         ><span v-else class="step-requirement">{{
-          front ? t('Review your references, then continue.') : t('Add the front photo to continue.')
+          front ? t('Review your references, then continue.') : isFace ? t('Add the front photo to continue.') : t('Add a full-length front photo to continue.')
         }}</span
         ><VButton variant="primary" :disabled="!front || uploading" @click="emit('approve')"
           >{{ isFace ? t('Approve face') : t('Approve body') }}<ArrowRight class="size-4"
