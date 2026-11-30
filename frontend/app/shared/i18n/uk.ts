@@ -1082,4 +1082,5 @@ export const uk: Record<string, string> = {
   'Continue from this generator': 'Продовжити з результату генератора',
   'Continue with an image or video': 'Створити далі зображення або відео',
   'Create a result first, then choose what to make from it.': 'Спочатку створіть результат, а потім виберіть, що зробити з нього.',
+  'This model is in the provider catalog. Its generation settings are being verified.': 'Модель є в каталозі провайдера. Перевіряємо налаштування генерації.',
 }

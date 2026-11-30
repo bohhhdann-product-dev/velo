@@ -605,15 +605,18 @@ a {
   display: flex;
   flex: 1;
   min-height: 0;
+  background: var(--chrome-bg, #141517);
   padding: 0 12px 12px 0;
   gap: 0;
 }
 .canvas-stage {
   flex: 1;
   min-width: 0;
-  overflow: clip;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 14px;
+  background: var(--canvas);
+  isolation: isolate;
 }
 .vela-board {
   background-color: var(--canvas);
