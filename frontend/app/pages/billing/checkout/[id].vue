@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import TokenMark from '~/shared/ui/TokenMark.vue'
 import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
-import { ArrowLeft, Check, Coins } from 'lucide-vue-next'
+import { ArrowLeft, Check } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import { useBillingStore } from '~/stores/billing'
 import { useWorkspaceStore } from '~/stores/workspace'
@@ -64,7 +65,7 @@ async function confirm() {
         <p class="checkout-caption">{{ t('This was a test payment. No money was charged. Test tokens do not enable paid generation.') }}</p>
       </template>
       <template v-else>
-        <Coins class="checkout-symbol" aria-hidden="true" />
+        <TokenMark class="checkout-symbol" />
         <h1>{{ t('Test checkout') }}</h1>
         <p>{{ t('Complete a simulated purchase. No card details or real payment needed.') }}</p>
         <dl class="checkout-summary"><div><dt>{{ t('Token pack') }}</dt><dd>{{ formatTokens(checkout.tokens, locale) }} {{ t('tokens') }}</dd></div><div><dt>{{ t('One-time price') }}</dt><dd>{{ formatPrice(checkout.priceCents, locale) }} {{ checkout.currency }}</dd></div></dl>
@@ -83,7 +84,7 @@ async function confirm() {
 .checkout-back { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; margin-bottom: 32px; }
 .checkout-back:hover { color: var(--ink); }
 .checkout-card { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: clamp(22px, 4vw, 36px); background: var(--surface); }
-.checkout-symbol { color: var(--accent); width: 28px; height: 28px; margin-bottom: 24px; }
+.checkout-symbol { --token-size: 28px; color: var(--accent); width: 28px; height: 28px; margin-bottom: 24px; }
 .checkout-card h1 { margin: 0 0 12px; font-size: 26px; font-weight: 500; letter-spacing: -.025em; }
 .checkout-card > p { color: var(--ink-2); font-size: 14px; line-height: 1.65; }
 .checkout-summary { margin: 28px 0 0; }

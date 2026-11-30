@@ -8,24 +8,27 @@ import {
   Plus,
   Trash2,
   UsersRound,
-  ShieldCheck,
   GraduationCap,
   Plug,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
+import { useMediaQuery } from '@vueuse/core'
+import SidebarFlyout from '~/features/workspace/SidebarFlyout.vue'
+import { useCharactersStore } from '~/stores/characters'
 import DisplayPreferences from '~/shared/preferences/DisplayPreferences.vue'
 import { useLocale } from '~/shared/i18n/useLocale'
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import AccountProfile from '~/features/workspace/AccountProfile.vue'
 import TokenBalance from '~/features/billing/TokenBalance.vue'
 import { useStudioStore } from '~/stores/studio'
-import { useBillingStore } from '~/stores/billing'
 import { ApiError } from '~/shared/api/workspace'
 const { t } = useLocale()
 const studio = useStudioStore()
-const billing = useBillingStore()
 const route = useRoute()
 const collapsed = shallowRef(false)
+const narrow = useMediaQuery('(max-width: 960px)')
+const compact = computed(() => collapsed.value || narrow.value)
+const characters = useCharactersStore()
 const pending = shallowRef(false)
 async function newProject() {
   if (pending.value) return
@@ -35,6 +38,18 @@ async function newProject() {
     await navigateTo(`/p/${p.id}`)
   } catch (cause) {
     toast.error(t(cause instanceof Error ? cause.message : 'Could not create the project.'))
+  } finally {
+    pending.value = false
+  }
+}
+async function newCharacter() {
+  if (pending.value) return
+  pending.value = true
+  try {
+    const character = await characters.createAsync()
+    await navigateTo(`/characters/${character.id}`)
+  } catch (cause) {
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not create character.'))
   } finally {
     pending.value = false
   }
@@ -78,26 +93,39 @@ async function removeProject(id: string) {
         ><span>{{ t('Personal workspace') }}<small>{{ t('Creative studio') }}</small></span>
       </div>
       <nav class="primary-nav" :aria-label="t('Main navigation')">
-        <NuxtLink
-          v-for="item in [
-            { to: '/studio', label: 'Canvas', icon: LayoutGrid },
-            { to: '/characters', label: 'Characters', icon: UsersRound },
-            { to: '/library', label: 'Library', icon: Images },
-            { to: '/favorites', label: 'Favorites', icon: Heart },
-          ]"
-          :key="item.to"
-          :to="item.to"
-          :title="t(item.label)"
-          class="nav-item"
-          :class="{
-            active:
-              item.to === '/studio' ? route.path.startsWith('/p/') || route.path === '/studio' : route.path.startsWith(item.to),
-          }"
-          ><component :is="item.icon" class="size-[17px] shrink-0" /><span
-            class="sidebar-label"
-            >{{ t(item.label) }}</span
-          ></NuxtLink
-        >
+        <SidebarFlyout :compact="compact" :label="t('Canvas')" to="/studio"
+          :active="route.path.startsWith('/p/') || route.path === '/studio'">
+          <template #icon><LayoutGrid class="size-[17px] shrink-0" /></template>
+          <template #default="{ close }">
+            <NuxtLink to="/studio" class="flyout-link" @click="close">{{ t('Open canvas') }}</NuxtLink>
+            <button type="button" class="flyout-link" :disabled="pending" @click="close(); newProject()"><Plus class="size-4 shrink-0" />{{ t('New project') }}</button>
+            <hr v-if="studio.projects.length" class="flyout-separator" />
+            <NuxtLink v-for="project in studio.projects.slice(0, 6)" :key="project.id" :to="`/p/${project.id}`" class="flyout-link" @click="close">{{ project.title }}</NuxtLink>
+          </template>
+        </SidebarFlyout>
+        <SidebarFlyout :compact="compact" :label="t('Characters')" to="/characters" :active="route.path.startsWith('/characters')">
+          <template #icon><UsersRound class="size-[17px] shrink-0" /></template>
+          <template #default="{ close }">
+            <NuxtLink to="/characters" class="flyout-link" @click="close">{{ t('All characters') }}</NuxtLink>
+            <button type="button" class="flyout-link" :disabled="pending" @click="close(); newCharacter()"><Plus class="size-4 shrink-0" />{{ t('Create character') }}</button>
+            <hr v-if="characters.items.length" class="flyout-separator" />
+            <NuxtLink v-for="character in characters.items.slice(0, 6)" :key="character.id" :to="`/characters/${character.id}`" class="flyout-link" @click="close">{{ character.name || t('Untitled character') }}</NuxtLink>
+          </template>
+        </SidebarFlyout>
+        <SidebarFlyout :compact="compact" :label="t('Library')" to="/library" :active="route.path === '/library'">
+          <template #icon><Images class="size-[17px] shrink-0" /></template>
+          <template #default="{ close }">
+            <NuxtLink to="/library" class="flyout-link" @click="close">{{ t('All references') }}</NuxtLink>
+            <NuxtLink to="/favorites" class="flyout-link" @click="close">{{ t('Favorites') }}</NuxtLink>
+          </template>
+        </SidebarFlyout>
+        <SidebarFlyout :compact="compact" :label="t('Favorites')" to="/favorites" :active="route.path === '/favorites'">
+          <template #icon><Heart class="size-[17px] shrink-0" /></template>
+          <template #default="{ close }">
+            <NuxtLink to="/favorites" class="flyout-link" @click="close">{{ t('Saved media') }}</NuxtLink>
+            <NuxtLink to="/library" class="flyout-link" @click="close">{{ t('All references') }}</NuxtLink>
+          </template>
+        </SidebarFlyout>
       </nav>
       <div class="project-section">
         <div class="section-heading">
@@ -134,9 +162,6 @@ async function removeProject(id: string) {
         </div>
       </div>
       <div class="sidebar-bottom">
-        <NuxtLink v-if="billing.wallet?.isAdmin" to="/vl-admin-panel" class="nav-item" :title="t('Admin panel')">
-          <ShieldCheck class="size-[17px] shrink-0" /><span class="sidebar-label">{{ t('Admin panel') }}</span>
-        </NuxtLink>
         <TokenBalance />
         <AccountProfile v-if="studio.live" />
         <div class="sidebar-utilities" role="group" :aria-label="t('Workspace tools')">

@@ -1069,4 +1069,11 @@ export const uk: Record<string, string> = {
   'Demo tokens reset': 'Тестові токени відновлено',
   'Image storage is temporarily unavailable. Please try again shortly.': 'Сховище зображень тимчасово недоступне. Спробуйте ще раз трохи пізніше.',
   ...helpUk,
+  // Workspace flyouts and token purchase page.
+  "Open canvas": "Відкрити полотно",
+  "One-time top-up": "Разове поповнення",
+  "Images and video": "Зображення й відео",
+  "Choose any available model": "Для всіх доступних моделей",
+  "Price shown before you generate": "Ціна відома до генерації",
+  "Purchases and generations": "Купівлі та генерації",
 }
