@@ -2,7 +2,7 @@
 import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
-import { Image as ImageIcon, Clapperboard, Play, Plus, X, Volume2, VolumeX } from 'lucide-vue-next'
+import { Image as ImageIcon, Clapperboard, Play, Plus, X } from 'lucide-vue-next'
 import NodeFrame from './NodeFrame.vue'
 import PromptEditor from './PromptEditor.vue'
 import ModelPicker from '~/shared/ui/ModelPicker.vue'
@@ -23,10 +23,11 @@ import {
 } from '~/entities/studio/catalog'
 import { GENERATOR_W, clampScale, inPort, outPort } from '~/entities/studio/geometry'
 import { useStudioStore } from '~/stores/studio'
-import { capabilitiesForModel, imageModelIds } from '~/entities/studio/generation'
+import { capabilitiesForModel, imageModelIds, normalizeModelDraft } from '~/entities/studio/generation'
 import { toast } from 'vue-sonner'
 import { useBillingStore } from '~/stores/billing'
 import { formatTokens } from '~/entities/billing/types'
+import { quoteGeneration } from '~/entities/studio/pricing'
 
 const props = defineProps<{
   node: GeneratorNode
@@ -40,12 +41,12 @@ const emit = defineEmits<{
   pickReference: [slot?: 'start' | 'end']
   rename: [title: string]
   resizeStep: [delta: number]
+  continue: []
 }>()
 
 const studio = useStudioStore()
 const billing = useBillingStore()
 const capabilities = computed(() => capabilitiesForModel(studio.generationCapabilities, props.node.draft))
-const supportsSound = computed(() => props.node.draft.mode === 'video' && capabilities.value.sound)
 const submission = computed(() => studio.generationSubmissions[props.node.id])
 async function reloadCanvas() {
   try { await studio.reloadProject(props.projectId) }
@@ -79,13 +80,22 @@ function run() {
 
 const modelOptions = computed(() => {
   const options = props.node.draft.mode === 'image' ? IMAGE_MODELS : studio.live ? LIVE_VIDEO_MODELS : VIDEO_MODELS
-  if (!studio.live) return options
   const available = props.node.draft.mode === 'image' ? imageModelIds(studio.generationCapabilities) : studio.generationCapabilities.videoModels
   return options.map((option) => {
     const caps = capabilitiesForModel(studio.generationCapabilities, { modelId: option.value })
-    // Drafts can be prepared before a provider is funded or enabled; Generate owns the access gate.
-    const disabled = !available.includes(option.value)
-    return { ...option, disabled, reason: disabled ? 'This model is unavailable.' : !caps.enabled ? caps.reason ?? undefined : undefined }
+    const candidate = { ...props.node.draft, modelId: option.value }
+    const normalized = studio.live ? normalizeModelDraft(candidate, studio.generationCapabilities) : {
+      ...candidate, durationS: Math.min(candidate.durationS, videoModel(candidate).maxDuration),
+    }
+    const modelQuote = option.value === props.node.draft.modelId ? quote.value : quoteGeneration(
+      normalized, props.node.draft.mode === 'video' ? inputState.value.count : studio.project(props.projectId)?.edges.filter(edge => edge.to === props.node.id).length ?? 0, studio.live ? billing.wallet?.discountPercent ?? 0 : 0,
+    )
+    // Settings/discount/reference costs use the same quote function as admission.
+    // Runtime-billed models stay unpriced until the provider confirms a rate.
+    const disabled = studio.live && !available.includes(option.value)
+    return { ...option, disabled, tokens: modelQuote?.totalTokens ?? null,
+      count: normalized.count, duration: normalized.mode === 'video' ? normalized.trial ? 4 : normalized.durationS : undefined, quality: normalized.mode === 'image' ? normalized.imageQuality.toUpperCase() : normalized.videoQuality,
+      reason: disabled ? 'This model is unavailable.' : studio.live && !caps.enabled ? caps.reason ?? undefined : undefined }
   })
 })
 const aspectOptions = computed(() => studio.live ? ASPECTS.filter((option) => capabilities.value.aspects.includes(option.value)) : ASPECTS)
@@ -254,11 +264,6 @@ const blocked = computed(() => {
         :options="modelOptions"
         @update:model-value="update({ modelId: $event })"
       />
-      <button v-if="supportsSound" type="button" class="sound-toggle"
-        :aria-pressed="node.draft.sound !== false" @click="update({ sound: node.draft.sound === false })">
-        <component :is="node.draft.sound === false ? VolumeX : Volume2" class="size-3.5" aria-hidden="true" />
-        {{ node.draft.sound === false ? t('Sound off') : t('Sound on') }}
-      </button>
     </div>
     <div class="generator-settings" @pointerdown.stop>
       <div class="setting">
@@ -367,9 +372,13 @@ const blocked = computed(() => {
         :aria-label="t(slot === 'start' ? 'Choose start frame' : 'Choose end frame')"
         @click.stop="!framePickerDisabled && $emit('pickReference', slot)"
       />
-      <span
+      <button
         class="node-port output-port"
         :style="{ top: `${outPort(node).y - node.y - 8}px` }"
+        :aria-label="t('Continue from this generator')"
+        :title="t('Continue with an image or video')"
+        @pointerdown.stop
+        @click.stop="$emit('continue')"
       />
     </template>
   </NodeFrame>
@@ -377,8 +386,6 @@ const blocked = computed(() => {
 
 <style scoped>
 .generator-model { display: grid; grid-template-columns: auto minmax(0, 1fr); height: auto; min-height: 54px; gap: 8px 12px; padding: 10px 16px; }
-.sound-toggle { grid-column: 1 / -1; justify-self: end; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.sound-toggle:hover { color: var(--ink); border-color: var(--line-strong); }
 .generation-price { padding: 12px 16px; border-top: 1px solid var(--line); }
 .generation-price > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; }
 .generation-price > div > span { color: var(--ink-2); }
@@ -390,7 +397,7 @@ const blocked = computed(() => {
 .generator-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; height: auto; min-height: 60px; }
 .generation-note { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; text-overflow: clip; }
 .generate-button { white-space: nowrap; }
-.generate-button > svg, .sound-toggle > svg { flex-shrink: 0; }
+.generate-button > svg { flex-shrink: 0; }
 .generation-reload { grid-column: 1 / -1; justify-self: start; padding-block: 4px; text-align: left; overflow-wrap: anywhere; }
 .generation-price > div { flex-wrap: wrap; gap: 4px 12px; }
 .generation-price strong { margin-left: auto; }

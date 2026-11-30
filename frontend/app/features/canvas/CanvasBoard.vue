@@ -119,6 +119,7 @@ const palette = ref<{
   sourceId?: string
   sourceTakeId?: string
   sourceMode?: Mode
+  unavailableReason?: string
 } | null>(null)
 const popover = ref<HTMLElement | null>(null)
 const marquee = ref<Bounds | null>(null)
@@ -126,16 +127,17 @@ const tempEdge = ref<{ from: Point; to: Point } | null>(null)
 const hoverEdge = ref<{ id: string; x: number; y: number } | null>(null)
 let edgeLeaveTimer: ReturnType<typeof setTimeout> | undefined
 
-async function showPalette(point: Point, sourceId?: string, world?: Point) {
+async function showPalette(point: Point, sourceId?: string, world?: Point, unavailableReason?: string, sourceTakeId?: string) {
   zoomMenu.value = false
   const source = project.value.nodes.find((n) => n.id === sourceId)
   palette.value = {
     ...point,
     world: world ?? toWorld(point),
     sourceId,
-    sourceTakeId: source?.type === 'take' ? source.takeId : undefined,
+    unavailableReason,
+    sourceTakeId: sourceTakeId ?? (source?.type === 'take' ? source.takeId : undefined),
     sourceMode:
-      source?.type === 'take' ? studio.findTake(source.takeId)?.generation.draft.mode : 'image',
+      source?.type === 'take' ? studio.findTake(sourceTakeId ?? source.takeId)?.generation.draft.mode : source?.type === 'generator' ? source.draft.mode : 'image',
   }
   await nextTick()
   const panel = popover.value
@@ -157,10 +159,13 @@ function openPalette(event?: MouseEvent) {
 }
 function continueNode(node: CanvasNode, point?: Point, world?: Point) {
   const port = outPort(node, aspect(node))
+  const source = studio.continuationSource(props.projectId, node.id)
   showPalette(
     point ?? { x: view.x + port.x * view.scale + 16, y: view.y + port.y * view.scale - 20 },
-    node.id,
+    source?.id ?? node.id,
     world,
+    source ? undefined : 'Create a result first, then choose what to make from it.',
+    source?.type === 'take' ? source.takeId : undefined,
   )
 }
 function closePalette(focus = true) {
@@ -169,7 +174,7 @@ function closePalette(focus = true) {
 }
 async function insert(kind: Mode | 'reference') {
   const current = palette.value
-  if (!current) return
+  if (!current || current.unavailableReason) return
   closePalette()
   if (kind === 'reference') {
     emit('pickReference', null, current.world)
@@ -653,6 +658,7 @@ onBeforeUnmount(() => {
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="cancelGesture"
+    @lostpointercapture="cancelGesture"
     @contextmenu.prevent="openPalette"
     @wheel="onWheel"
   >
@@ -724,6 +730,7 @@ onBeforeUnmount(() => {
           @rename="studio.renameNode(projectId, node.id, $event)"
           @resize-step="resizeStep(node, $event)"
           @run="run(node.id)"
+          @continue="continueNode(node)"
           @pick-reference="(slot) => emit('pickReference', node.id, undefined, slot)"
         />
         <ReferenceNode
@@ -852,6 +859,7 @@ onBeforeUnmount(() => {
         :key="palette.sourceId ?? 'add'"
         :continuation="!!palette.sourceId"
         :source-mode="palette.sourceMode"
+        :unavailable-reason="palette.unavailableReason"
         @insert="insert"
         @close="closePalette"
       />

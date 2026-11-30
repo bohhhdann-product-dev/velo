@@ -91,8 +91,10 @@ function activateTitle(event: MouseEvent) {
         <Trash2 class="size-3.5" />
       </button>
     </div>
-    <div class="node-content" :style="contentScale !== 1 ? { zoom: contentScale } : undefined">
-      <slot />
+    <div class="node-clip">
+      <div class="node-content" :style="contentScale !== 1 ? { zoom: contentScale } : undefined">
+        <slot />
+      </div>
     </div>
     <slot name="ports" />
     <button
@@ -109,3 +111,13 @@ function activateTitle(event: MouseEvent) {
     </button>
   </div>
 </template>
+
+<style scoped>
+/* Clip in world coordinates, outside CSS zoom, so the card and its content
+   share one continuous contour at every node size. Ports remain outside. */
+.node-clip { overflow: clip; border-radius: inherit; }
+/* The handle is targetable before hover (also on touch). Its transparent hit
+   area surrounds the visible arc without painting over the card corner. */
+.node-resize { width: 44px; height: 44px; pointer-events: auto; touch-action: none; }
+.node-resize:focus-visible .node-resize-arc { border-color: var(--accent); }
+</style>

@@ -19,8 +19,8 @@ export const IMAGE_QUALITIES: { value: ImageQuality; label: string; shortLabel?:
 ]
 
 export const VIDEO_QUALITIES: { value: VideoQuality; label: string; shortLabel?: string }[] = [
-  { value: '720p', label: 'Standard · 720p', shortLabel: '720p' },
   { value: '480p', label: 'Draft · 480p', shortLabel: '480p' },
+  { value: '720p', label: 'Standard · 720p', shortLabel: '720p' },
 ]
 
 export const COUNTS = [1, 2, 3, 4]
@@ -72,9 +72,9 @@ export function defaultDraft(): Draft {
     prompt: '',
     aspect: '1:1',
     imageQuality: '1k',
-    videoQuality: '720p',
+    videoQuality: '480p',
     durationS: DURATION.default,
-    count: 2,
+    count: 1,
     referenceId: null,
   }
 }

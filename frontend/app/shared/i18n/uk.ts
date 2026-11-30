@@ -1076,4 +1076,10 @@ export const uk: Record<string, string> = {
   "Choose any available model": "Для всіх доступних моделей",
   "Price shown before you generate": "Ціна відома до генерації",
   "Purchases and generations": "Купівлі та генерації",
+  'Search models': 'Пошук моделей',
+  'No matching models': 'Моделей не знайдено',
+  // Canvas continuation controls.
+  'Continue from this generator': 'Продовжити з результату генератора',
+  'Continue with an image or video': 'Створити далі зображення або відео',
+  'Create a result first, then choose what to make from it.': 'Спочатку створіть результат, а потім виберіть, що зробити з нього.',
 }

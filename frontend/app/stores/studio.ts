@@ -767,6 +767,23 @@ export const useStudioStore = defineStore('studio', () => {
         }
       : null
   }
+  /** A generator continues from its latest usable result, never from its prompt.
+   * Resolve this at interaction time; pending/failed outputs are not references. */
+  function continuationSource(projectId: string, nodeId: string) {
+    const target = project(projectId)
+    const source = target?.nodes.find((node) => node.id === nodeId)
+    if (!source || !target) return null
+    if (source.type !== 'generator') return sourceMedia(projectId, source.id) ? source : null
+    const outputIds = new Set(target.edges.filter((edge) => edge.from === source.id).map((edge) => edge.to))
+    for (const node of [...target.nodes].reverse()) {
+      if (node.type !== 'take' || !outputIds.has(node.id)) continue
+      const pointer = [...takePointers(node)].reverse().find((take) => sourceMedia(projectId, node.id, take.takeId))
+      // A new queued run may be selected while an older completed take remains
+      // usable. Pin that result without changing the card's visible selection.
+      if (pointer) return { ...node, ...pointer }
+    }
+    return null
+  }
   function connectionError(
     projectId: string,
     fromId: string,
@@ -1476,6 +1493,7 @@ export const useStudioStore = defineStore('studio', () => {
     mentionAsset,
     promptReferenceError,
     sourceMedia,
+    continuationSource,
     showTake,
     stepTake,
     reconnect,

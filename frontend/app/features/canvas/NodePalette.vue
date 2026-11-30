@@ -4,7 +4,7 @@ const { t, locale } = useLocale()
 
 import { Image, Clapperboard, Paperclip, Search, ArrowUpRight } from 'lucide-vue-next'
 import type { Mode } from '~/entities/studio/types'
-const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode }>(), {
+const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode; unavailableReason?: string }>(), {
   sourceMode: 'image',
 })
 const emit = defineEmits<{ insert: [kind: Mode | 'reference']; close: [] }>()
@@ -45,7 +45,8 @@ watch(query, () => {
   active.value = 0
 })
 onMounted(() => {
-  if (props.continuation) root.value?.querySelector('button')?.focus()
+  if (props.unavailableReason) root.value?.focus()
+  else if (props.continuation) root.value?.querySelector('button')?.focus()
   else search.value?.focus()
 })
 function key(event: KeyboardEvent) {
@@ -61,7 +62,7 @@ function key(event: KeyboardEvent) {
       Math.max(1, matches.value.length)
     if (props.continuation) root.value?.querySelectorAll('button')[active.value]?.focus()
   }
-  if (event.key === 'Enter' && matches.value[active.value]) {
+  if (event.key === 'Enter' && matches.value[active.value] && !props.unavailableReason) {
     event.preventDefault()
     emit('insert', matches.value[active.value]!.kind)
   }
@@ -70,6 +71,7 @@ function key(event: KeyboardEvent) {
 <template>
   <div
     ref="root"
+    tabindex="-1"
     data-canvas-popover
     class="node-palette"
     :role="continuation ? 'menu' : 'dialog'"
@@ -88,10 +90,12 @@ function key(event: KeyboardEvent) {
         :aria-label="t('Search nodes')"
         :placeholder="t('Search nodes…')"
     /></label>
+    <p v-if="unavailableReason" class="palette-reason">{{ t(unavailableReason) }}</p>
     <div class="palette-items">
       <button
         v-for="(item, index) in matches"
         :key="item.kind"
+        :disabled="!!unavailableReason"
         :role="continuation ? 'menuitem' : undefined"
         :class="{ active: active === index }"
         @pointerenter="active = index"
@@ -107,3 +111,8 @@ function key(event: KeyboardEvent) {
     <footer v-if="!continuation">{{ t('↑↓ Navigate') }} <span>{{ t('↵ Add') }}</span><span>{{ t('Esc Close') }}</span></footer>
   </div>
 </template>
+
+<style scoped>
+.palette-reason { margin: 0; padding: 0 12px 10px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.palette-items button:disabled { opacity: .45; cursor: not-allowed; background: transparent; }
+</style>

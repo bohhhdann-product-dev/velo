@@ -10,6 +10,7 @@ import { createRenderer, h, nextTick, markRaw } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useWorkspaceStore } from '../app/stores/workspace.ts'
 import { useStudioStore } from '../app/stores/studio.ts'
+import { useBillingStore } from '../app/stores/billing.ts'
 import { projectPayload } from '../app/shared/persistence/projectPayload.ts'
 
 registerHooks({
@@ -35,7 +36,7 @@ registerHooks({
     if (!/\/(GeneratorNode|PromptEditor|PromptField)\.vue$/.test(url)) return {
       format: 'module', shortCircuit: true, source: `import { h } from 'vue';
       export default { props: ['open'], render() {
-        return this.open === false ? null : h('div', this.$slots.default?.())
+        return this.open === false ? null : h('div', [this.$slots.default?.(), this.$slots.ports?.()])
       } }`,
     }
     const { descriptor } = parse(readFileSync(fileURLToPath(url), 'utf8'), { filename: fileURLToPath(url) })
@@ -197,30 +198,27 @@ app.unmount()
 studio.resetPrivate()
 console.log('PASS: mounted rapid prompt input, pending-edit commit, clear, expanded editor sync, focus, mention dismissal, save payload, live autosave, keyboard undo/redo, selection restoration, typing/IME/graph-edit isolation')
 
-// The generator's actual Sound control, input buttons and explanatory labels.
+// The actual generator keeps provider sound defaults without a visible toggle.
 workspace.live = false
 const controlsProject = studio.createProject('Model controls')
 const controlsNode = studio.addGeneratorNode(controlsProject.id, 0, 0, 'video')
 const controls = () => studio.project(controlsProject.id).nodes.find(item => item.id === controlsNode.id)
-const controlsApp = renderer.createApp({ render: () => h(GeneratorNode, { node: controls(), projectId: controlsProject.id, selected: true }) })
+let continued = 0, generated = 0
+const controlsApp = renderer.createApp({ render: () => h(GeneratorNode, { node: controls(), projectId: controlsProject.id, selected: true, onContinue: () => continued++, onRun: () => generated++ }) })
 controlsApp.use(pinia)
 controlsApp.component('NuxtLink', { render() { return h('a', this.$slots.default?.()) } })
 controlsApp.mount(root)
 const text = el => ['#comment', 'svg'].includes(el.type) ? '' : el.text + el.children.map(text).join('')
 const namedButton = label => all().find(el => el.type === 'button' && text(el).trim() === label)
 assert.equal(controls().draft.sound, true)
-assert.ok(namedButton('Sound on'), `Rendered controls: ${all().filter(el => el.type === 'button').map(text).join(', ')}`)
-assert.equal(namedButton('Sound on').props['aria-pressed'], true)
-const initialPrice = studio.generationQuote(controlsProject.id, controlsNode.id).totalTokens
-await click(namedButton('Sound on'))
-assert.equal(controls().draft.sound, false)
-assert.equal(namedButton('Sound off').props['aria-pressed'], false)
-assert.equal(projectPayload(controlsProject).nodes.find(item => item.id === controlsNode.id).draft.sound, false)
-assert.equal(studio.generationQuote(controlsProject.id, controlsNode.id).totalTokens, initialPrice)
-studio.travel(controlsProject.id, 'past'); await nextTick()
-assert.ok(namedButton('Sound on'), 'Sound change is one undo step')
-studio.travel(controlsProject.id, 'future'); await nextTick()
-assert.ok(namedButton('Sound off'))
+assert.equal(namedButton('Sound on'), undefined)
+assert.equal(namedButton('Sound off'), undefined)
+studio.updateDraft(controlsProject.id, controlsNode.id, { sound: false })
+await nextTick()
+assert.equal(projectPayload(controlsProject).nodes.find(item => item.id === controlsNode.id).draft.sound, false, 'Previously saved sound settings are preserved')
+await click(buttons('Continue from this generator')[0])
+assert.equal(continued, 1)
+assert.equal(generated, 0, 'Output socket opens continuation, never submits a paid generation')
 const start = studio.addReferenceNode(controlsProject.id, { id: 'opening', url: '/opening.png', name: 'Opening' }, -300, 0)
 const end = studio.addReferenceNode(controlsProject.id, { id: 'closing', url: '/closing.png', name: 'Closing' }, -300, 300)
 const scene = studio.addReferenceNode(controlsProject.id, { id: 'scene', url: '/scene.png', name: 'Scene' }, -300, 600)
@@ -246,6 +244,29 @@ assert.equal(all().find(el => el.props['aria-label'] === 'Add a reference').prop
 studio.updateDraft(controlsProject.id, controlsNode.id, { mode: 'image', modelId: 'seedream-5-pro' })
 await nextTick()
 assert.equal(namedButton('Sound on'), undefined, 'Image generators never show a sound control')
+const modelOptions = () => all().find(el => el.props.options?.some(option => option.value === 'seedream-5-pro'))?.props.options
+studio.updateDraft(controlsProject.id, controlsNode.id, { count: 3, imageQuality: '2k' })
+await nextTick()
+assert.equal(modelOptions().find(option => option.value === 'seedream-5-pro').tokens, 504, 'Picker includes output count, quality and all three connected images')
+assert.equal(modelOptions().find(option => option.value === 'seedream-5-5').tokens, 312, 'Each model uses its own reference tariff')
+assert.equal(modelOptions().find(option => option.value === controls().draft.modelId).tokens, studio.generationQuote(controlsProject.id, controlsNode.id).totalTokens, 'Selected picker amount matches the admitted quote')
+studio.updateDraft(controlsProject.id, controlsNode.id, { count: 1, imageQuality: '1k' })
+await nextTick()
+assert.equal(modelOptions().find(option => option.value === 'seedream-5-pro').tokens, 90, 'Picker reacts to changed settings immediately')
+const billing = useBillingStore()
+workspace.live = true
+billing.wallet = { availableTokens: 10000, discountPercent: 25 }
+await nextTick()
+assert.equal(modelOptions().find(option => option.value === 'seedream-5-pro').tokens, 68, 'Account discount applies after the per-output reference-inclusive price')
+assert.equal(modelOptions().find(option => option.value === 'seedream-5-pro').tokens, studio.generationQuote(controlsProject.id, controlsNode.id).totalTokens)
+workspace.live = false
+studio.updateDraft(controlsProject.id, controlsNode.id, { mode: 'video', modelId: 'minimax-h3' })
+workspace.live = true
+await nextTick()
+const videoOptions = all().find(el => el.props.options?.some(option => option.value === 'minimax-h3')).props.options
+assert.equal(videoOptions.find(option => option.value === 'minimax-h3').tokens, null, 'Unknown Voplica tariffs cannot display invented costs')
+workspace.live = false
+
 controlsApp.unmount()
 studio.resetPrivate()
-console.log('PASS: mounted sound state, persistence, undo/redo, stable quote, frame guidance, aspect control and unsupported-model UI')
+console.log('PASS: hidden sound control preserves saved state, actionable output socket, frame guidance, aspect control and unsupported-model UI')
