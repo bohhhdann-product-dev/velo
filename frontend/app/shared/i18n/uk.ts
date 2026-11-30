@@ -1067,5 +1067,6 @@ export const uk: Record<string, string> = {
   "18+ content enabled": "Контент 18+ дозволено",
   "18+ content disabled": "Контент 18+ вимкнено",
   'Demo tokens reset': 'Тестові токени відновлено',
+  'Image storage is temporarily unavailable. Please try again shortly.': 'Сховище зображень тимчасово недоступне. Спробуйте ще раз трохи пізніше.',
   ...helpUk,
 }

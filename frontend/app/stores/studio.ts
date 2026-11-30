@@ -6,7 +6,7 @@ import { useBillingStore } from '~/stores/billing'
 import { quoteGeneration } from '~/entities/studio/pricing'
 import { useProjectPersistence } from '~/shared/persistence/useProjectPersistence'
 import { projectPayload } from '~/shared/persistence/projectPayload'
-import { requiresReload } from '~/shared/api/workspace'
+import { ApiError, requiresReload } from '~/shared/api/workspace'
 import { photoFileError } from '~/entities/character/sheet'
 import type {
   CanvasEdge,
@@ -383,6 +383,7 @@ export const useStudioStore = defineStore('studio', () => {
       return asset
     } catch (cause) {
       workspace.assertSession(session)
+      if (cause instanceof ApiError && cause.code === 'storage_unavailable') throw cause
       if (workspace.hasPendingMutation(key) && !requiresReload(cause))
         throw new Error(`Could not confirm the upload of “${file.name}”. Select the same file again to retry.`, { cause })
       throw cause

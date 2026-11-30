@@ -920,6 +920,28 @@ uploadEditor.store.renameProject('p', 'x'.repeat(200))
 assert.equal(uploadEditor.store.project('p').title.length, 160, 'project rename stays within API validation bounds')
 uploadEditor.reset()
 
+// Storage outages are actionable server failures, not instructions to sign in again.
+const unavailableUpload = liveEditor('project')
+const unavailableRequests = []
+globalThis.fetch = async (_path, options) => {
+  unavailableRequests.push(options.body.get('clientMutationId'))
+  if (unavailableRequests.length === 1) return Response.json({
+    data: { code: 'storage_unavailable', message: 'Image storage is temporarily unavailable. Please try again shortly.' },
+  }, { status: 503 })
+  return Response.json({ asset: { id: 'recovered-upload', name: 'Reference', url: '/api/assets/recovered/file', createdAt: 1 } }, { status: 201 })
+}
+await assert.rejects(unavailableUpload.store.uploadLibraryItem(uploadFile()), (error) => {
+  assert.ok(error instanceof ApiError)
+  assert.equal(error.code, 'storage_unavailable')
+  assert.equal(error.message, 'Image storage is temporarily unavailable. Please try again shortly.')
+  return true
+})
+assert.equal(unavailableUpload.store.library.length, 0)
+await unavailableUpload.store.uploadLibraryItem(uploadFile())
+assert.equal(unavailableRequests[0], unavailableRequests[1], 'storage recovery retries the same upload identity')
+assert.equal(unavailableUpload.store.library.length, 1)
+unavailableUpload.reset()
+
 // Identical concurrent selection joins the same request and inserts only one library card.
 const concurrentUpload = liveEditor('project')
 const uploadStarted = deferred(), finishUpload = deferred()
