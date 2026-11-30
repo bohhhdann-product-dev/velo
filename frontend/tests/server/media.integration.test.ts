@@ -133,6 +133,23 @@ test('private media and character lifecycle against PostgreSQL', {
       await assert.rejects(deleteAsset('bob', first.id), { statusCode: 404 })
       await assert.rejects(setAssetFavorite('bob', first.id, true), { statusCode: 404 })
     })
+    await t.test('JPG and WebP files survive multipart upload and private download', async () => {
+      for (const format of ['jpeg', 'webp'] as const) {
+        const encoded = await sharp(bytes).toFormat(format).toBuffer()
+        const body = new FormData()
+        body.set('file', new Blob([encoded], { type: `image/${format}` }), format === 'jpeg' ? 'portrait.JPG' : 'portrait.webp')
+        body.set('clientMutationId', randomUUID())
+        const response = await fetch(`${origin}/api/assets`, { method: 'POST', headers: auth, body })
+        assert.equal(response.status, 201)
+        const { asset } = await response.json()
+        const download = await fetch(origin + asset.url, { headers: auth })
+        assert.equal(download.status, 200)
+        const decoded = await sharp(Buffer.from(await download.arrayBuffer())).metadata()
+        assert.equal(decoded.width, 128)
+        assert.equal(decoded.height, 96)
+        assert.equal((await fetch(origin + asset.url)).status, 401)
+      }
+    })
     const other = await uploadImage('bob', bytes, 'image/png', 'other.png')
     const unused = await uploadImage('alice', bytes, 'image/png', 'unused.png')
     const createRequest = { name: 'Mira', handle: 'mira', clientMutationId: randomUUID() }
