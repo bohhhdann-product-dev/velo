@@ -13,7 +13,7 @@ import { validateProjectReferences } from './project-media'
 import { replayReceipt } from './mutation-receipts'
 import { generationConfig, generationCapabilities, modelArkModelConfig } from './generation/config'
 import { capabilitiesForModel, imageModelIds } from '../../app/entities/studio/generation'
-import { VOPLICA_MODELS, voplicaConfig } from './generation/voplica-config'
+import { voplicaModel as getVoplicaModel } from './generation/voplica-config'
 import { generatedMediaReservation } from './generated-media'
 import type { GenerationManifest, GenerationReference } from './generation/provider'
 import { quoteGeneration } from '../../app/entities/studio/pricing'
@@ -55,7 +55,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
   if (draft.trial || (draft.mode === 'image' ? !imageModelIds(catalog).includes(draft.modelId) : !catalog.videoModels.includes(draft.modelId)))
     fail(400, 'unsupported_model', 'Choose a connected model. Draft mode is not supported yet.')
   if (!allowDisabled && !capabilities.enabled) fail(503, 'model_disabled', capabilities.reason ?? 'This model is not connected yet.')
-  const voplicaModel = VOPLICA_MODELS[draft.modelId as keyof typeof VOPLICA_MODELS]
+  const voplicaModel = getVoplicaModel(draft.modelId)
   if (draft.mode === 'video') {
     if (draft.sound !== undefined && !capabilities.sound)
       fail(400, 'unsupported_sound', 'This model does not support a sound choice. Select the model again to use its default.')
@@ -84,7 +84,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       if (draft.mode === 'video' && !capabilities.characterVideo && node.assetKind === 'character') fail(400, 'portrait_verification_required', 'Character video requires a verified BytePlus portrait asset. This character sheet is available for image generation.')
       assetId = node.assetId
       characterVersionId = node.characterVersionId
-      handles.set(referenceHandle(node), voplicaModel ? `@[ref${references.length + 1}](reference:ref${references.length + 1})` : `image ${references.length + 1}`)
+      handles.set(referenceHandle(node), voplicaModel ? voplicaModel.family === 'MINIMAX_H3_IMAGE' ? `<Picture ${references.length + 1}>` : `@[ref${references.length + 1}](reference:ref${references.length + 1})` : `image ${references.length + 1}`)
     } else if (node.type === 'take') {
       const selected = takePointer(node, edge.takeId)
       if (!selected) fail(400, 'invalid_reference', 'The connected take is no longer on this card.')
@@ -109,7 +109,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
     fail(400, 'too_many_references', 'This model has too many reference images, including start/end images.')
   return { draft, ...prepared, provider: voplicaModel ? 'voplica' : 'modelark',
     providerModel: voplicaModel ? voplicaModel.variant : modelArkModelConfig(draft.modelId, config)?.providerModel ?? '',
-    ...(voplicaModel ? { providerWorkflow: voplicaConfig().workflow } : {}) }
+    ...(voplicaModel ? { providerWorkflow: voplicaModel.workflow } : {}) }
 }
 export async function quoteSavedGeneration(ownerId: string, projectId: string, input: unknown) {
   const parsed = requestSchema.pick({ generatorId: true, expectedRevision: true }).safeParse(input)

@@ -1,5 +1,6 @@
 import type { Aspect, Draft, ImageQuality, Mode, VideoQuality } from './types'
 import { quoteGeneration } from './pricing'
+import { VOPLICA_CATALOG } from './voplicaCatalog'
 
 /** Default model per generator type; pickers expose the supported catalogs. */
 export const MODELS: Record<Mode, { id: string; label: string }> = {
@@ -32,6 +33,7 @@ export const IMAGE_MODELS = [
   { value: 'seedream-5-pro', label: 'Seedream 5 Pro', maxReferences: 6 },
   { value: 'seedream-5-5', label: 'Seedream 5.5', maxReferences: 10 },
   { value: 'seedream-5-flash', label: 'Seedream 5 Flash', maxReferences: 10 },
+  ...VOPLICA_CATALOG.filter(model => model.mode === 'image').map(model => ({ value: model.id, label: model.name, maxReferences: model.maxReferences })),
 ]
 export const LIVE_IMAGE_MODELS = IMAGE_MODELS
 export function imageModel(draft: Pick<Draft, 'modelId'>) {
@@ -44,8 +46,7 @@ export const LIVE_VIDEO_MODELS = [
   { value: 'seedance-2-0', label: 'Seedance 2.0' },
   { value: 'seedance-2-0-fast', label: 'Seedance 2.0 Fast' },
   { value: 'seedance-2-0-mini', label: 'Seedance 2.0 Mini' },
-  { value: 'minimax-h3', label: 'MiniMax H3' },
-  { value: 'h3-eros-max', label: 'H3 Eros Max · Beta7' },
+  ...VOPLICA_CATALOG.filter(model => model.mode === 'video').map(model => ({ value: model.id, label: model.name })),
 ]
 
 export const VIDEO_MODELS = [

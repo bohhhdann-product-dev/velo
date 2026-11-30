@@ -1,5 +1,6 @@
 import type { GenerationCapabilities } from '../../../app/entities/studio/generation'
 import { imageModel as imageModelDefinition } from '../../../app/entities/studio/catalog'
+import { VOPLICA_CATALOG } from '../../../app/entities/studio/voplicaCatalog'
 import { voplicaConfig } from './voplica-config'
 import { MODELARK_BASE_URL, MODELARK_IMAGE_MODELS, MODELARK_VIDEO_MODELS, isModelArkProviderModel } from './modelark-models'
 
@@ -60,18 +61,27 @@ export function generationCapabilities(): GenerationCapabilities {
       videoQualities: ['480p', '720p'], videoDuration: { min: 4, max: model.maxDuration, step: 1 },
       maxVideoReferences: model.maxReferences, characterVideo: false, sound: true, mixedFrames: true }
   }
-  return { enabled, reason, imageModel: 'seedream-5-pro', imageModels: MODELARK_IMAGE_MODELS.map(model => model.id), videoModels: [...MODELARK_VIDEO_MODELS.map(model => model.id), 'minimax-h3', 'h3-eros-max'],
+  const voplicaSettings: NonNullable<GenerationCapabilities['modelSettings']> = {}
+  for (const model of VOPLICA_CATALOG) {
+    const prepared = model.recipe !== 'unverified-video'
+    voplicaSettings[model.id] = {
+      enabled: voplica.enabled && prepared,
+      reason: !prepared ? 'This model is in the provider catalog. Its generation settings are being verified.'
+        : voplica.enabled ? null : unavailable(voplica.configured, model.name),
+      maxImageReferences: model.mode === 'image' ? model.maxReferences : 0,
+      maxVideoReferences: model.mode === 'video' ? model.maxReferences : 0,
+      imageQualities: ['1k', '2k'], videoQualities: ['720p'],
+      videoDuration: { min: 5, max: 15, step: 5 }, characterVideo: model.recipe === 'h3-video',
+      sound: false, mixedFrames: false,
+      referenceModes: model.mode === 'image' || model.id === 'h3-eros-max' ? ['images'] : ['images', 'start-end'],
+    }
+  }
+  return { enabled, reason, imageModel: 'seedream-5-pro',
+    imageModels: [...MODELARK_IMAGE_MODELS.map(model => model.id), ...VOPLICA_CATALOG.filter(model => model.mode === 'image').map(model => model.id)],
+    videoModels: [...MODELARK_VIDEO_MODELS.map(model => model.id), ...VOPLICA_CATALOG.filter(model => model.mode === 'video').map(model => model.id)],
     imageQualities: ['1k', '2k'], videoQualities: ['480p', '720p'],
     aspects: ['1:1', '16:9', '9:16'], counts: [1, 2, 3, 4],
     videoDuration: { min: 4, max: 30, step: 1 }, referenceModes: ['images', 'start-end'],
     maxImageReferences: 6, maxVideoReferences: 15, trial: false, characterVideo: false, sound: false, mixedFrames: false,
-    modelSettings: {
-      ...imageSettings,
-      ...videoSettings,
-      'minimax-h3': { enabled: voplica.enabled, reason: voplica.enabled ? null : unavailable(voplica.configured, 'MiniMax'),
-        videoQualities: ['720p'], videoDuration: { min: 5, max: 15, step: 5 }, maxVideoReferences: 9, characterVideo: true },
-      'h3-eros-max': { enabled: voplica.enabled, reason: voplica.enabled ? null : unavailable(voplica.configured, 'MiniMax'),
-        videoQualities: ['720p'], videoDuration: { min: 5, max: 15, step: 5 }, maxVideoReferences: 9, characterVideo: true,
-        referenceModes: ['images'] },
-    } }
+    modelSettings: { ...imageSettings, ...videoSettings, ...voplicaSettings } }
 }

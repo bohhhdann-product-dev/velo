@@ -26,7 +26,7 @@ function withConfiguredArk(run: () => void) {
 test('each image model has independent routing, supported settings, and a backward-compatible capability list', () => withConfiguredArk(() => {
   const capabilities = generationCapabilities()
   assert.equal(capabilities.imageModel, 'seedream-5-pro')
-  assert.deepEqual(imageModelIds(capabilities), ['seedream-5-pro', 'seedream-5-5', 'seedream-5-flash'])
+  assert.deepEqual(imageModelIds(capabilities).filter(id => !id.startsWith('voplica-')), ['seedream-5-pro', 'seedream-5-5', 'seedream-5-flash'])
   assert.deepEqual(imageModelIds({ imageModel: 'legacy-image' }), ['legacy-image'])
   assert.deepEqual(LIVE_IMAGE_MODELS.map(model => model.value), imageModelIds(capabilities))
   for (const model of MODELARK_IMAGE_MODELS) {

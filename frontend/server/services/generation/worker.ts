@@ -89,7 +89,7 @@ async function updateClaim(claim: Claim, status: string, errorCode: string | nul
 }
 async function ingest(claim: Claim, output: ProviderOutput) {
   // Only immutable server manifests select the downloader's provider policy.
-  if ((output.provider ?? 'modelark') !== (claim.manifest.provider ?? 'modelark'))
+  if (output.mode !== claim.manifest.draft.mode || (output.provider ?? 'modelark') !== (claim.manifest.provider ?? 'modelark'))
     throw new ProviderFailure('transient', 'output_provider_mismatch')
   const prepared = await prepareGeneratedMedia(output, claim.manifest.provider ?? 'modelark')
   const written: string[] = []
@@ -156,8 +156,10 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       if (!marked) return true // The project was deleted while references were being prepared.
       submitted = true
       stage = 'submitting'
-      if (claim.manifest.draft.mode === 'video') {
-        const taskId = await provider.video(claim.manifest, references, claim.id)
+      if (claim.manifest.draft.mode === 'video' || provider.startImage) {
+        const taskId = claim.manifest.draft.mode === 'video'
+          ? await provider.video(claim.manifest, references, claim.id)
+          : await provider.startImage!(claim.manifest, references, claim.id)
         await getDb()`UPDATE generation_takes SET provider_task_id = ${taskId}, status = 'running',
           lease_token = NULL, lease_until = NULL, next_attempt_at = now() + interval '5 seconds', updated_at = now()
           WHERE id = ${claim.id} AND lease_token = ${claim.lease_token}`
@@ -166,7 +168,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       output = await provider.image(claim.manifest, references)
     } else if (claim.status === 'running') {
       if (!claim.provider_task_id) { await updateClaim(claim, 'unknown', 'submission_unknown', UNKNOWN); return true }
-      const result = await provider.poll(claim.provider_task_id)
+      const result = await provider.poll(claim.provider_task_id, claim.manifest)
       if (result.usage) await getDb()`UPDATE generation_takes SET provider_usage = ${getDb().json(result.usage as unknown as postgres.JSONValue)}
         WHERE id = ${claim.id} AND lease_token = ${claim.lease_token}`
       if (result.status === 'queued' || result.status === 'running') { await updateClaim(claim, 'running', null, null, 5); return true }
@@ -174,7 +176,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       output = result.output
     } else if (claim.status === 'ingesting' && claim.manifest.provider === 'voplica' && claim.provider_task_id) {
       // File links expire. Refresh only the existing result, never execute a second run.
-      const refreshed = await provider.poll(claim.provider_task_id)
+      const refreshed = await provider.poll(claim.provider_task_id, claim.manifest)
       if (refreshed.status !== 'succeeded') throw new ProviderFailure('transient', 'output_unavailable')
       output = refreshed.output
     }

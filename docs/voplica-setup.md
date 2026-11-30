@@ -4,7 +4,7 @@ Vela now has a separate Voplica adapter alongside BytePlus ModelArk. PostgreSQL 
 
 ## Models and verified contract
 
-Verified against Voplica's public catalogue and official API on 2026-11-21:
+The original H3 adapter was verified on 2026-11-21; the catalogue was refreshed through read-only `ListModels` / `GetModelVariant` metadata on **2026-11-30**. The checked-in [model registry](../frontend/app/entities/studio/voplicaCatalog.ts) contains all 16 public, verified, inference-enabled base image/video models returned by that query, plus the requested Eros variant. Audio is outside the studio's image/video scope. This is a dated catalogue snapshot, not a claim that every family enum or community checkpoint is ready to generate in Vela.
 
 | Studio model | Provider variant | Supported inputs |
 | --- | --- | --- |
@@ -15,7 +15,11 @@ Beta7 is the exact user-selected variant of model `01M765C1GX68BXWVH35PQA1PBF`. 
 
 The initial controls are 720p, 5/10/15 seconds, one to four separate takes, and up to nine images. H3 uses a native 32-pixel dimension grid and fixed 24fps with frame counts congruent to 5 modulo 17. Actual requested dimensions are 1280×736, 736×1280, or 960×960, and frame counts 124/243/362. Duration/aspect labels are approximate. These are conservative Vela controls, not the provider's full maximum capabilities.
 
-Other Voplica families, LoRAs, audio/video references, and optional refinement are not exposed yet. Adding a catalogue entry alone is insufficient: new families need validated parameters and adapter tests. Vela's public positioning remains SFW social video.
+The image picker also lists **MiniMax H3 Image, Nano Banana 2.1, Nano Banana Pro, Krea 2, Qwen Image 2.1, Qwen Image 2512, Qwen Image Edit 2511, FLUX 3 Klein, FLUX 3 Klein Base, Z-Image Turbo and Z-Image Base**. Their adapter supports text-to-image and, where declared by the official family definition, up to six image references. Z-Image and Qwen Image 2512 are text-only in this reference-based UI; their separate inpainting paths are not implemented. Vela offers conservative 1K/2K sizes and one provider image per durable take. These payloads are contract-tested, but real image inference has not been run.
+
+**LTX 2.5, WAN 3.0, WAN 3.0 Prime and Seedance 2.5 via Voplica** appear with an explicit unavailable state. Their individual duration, dimensions, output and reference recipes still need verification; H3's frame counts are not reused for them. LoRAs, audio/video references and optional enhancement controls are not exposed. Vela's public positioning remains SFW social video.
+
+Every Voplica model still has **no retail quote**. A catalogue listing, an API credential and a prepared request serializer do not bypass the pricing gate. The API's workflow-level credit hint/reservation is not an input-dependent, guaranteed final quote. See the [catalogue research and readiness table](research/voplica-catalog-2026-11-30.md).
 
 ## Configure locally
 
@@ -35,13 +39,13 @@ To stop new submissions, disable `VELA_VOPLICA_ENABLED` and restart the processe
 
 - Clerk verifies the user. Server-side ownership checks cover projects, reference assets, character versions, and copied results. The browser cannot choose a provider URL, API key, arbitrary workflow, or provider variant.
 - Once pricing is available, admission saves the model/variant/workflow, settings, resolved prompt, ordered references, published character-version pins and frozen token quote in one transaction with canvas results and token/storage reservations. Edits after admission cannot change the submitted request. Per-model limits and spend eligibility are checked again on the server.
-- Vela `@handle` mentions become provider references such as `@[ref1](reference:ref1)`. Character sheets use `IDENTITY_SHEET`; ordinary images use `IDENTITY_IMAGES`; frame slots use the corresponding start/end roles. Vela does not create or publish a separate Voplica character.
+- Vela `@handle` mentions become provider references such as `@[ref1](reference:ref1)`; MiniMax H3 Image uses its documented `<Picture 1>` syntax instead. Character sheets use `IDENTITY_SHEET`; ordinary images use `IDENTITY_IMAGES`; frame slots use the corresponding start/end roles. Vela does not create or publish a separate Voplica character.
 - Private source images are loaded from Vela storage, validated, and uploaded through `InitFileUpload → /storage/upload → FinalizeFileUpload`. Upload IDs, byte attempts and successful byte acknowledgements are checkpointed in PostgreSQL. Voplica can report zero uploaded bytes until finalization, so a stale status read must not overwrite confirmed progress. If a byte request has an uncertain outcome, the worker removes and recreates only that unsubmitted reference upload; earlier completed references remain. This may repeat file transfer, never paid inference. Each turn performs a bounded upload step; preparation expires one hour after it actually starts, rather than one hour after queue creation. Temporary source-storage read errors are retryable.
 - Only completed uploads reach `ExecuteWorkflow`. The request explicitly uses `PRIVATE` visibility and `STAGE_NONE`, omits paid refinement, and leaves provider moderation/privacy defaults intact. Default privacy is not a contractual claim of zero retention or no training.
 - Each take has a stable, server-derived idempotency key. The worker durably marks submission before sending the paid request. If its outcome is uncertain, the take becomes `unknown` and is not automatically submitted again. Upstream idempotency provides another guard; it does not replace local reconciliation.
-- The worker polls the saved execution ID. Upstream charged/reversed/net milli-credits and warning codes remain separate from Vela's token ledger. A polling transport error does not declare an old paid task failed or release its token/input reservations. No unverified MiniMax retail price is presented as a confirmed quote.
+- Voplica image jobs are asynchronous too: `startImage` saves the execution ID, then uses the same durable polling/ingestion lifecycle as video. GPU images use the verified `main` input and `refined.image_info.id` result; external image families use `data` and `data.inference_output.image.id`. No extra upscale or enhancement is requested. Upstream charged/reversed/net milli-credits and warning codes remain separate from Vela's token ledger. A polling transport error does not declare an old paid task failed or release its token/input reservations.
 - Completed runs resolve a file ID through `GetFileInfo`. The signed URL is fetched without API credentials. HTTPS, public DNS resolution, pinned destination addresses, no redirects, bounded bytes/deadlines and actual media inspection protect ingestion. ModelArk's fixed-host policy remains separate.
-- Original MP4 bytes are saved into Vela's private storage and served through authenticated, owner-scoped media routes. Expired provider URLs are refreshed from the existing execution; storage retries never generate a second video.
+- Original image/MP4 bytes are saved into Vela's private storage and served through authenticated, owner-scoped media routes. The immutable manifest must match the output's media kind and provider. Expired provider URLs are refreshed from the existing execution; storage retries never launch another generation.
 - Once a take is done or definitively failed, its temporary reference uploads are deleted from Voplica with checkpointed cleanup. Unknown outcomes keep their uploads until reconciled. Provider-generated files/run records remain subject to provider retention; copying into Vela does not delete them automatically.
 
 ## Recovery and operational limits

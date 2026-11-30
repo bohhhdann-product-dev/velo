@@ -51,9 +51,11 @@ export interface PreparationContext {
 export interface GenerationProvider {
   prepare?(manifest: GenerationManifest, references: string[], context: PreparationContext): Promise<{ ready: boolean; references: string[] }>
   cleanup?(state: ProviderState, save: PreparationContext['save']): Promise<void>
+  /** Async image backends use the same durable task lifecycle as video. */
+  startImage?(manifest: GenerationManifest, references: string[], takeId: string): Promise<string>
   image(manifest: GenerationManifest, references: string[]): Promise<ProviderOutput>
   video(manifest: GenerationManifest, references: string[], takeId?: string): Promise<string>
-  poll(taskId: string): Promise<VideoResult>
+  poll(taskId: string, manifest?: GenerationManifest): Promise<VideoResult>
 }
 export class ProviderFailure extends Error {
   constructor(public outcome: 'rejected' | 'unknown' | 'transient', public code: string) { super(code) }
