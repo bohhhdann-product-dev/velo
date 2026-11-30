@@ -178,6 +178,9 @@ const canvasPinia = createPinia(), studio = useStudioStore(canvasPinia)
 const canvasWorkspace = useWorkspaceStore(canvasPinia), canvasBilling = useBillingStore(canvasPinia)
 const canvasProject = studio.createProject('Unchanged project title')
 const generator = studio.addGeneratorNode(canvasProject.id, 0, 0, 'video')
+// Locale fixture keeps a stable multi-output quote, independent of new-node defaults.
+generator.draft.videoQuality = '720p'
+generator.draft.count = 2
 studio.credits = 9936
 globalThis.useRoute = () => ({ params: { id: canvasProject.id } })
 const canvasApp = renderer.createApp({ setup() {

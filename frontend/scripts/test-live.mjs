@@ -1231,6 +1231,8 @@ assert.deepEqual(LIVE_VIDEO_MODELS.map(({ value, label }) => [value, label]), [
   ['seedance-2-5', 'Seedance 2.5'], ['seedance-2-5-flash', 'Seedance 2.5 Flash'],
   ['seedance-2-0', 'Seedance 2.0'], ['seedance-2-0-fast', 'Seedance 2.0 Fast'], ['seedance-2-0-mini', 'Seedance 2.0 Mini'],
   ['minimax-h3', 'MiniMax H3'], ['h3-eros-max', 'H3 Eros Max · Beta7'],
+  ['voplica-ltx-2-5', 'LTX 2.5'], ['voplica-wan-3-0', 'WAN 3.0'],
+  ['voplica-wan-3-0-prime', 'WAN 3.0 Prime'], ['voplica-seedance-2-5', 'Seedance 2.5 · Voplica'],
 ])
 assert.equal(LIVE_VIDEO_MODELS.some((model) => 'rates' in model), false)
 const multiModelCaps = {

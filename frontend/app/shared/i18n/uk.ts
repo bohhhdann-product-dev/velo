@@ -1,5 +1,12 @@
 // Product UI copy. Keys remain the English source; unknown messages fall back to English.
 import { helpUk } from './help.uk'
+import { VOPLICA_CATALOG } from '../../entities/studio/voplicaCatalog'
+
+// Exact, catalog-owned status messages; never pattern-match or rewrite user text.
+const modelStatusCopy = Object.fromEntries(VOPLICA_CATALOG.flatMap(({ name }) => [
+  [`${name} generation is paused.`, `Генерацію ${name} призупинено.`],
+  [`${name} is not connected yet.`, `${name} ще не підключено.`],
+]))
 export const uk: Record<string, string> = {
   "Token balance and purchases": "Баланс і купівля токенів",
   "Tokens · Buy tokens": "Токени · Купити токени",
@@ -1069,6 +1076,7 @@ export const uk: Record<string, string> = {
   'Demo tokens reset': 'Тестові токени відновлено',
   'Image storage is temporarily unavailable. Please try again shortly.': 'Сховище зображень тимчасово недоступне. Спробуйте ще раз трохи пізніше.',
   ...helpUk,
+  ...modelStatusCopy,
   // Workspace flyouts and token purchase page.
   "Open canvas": "Відкрити полотно",
   "One-time top-up": "Разове поповнення",

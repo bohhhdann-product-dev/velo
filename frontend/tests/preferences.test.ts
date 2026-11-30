@@ -58,3 +58,11 @@ test('standalone previews default to English without changing other requests', a
   } }))
   assert.equal(markup, '<span lang="en" data-theme="dark">Projects</span>')
 })
+
+
+test('catalog readiness messages translate without rewriting arbitrary model-like user text', () => {
+  assert.equal(translate('uk', 'MiniMax H3 generation is paused.'), 'Генерацію MiniMax H3 призупинено.')
+  assert.equal(translate('uk', 'Nano Banana Pro is not connected yet.'), 'Nano Banana Pro ще не підключено.')
+  assert.equal(translate('en', 'MiniMax H3 generation is paused.'), 'MiniMax H3 generation is paused.')
+  assert.equal(translate('uk', 'My character generation is paused.'), 'My character generation is paused.')
+})
