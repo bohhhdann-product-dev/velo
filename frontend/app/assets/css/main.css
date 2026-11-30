@@ -262,7 +262,6 @@ button,
 a {
   transition:
     background-color 0.16s,
-    color 0.16s,
     border-color 0.16s,
     opacity 0.16s;
 }
