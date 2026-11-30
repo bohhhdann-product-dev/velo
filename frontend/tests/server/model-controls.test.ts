@@ -126,10 +126,13 @@ test('durable boards retain sound off, accept supported mixing, and reject unsup
 })
 
 test('Voplica never silently drops a sound choice or mixed-frame request', () => {
-  const value: GenerationManifest = { draft: { ...draft, modelId: 'minimax-h3', durationS: 5 },
+  // The generic studio default is 480p; H3's verified adapter supports 720p only.
+  // Keep this fixture valid so each rejection below exercises its intended control.
+  const value: GenerationManifest = { draft: { ...draft, modelId: 'minimax-h3', videoQuality: '720p', durationS: 5 },
     provider: 'voplica', providerModel: VOPLICA_MODELS['minimax-h3'].variant,
     providerWorkflow: VOPLICA_WORKFLOW, references: [], prompt: 'A forest' }
   assert.doesNotThrow(() => voplicaVideoRequest(value, [], 'take'))
+  assert.throws(() => voplicaVideoRequest({ ...value, draft: { ...value.draft, videoQuality: '480p' } }, [], 'take'), /unsupported_voplica_parameters/)
   for (const sound of [false, true]) assert.throws(() => voplicaVideoRequest({ ...value, draft: { ...value.draft, sound } }, [], 'take'), /unsupported_voplica_parameters/)
   assert.throws(() => voplicaVideoRequest({ ...value, references: [reference('start', 'one', 'first_frame'), reference('ref', 'two')] }, ['file1', 'file2'], 'take'), /unsupported_voplica_parameters/)
 })
