@@ -3,6 +3,7 @@ import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
 import {
+  AudioLines,
   Clapperboard,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-vue-next'
+import TakeAudioDialog from '~/features/audio/TakeAudioDialog.vue'
 import ReferenceReportDialog from './ReferenceReportDialog.vue'
 import { useHoverPlayback } from '~/shared/media/useHoverPlayback'
 import NodeFrame from './NodeFrame.vue'
@@ -51,8 +53,9 @@ const isVideo = computed(() => generation.value?.draft.mode === 'video')
 const video = useTemplateRef<HTMLVideoElement>('video')
 const mediaError = shallowRef(false)
 const reportOpen = shallowRef(false)
+const audioOpen = shallowRef(false)
 const hoverPlayback = useHoverPlayback(pause)
-watch(() => props.node.takeId, () => { mediaError.value = false })
+watch(() => props.node.takeId, () => { mediaError.value = false; audioOpen.value = false; reportOpen.value = false })
 function play(event: PointerEvent) {
   if (event.pointerType === 'touch') return
   hoverPlayback.claim()
@@ -170,6 +173,10 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             class="take-actions absolute inset-x-0 top-0 flex items-center justify-end gap-1 p-2"
             @pointerdown.stop
           >
+            <button v-if="studio.live && isVideo && take.status === 'done' && take.assetId" type="button"
+              class="take-action flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70"
+              :aria-label="locale === 'uk' ? 'Покращити звук' : 'Improve audio'" :title="locale === 'uk' ? 'Покращити звук' : 'Improve audio'"
+              @click.stop="audioOpen = true"><AudioLines class="size-3.5" /></button>
             <button
               v-if="!isVideo && take.status === 'done' && take.url"
               type="button"
@@ -236,6 +243,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
       />
     </template>
   </NodeFrame>
+  <TakeAudioDialog v-if="studio.live && take && isVideo" :open="audioOpen" :take-id="take.id" @close="audioOpen = false" @updated="studio.refreshGenerations()" />
   <ReferenceReportDialog v-if="generation && take" :open="reportOpen" :generation-id="generation.id" :take-id="take.id" @close="reportOpen = false" />
 </template>
 
