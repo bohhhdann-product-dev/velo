@@ -28,6 +28,8 @@ onMounted(() => {
 
 const projectId = computed(() => String(route.params.id))
 const project = computed(() => studio.project(projectId.value))
+const pickerTarget = ref<string | null>(null)
+const pickerSlot = ref<'start' | 'end'>()
 const pickerMediaType = shallowRef<'all' | 'image' | 'video'>('all')
 const pickerSupportsVideo = computed(() => {
   if (pickerSlot.value) return false
@@ -66,14 +68,12 @@ function cancelRename() {
 /* ---------------------------- reference picker ---------------------------- */
 
 const pickerOpen = ref(false)
-const pickerTarget = ref<string | null>(null)
 const pickerRequiresIdentityAuthorization = computed(() => {
   const node = project.value?.nodes.find((item) => item.id === pickerTarget.value)
   return node?.type === 'generator' && node.draft.mode === 'video' && !capabilitiesForModel(studio.generationCapabilities, node.draft).characterVideo
 })
 
 const pickerPoint = ref<{ x: number; y: number }>()
-const pickerSlot = ref<'start' | 'end'>()
 function openPicker(
   generatorId: string | null,
   point?: { x: number; y: number },

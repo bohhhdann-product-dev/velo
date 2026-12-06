@@ -8,10 +8,10 @@ import postgres from 'postgres'
 import sharp from 'sharp'
 import { migrate } from '../../scripts/migrate.mjs'
 import { closeDb, getDb } from '../../server/utils/db'
-import { uploadImage } from '../../server/services/media'
+import { uploadImage, deleteAsset } from '../../server/services/media'
 import { createProject } from '../../server/services/projects'
 import { parseProjectCreate } from '../../server/utils/project-validation'
-import { referenceReportTargets, reportReference, takeRefusal } from '../../server/services/reference-reports'
+import { referenceReportTargets, reportReference, resolveReferenceReport, takeRefusal } from '../../server/services/reference-reports'
 
 test('only explicit model refusals are reportable, not infrastructure or unresolved submissions', () => {
   for (const code of ['provider_connection_lost', 'submission_unknown', 'invalid_input', 'asset_unreachable', 'Unauthorized', 'rate_limited', 'output_expired'])
@@ -60,10 +60,14 @@ test('reports use frozen take references, enforce ownership, deduplicate races a
     const [first, second] = await Promise.all([1, 2].map(() => reportReference('report-a', generationId, takeId, { assetId: asset.id, note: 'Please review' })))
     assert.equal(first.id, second.id)
     assert.equal((await referenceReportTargets('report-a', generationId, takeId)).targets[0]!.reported, true)
+    await assert.rejects(deleteAsset('report-a', asset.id), { data: { code: 'asset_in_use' } })
+    assert.equal((await resolveReferenceReport(first.id)).status, 'resolved')
+    const reopened = await reportReference('report-a', generationId, takeId, { assetId: asset.id })
+    assert.notEqual(reopened.id, first.id)
     await db`UPDATE generation_takes SET error_code = 'provider_connection_lost' WHERE id = ${takeId}`
     assert.equal((await referenceReportTargets('report-a', generationId, takeId)).eligible, false)
     await assert.rejects(reportReference('report-a', generationId, takeId, { assetId: asset.id }), { data: { code: 'not_refused' } })
-    assert.equal((await db`SELECT count(*)::int AS count FROM studio_reference_reports`)[0]!.count, 1)
+    assert.equal((await db`SELECT count(*)::int AS count FROM studio_reference_reports`)[0]!.count, 2)
   } finally {
     await closeDb()
     process.env = env

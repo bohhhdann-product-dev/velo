@@ -10,6 +10,11 @@ const modelStatusCopy = Object.fromEntries(VOPLICA_CATALOG.flatMap(({ name }) =>
 ]))
 export const uk: Record<string, string> = {
   ...charactersUk,
+  'Videos': 'Відео',
+  'Video references need private cloud storage so the model can read the video.': 'Для відеореференсів потрібне приватне хмарне сховище, доступне моделі.',
+  'Video reference pricing is being verified.': 'Перевіряємо вартість генерації з відеореференсами.',
+  'Video reference pricing is not verified for these settings yet.': 'Вартість відеореференсів для цих налаштувань ще не підтверджена.',
+  'Video uploads are busy. Try again shortly.': 'Відео обробляються. Спробуйте ще раз за мить.',
   "Token balance and purchases": "Баланс і купівля токенів",
   "Tokens · Buy tokens": "Токени · Купити токени",
   "Balance unavailable": "Баланс недоступний",
