@@ -23,6 +23,7 @@ let epoch = 0, timer: ReturnType<typeof setTimeout> | undefined
 const open = computed({ get: () => props.open, set: value => { if (!value) emit('close') } })
 const active = computed(() => state.value?.fixes.some(f => ['queued','preparing','submitting','ingesting','unknown'].includes(f.status)) ?? false)
 const completed = computed(() => state.value?.fixes.filter(f => f.status === 'done') ?? [])
+const previewUrl = computed(() => state.value?.activeFixId ? state.value.fixes.find(f => f.id === state.value?.activeFixId)?.url : state.value?.originalUrl)
 const failed = computed(() => state.value?.fixes.filter(f => f.status === 'failed') ?? [])
 const running = computed(() => state.value?.fixes.find(f => ['queued','preparing','submitting','ingesting','unknown'].includes(f.status)))
 const available = computed(() => state.value?.enabled && state.value.quote && !active.value && !busy.value && script.value.trim() && [...script.value].length <= 10000)
@@ -49,7 +50,7 @@ async function refresh(initial = false) {
 watch(() => [props.open, props.takeId, workspace.sessionVersion] as const, ([isOpen, id, session], previous) => {
   epoch++; stopPolling(); error.value = ''; busy.value = false
   if (!previous || id !== previous[1] || session !== previous[2]) { state.value = null; pending.value = null; script.value = '' }
-  if (isOpen) void refresh(true)
+  if (isOpen && workspace.userId) void refresh(true)
 }, { immediate: true })
 onBeforeUnmount(() => { epoch++; stopPolling() })
 async function start() {
@@ -84,6 +85,7 @@ async function select(audioFixId: string | null) {
     <p class="text-sm text-ink-2 mb-5">{{ copy('Rewrite the sound while keeping every frame. You can return to the original at any time.', 'Змініть звук, зберігаючи кожен кадр. До оригіналу можна повернутися будь-коли.') }}</p>
     <p v-if="loading && !state" class="flex items-center gap-2 text-ink-2" role="status"><LoaderCircle class="size-4 animate-spin" />{{ copy('Loading…', 'Завантаження…') }}</p>
     <template v-if="state">
+      <video v-if="previewUrl" :key="previewUrl" :src="previewUrl" controls playsinline preload="metadata" class="w-full max-h-64 object-contain bg-black rounded-xl mb-5" />
       <label for="take-audio-script" class="block text-sm font-medium mb-2">{{ copy('Audio script', 'Звуковий сценарій') }}</label>
       <textarea id="take-audio-script" v-model="script" :disabled="busy || !!pending || active" rows="8" maxlength="20000"
         class="w-full min-h-40 resize-y rounded-xl border border-line bg-surface-2 p-3 text-sm leading-relaxed outline-none focus:border-accent disabled:opacity-60" />

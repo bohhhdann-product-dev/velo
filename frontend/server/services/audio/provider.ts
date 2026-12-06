@@ -16,7 +16,7 @@ export function quoteAudio(durationMs: number, discountPercent = 0) {
     || !Number.isInteger(discountPercent) || discountPercent < 0 || discountPercent > 100) throw new Error('invalid_audio_quote')
   // $0.90/min × 1.75 markup / $0.001 per token, fixed before submission.
   const baseTokens = Math.ceil(durationMs * 0.9 * 1.75 / 60)
-  return { totalTokens: Math.max(1, Math.ceil(baseTokens * (100 - discountPercent) / 100)), baseTokens,
+  return { totalTokens: Math.ceil(baseTokens * (100 - discountPercent) / 100), baseTokens,
     discountPercent, version: AUDIO_PRICING_VERSION, durationMs, providerUsdPerMinute: 0.9 }
 }
 export function audioScriptPrefill(prompt: string) {

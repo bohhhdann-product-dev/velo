@@ -27,7 +27,8 @@
     "modelark:check": "node --env-file-if-exists=.env --import tsx scripts/modelark-check.ts",
     "modelark:check-account": "node --env-file-if-exists=.env --import tsx scripts/modelark-account-check.ts",
     "test:preferences": "node --import tsx --test tests/preferences.test.ts",
-    "test:locale": "node scripts/test-locale-ui.mjs"
+    "test:locale": "node scripts/test-locale-ui.mjs",
+    "test:audio": "tsx --test tests/server/audio*.test.ts && node scripts/test-take-audio.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",

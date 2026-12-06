@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parse, compileScript } from 'vue/compiler-sfc'
+import ts from 'typescript'
+import { createRenderer, h, markRaw, nextTick, shallowRef } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('~/')) return { url: new URL(`../app/${specifier.slice(2)}${specifier.endsWith('.vue') ? '' : '.ts'}`, import.meta.url).href, shortCircuit: true }
+    if (specifier.startsWith('.') && context.parentURL?.endsWith('.ts') && !specifier.endsWith('.ts')) return next(specifier + '.ts', context)
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (url.endsWith('/VModal.vue') || url.endsWith('/CharacterPhotoSlot.vue')) return {
+      format: 'module', shortCircuit: true, source: 'export default { inheritAttrs: false, render() { return this.$slots.default?.() } }',
+    }
+    let source
+    if (url.endsWith('.vue')) {
+      const { descriptor } = parse(readFileSync(fileURLToPath(url), 'utf8'), { filename: fileURLToPath(url) })
+      source = compileScript(descriptor, { id: url, inlineTemplate: true }).content
+    } else if (url.endsWith('.ts')) source = readFileSync(fileURLToPath(url), 'utf8')
+    else return next(url, context)
+    return { format: 'module', shortCircuit: true, source: ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText }
+  },
+})
+const { default: Dialog } = await import('../app/features/audio/TakeAudioDialog.vue')
+const { useWorkspaceStore } = await import('../app/stores/workspace.ts')
+const { providePreferences } = await import('../app/shared/i18n/useLocale.ts')
+const all = el => [el, ...el.children.flatMap(all)]
+const text = el => [el.text, ...el.children.map(text)].join('')
+const element = (type, text = '') => markRaw({ type, text, children: [], props: {}, parent: null, addEventListener() {}, removeEventListener() {} })
+const renderer = createRenderer({
+  createElement: element, createText: text => element('#text', text), createComment: text => element('#comment', text),
+  setText: (el, text) => { el.text = text }, setElementText: (el, text) => { el.text = text; el.children = [] },
+  patchProp: (el, key, _old, value) => { el.props[key] = value },
+  insert(el, parent, anchor = null) { if (el.parent) this.remove(el); const index = anchor ? parent.children.indexOf(anchor) : -1; parent.children.splice(index < 0 ? parent.children.length : index, 0, el); el.parent = parent },
+  remove(el) { if (el.parent) el.parent.children.splice(el.parent.children.indexOf(el), 1); el.parent = null },
+  parentNode: el => el.parent, nextSibling: el => el.parent?.children[el.parent.children.indexOf(el) + 1] ?? null,
+})
+const settle=async()=>{for(let i=0;i<6;i++){await Promise.resolve();await nextTick()}}
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{resolve,reject,promise}}
+const base={script:'Footsteps. No music.',enabled:true,reason:null,quote:{totalTokens:105,version:'v1'},activeFixId:null,activeAssetId:'original',originalUrl:'/original.mp4',fixes:[]}
+const previousDocument=globalThis.document;globalThis.document={activeElement:null}
+function mount(request){const pinia=createPinia();setActivePinia(pinia);const workspace=useWorkspaceStore(pinia);workspace.request=request;workspace.userId='audio-test';const root=element('root'),open=shallowRef(true),id=shallowRef('take-one');let updates=0
+ const app=renderer.createApp({setup(){providePreferences(shallowRef('uk'),shallowRef('light'));return()=>h(Dialog,{takeId:id.value,open:open.value,onClose:()=>{open.value=false},onUpdated:()=>{updates++}})}});app.use(pinia);app.mount(root)
+ return {root,workspace,open,id,app,updates:()=>updates,button:()=>all(root).find(e=>e.type==='button'&&/Покращити звук|Повторити запит/.test(text(e))),close(){app.unmount();workspace.disconnect()}}
+}
+try{
+ const post=deferred(),calls=[]
+ const view=mount(async(path,options)=>{calls.push({path,options});if(options?.method==='POST')return post.promise;return structuredClone(base)})
+ await settle();assert.match(text(view.root),/105 токенів/);assert.equal(view.button().props.disabled,false)
+ view.button().props.onClick();view.button().props.onClick();await settle();assert.equal(calls.filter(c=>c.options?.method==='POST').length,1,'Double activation submits once');assert.equal(view.button().props.disabled,true)
+ const first=calls.find(c=>c.options?.method==='POST').options.body
+ post.reject(new Error('Network interrupted'));await settle();assert.match(text(view.button()),/Повторити запит/)
+ view.workspace.request=async(path,options)=>{if(options?.method==='POST'){assert.deepEqual(options.body,first,'Unknown-outcome retry keeps exact payload and ID');return {fixId:'accepted'}}return {...base,fixes:[{id:'accepted',status:'done',url:'/new.mp4',priceTokens:105}]}}
+ await view.button().props.onClick();await settle();assert.ok(text(view.root).includes('Версії звуку'));view.close()
+ const late=deferred();const changed=mount(()=>late.promise);await settle();changed.workspace.disconnect();await settle();late.resolve({...base,activeAssetId:'private-other-session'});await settle();assert.doesNotMatch(text(changed.root),/105 токенів/,'A previous session response cannot populate the dialog');changed.close()
+ const paused=mount(async()=>({...base,enabled:false,reason:'audio_delivery_unavailable'}));await settle();assert.equal(paused.button().props.disabled,true);assert.match(text(paused.root),/приватного сховища відео/);paused.close()
+}finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument}
+console.log('PASS: audio dialog quotes, singleflight, exact unknown-outcome retry, session isolation and unavailable delivery')

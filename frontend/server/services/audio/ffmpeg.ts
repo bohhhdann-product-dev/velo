@@ -60,7 +60,9 @@ export async function inspectVideoBytes(bytes: Buffer) {
     const stream = facts.streams.find(s => s.codec_type === 'video')
     if (!stream?.width || !stream.height || stream.width * stream.height > 3840 * 2160)
       fail(400, 'media_unreadable', 'Choose a video no larger than 4K.')
-    return { durationMs: facts.durationMs, width: stream.width, height: stream.height }
+    const [num, den] = (stream.avg_frame_rate ?? stream.r_frame_rate ?? '0/1').split('/').map(Number)
+    const fps = den ? num! / den : 0
+    return { durationMs: facts.durationMs, width: stream.width, height: stream.height, fps }
   })
 }
 export function audioDemuxer(bytes: Buffer): string {

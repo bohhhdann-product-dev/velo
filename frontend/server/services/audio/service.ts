@@ -11,7 +11,7 @@ import { generatedMediaReservation } from '../generated-media'
 import { audioConfig, audioScriptPrefill, quoteAudio, validateAudioScript, bindAudioVoices } from './provider'
 import { audioDeliveryConfigured } from './delivery'
 import { inspectVideoBytes, mediaToolsAvailable } from './ffmpeg'
-import type { VoicedManifest } from './voices'
+import { currentCharacterVoices, type VoicedManifest } from './voices'
 export const AUDIO_ACTIVE = ['queued', 'preparing', 'submitting', 'ingesting', 'unknown']
 export async function ownedAudioTake(db: Db, ownerId: string, takeId: string) {
   if (!ASSET_ID.test(takeId)) fail(404, 'not_found', 'Video take not found.')
@@ -28,7 +28,7 @@ async function sourceFacts(ownerId: string, row: Awaited<ReturnType<typeof owned
   if (row.duration_ms) return { assetId: asset.id, durationMs: Number(row.duration_ms) }
   const facts = await inspectVideoBytes(await getStorage().get(asset.source_key))
   if (facts.durationMs < 4000) fail(400, 'audio_too_short', 'Improve audio needs a video at least four seconds long.')
-  if (facts.width < 300 || facts.height < 300 || facts.width / facts.height < 0.4 || facts.width / facts.height > 2.5
+  if (facts.fps < 12 || facts.fps > 60 || facts.width < 300 || facts.height < 300 || facts.width / facts.height < 0.4 || facts.width / facts.height > 2.5
     || facts.width * facts.height < 172800 || facts.width * facts.height > 2086876)
     fail(400, 'audio_video_unsupported', 'Improve audio supports videos from 360p to 1080p with a standard portrait or landscape format.')
   return { assetId: asset.id, durationMs: facts.durationMs }
@@ -46,17 +46,21 @@ export async function getTakeAudio(ownerId: string, takeId: string) {
     quote: facts ? quoteAudio(facts.durationMs, policy.discountPercent) : null,
     activeFixId: row.active_fix_id as string | null, originalAssetId: (row.original_asset_id ?? row.output_asset_id) as string,
     activeAssetId: row.output_asset_id as string, originalUrl: assetUrl(row.original_asset_id ?? row.output_asset_id, 'source'),
-    cast: (row.manifest.voiceReferences ?? []).map(v => ({ name: v.name, hasVoice: true })),
+    cast: (await currentCharacterVoices(getDb(), ownerId, row.manifest.references)).map(v => ({ name: v.name, hasVoice: true })),
     fixes: fixes.map(f => ({ id: f.id as string, status: f.status as string, script: f.script as string,
       url: f.output_asset_id ? assetUrl(f.output_asset_id, 'source') : null,
       errorCode: f.error_code as string | null, priceTokens: Number(f.price_tokens), createdAt: new Date(f.created_at).toISOString() })) }
 }
+function checkedScript(script: unknown, voices: string[] = []) {
+  try { return bindAudioVoices(validateAudioScript(script), voices) }
+  catch { fail(400, 'invalid_audio_script', 'Write an audio script up to 10,000 characters, including its voice labels.') }
+}
 const startSchema = z.object({ requestId: z.string().uuid(), script: z.string().min(1).max(20_000),
-  expectedPriceTokens: z.number().int().positive(), pricingVersion: z.string().max(100) }).strict()
+  expectedPriceTokens: z.number().int().nonnegative(), pricingVersion: z.string().max(100) }).strict()
 export async function createAudioFix(ownerId: string, takeId: string, input: unknown) {
   const parsed = startSchema.safeParse(input)
   if (!parsed.success) fail(400, 'invalid_audio_request', 'Review the audio script and price before starting.')
-  const value = parsed.data, script = validateAudioScript(value.script)
+  const value = parsed.data, script = checkedScript(value.script)
   const fingerprint = createHash('sha256').update(JSON.stringify([takeId, script, value.expectedPriceTokens, value.pricingVersion])).digest('hex')
   const lookup = async (db: Db) => {
     const [row] = await db`SELECT id, fingerprint FROM take_audio_fixes WHERE owner_id = ${ownerId} AND request_id = ${value.requestId}`
@@ -77,9 +81,9 @@ export async function createAudioFix(ownerId: string, takeId: string, input: unk
     const current = await ownedAudioTake(tx, ownerId, takeId)
     await assertGenerationPolicy(tx, ownerId, current.manifest.draft.modelId)
     if ((current.original_asset_id ?? current.output_asset_id) !== facts.assetId) fail(409, 'audio_source_changed', 'This video changed. Open Improve audio again.')
-    const voices = current.manifest.voiceReferences ?? []
+    const voices = await currentCharacterVoices(tx, ownerId, current.manifest.references)
     if (voices.length > 6) fail(400, 'too_many_voices', 'Improve audio supports up to six character voices.')
-    const providerScript = bindAudioVoices(script, voices.map(v => v.name))
+    const providerScript = checkedScript(script, voices.map(v => v.name))
     const quote = quoteAudio(facts.durationMs, (await getAccountPolicy(tx, ownerId)).discountPercent)
     if (value.expectedPriceTokens !== quote.totalTokens || value.pricingVersion !== quote.version)
       fail(409, 'price_changed', 'The audio price changed. Review the updated quote before starting.')
@@ -128,4 +132,14 @@ export async function selectTakeAudio(ownerId: string, takeId: string, input: un
     await tx`UPDATE generation_takes SET output_asset_id = ${assetId}, updated_at = now() WHERE id = ${takeId}`
   })
   return getTakeAudio(ownerId, takeId)
+}
+
+/** Called from account/project lifecycle under the owner lock; submitted work is never cancelled speculatively. */
+export async function cancelQueuedAudio(tx: postgres.TransactionSql, ownerId: string, reason: 'account_blocked' | 'nsfw_disabled' | 'project_deleted') {
+  const rows = await tx`UPDATE take_audio_fixes f SET status = 'failed', error_code = ${reason}, reserved_bytes = 0,
+    lease_token = NULL, lease_until = NULL, updated_at = now() FROM generation_takes t JOIN generations g ON g.id = t.generation_id
+    WHERE f.take_id = t.id AND f.owner_id = ${ownerId} AND f.status IN ('queued','preparing')
+      AND (${reason} <> 'nsfw_disabled' OR g.draft->>'modelId' = 'h3-eros-max')
+      AND (${reason} <> 'project_deleted' OR g.deleted_at IS NOT NULL) RETURNING f.id`
+  for (const row of rows) await settleAudioTokens(tx, ownerId, row.id, 'release')
 }

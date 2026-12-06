@@ -1,3 +1,4 @@
+import { cancelQueuedAudio } from '../audio/service'
 import type postgres from 'postgres'
 import { assetIsUsed, retireUnusedVersions } from '../media'
 import { settleTakeTokens } from '../billing'
@@ -11,6 +12,7 @@ export async function cancelUnsubmittedForAccount(tx: postgres.TransactionSql, o
       AND t.status IN ('queued', 'preparing')
       AND (${reason} = 'account_blocked' OR g.manifest->'draft'->>'modelId' = 'h3-eros-max') RETURNING t.id`
   for (const take of cancelled) await settleTakeTokens(tx, ownerId, take.id, 'release')
+  await cancelQueuedAudio(tx, ownerId, reason)
   await retireUnusedVersions(tx, ownerId)
 }
 
@@ -29,5 +31,6 @@ export async function retireUnusedGenerations(tx: postgres.TransactionSql, owner
     for (const output of outputs) if (!await assetIsUsed(tx, ownerId, output.output_asset_id))
       await tx`UPDATE assets SET deleted_at = coalesce(deleted_at, now()) WHERE id = ${output.output_asset_id} AND owner_id = ${ownerId}`
   }
+  await cancelQueuedAudio(tx, ownerId, 'project_deleted')
   await retireUnusedVersions(tx, ownerId)
 }

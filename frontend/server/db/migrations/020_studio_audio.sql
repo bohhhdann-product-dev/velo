@@ -27,7 +27,7 @@ CREATE TABLE take_audio_fixes (
   status text NOT NULL CHECK (status IN ('queued','preparing','submitting','ingesting','done','failed','unknown')),
   output_asset_id uuid REFERENCES assets(id),
   provider_response jsonb,
-  price_tokens integer NOT NULL CHECK (price_tokens > 0),
+  price_tokens integer NOT NULL CHECK (price_tokens >= 0),
   token_state text NOT NULL DEFAULT 'reserved' CHECK (token_state IN ('reserved','spent','released')),
   reserved_bytes bigint NOT NULL DEFAULT 0 CHECK (reserved_bytes >= 0),
   source_revision integer NOT NULL,

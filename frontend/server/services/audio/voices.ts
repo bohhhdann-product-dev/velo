@@ -7,6 +7,7 @@ import { getStorage } from '../storage'
 import { assertAccountActive } from '../account-policy'
 import { normalizeVoice } from './ffmpeg'
 import { replayReceipt } from '../mutation-receipts'
+import { MODELARK_VIDEO_MODELS } from '../generation/modelark-models'
 import type { GenerationManifest } from '../generation/provider'
 export interface VoiceReference { assetId: string; characterId: string; name: string; durationMs: number }
 export type VoicedManifest = GenerationManifest & { voiceReferences?: VoiceReference[] }
@@ -86,14 +87,11 @@ export async function removeCharacterVoice(ownerId: string, id: string) {
     return { voice: null }
   })
 }
-/** Called under the generation owner's admission lock. The selected voice is immutable for this job. */
-export async function pinCharacterVoices(tx: postgres.TransactionSql, ownerId: string, manifest: GenerationManifest): Promise<VoicedManifest> {
-  if (manifest.provider === 'voplica' || manifest.draft.mode !== 'video' || manifest.draft.sound === false
-    || manifest.references.some(ref => ref.role === 'first_frame' || ref.role === 'last_frame')) return manifest
+export async function currentCharacterVoices(db: Db, ownerId: string, references: GenerationManifest['references']) {
   const voices: VoiceReference[] = [], seen = new Set<string>()
-  for (const ref of manifest.references) {
+  for (const ref of references) {
     if (!ref.characterVersionId) continue
-    const [row] = await tx`SELECT v.character_id, v.document->>'name' AS name, cv.asset_id, cv.duration_ms
+    const [row] = await db`SELECT v.character_id, v.document->>'name' AS name, cv.asset_id, cv.duration_ms
       FROM character_versions v JOIN characters c ON c.id = v.character_id AND c.owner_id = v.owner_id
       JOIN character_voices cv ON cv.character_id = c.id AND cv.owner_id = c.owner_id
       JOIN assets a ON a.id = cv.asset_id AND a.owner_id = c.owner_id AND a.deleted_at IS NULL
@@ -102,8 +100,18 @@ export async function pinCharacterVoices(tx: postgres.TransactionSql, ownerId: s
     seen.add(row.character_id)
     voices.push({ assetId: row.asset_id, characterId: row.character_id, name: row.name || 'Character', durationMs: Number(row.duration_ms) })
   }
+  return voices
+}
+/** Called under the generation owner's admission lock. The selected voice is immutable for this job. */
+export async function pinCharacterVoices(tx: postgres.TransactionSql, ownerId: string, manifest: GenerationManifest): Promise<VoicedManifest> {
+  if (manifest.provider === 'voplica' || manifest.draft.mode !== 'video' || manifest.draft.sound === false
+    || manifest.references.some(ref => ref.role === 'first_frame' || ref.role === 'last_frame')) return manifest
+  const voices = await currentCharacterVoices(tx, ownerId, manifest.references)
   const countLimit = manifest.draft.modelId === 'seedance-2-5-flash' ? 5 : manifest.draft.modelId.startsWith('seedance-2-0') ? 3 : 10
   const durationLimit = manifest.draft.modelId.startsWith('seedance-2-0') ? 15_000 : 30_000
+  const mixedLimit = MODELARK_VIDEO_MODELS.find(model => model.id === manifest.draft.modelId)?.maxReferences ?? 0
+  if (voices.length && manifest.references.length + voices.length > mixedLimit)
+    fail(400, 'too_many_references', 'This model cannot use all connected images, videos and voices. Remove a reference before generating.')
   if (voices.length > countLimit || voices.reduce((sum, v) => sum + v.durationMs, 0) > durationLimit)
     fail(400, 'too_many_voices', 'This model cannot use all connected voices. Use fewer characters or shorter voice samples.')
   return voices.length ? { ...manifest, voiceReferences: voices,
