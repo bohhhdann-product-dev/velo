@@ -12,7 +12,7 @@ The review queried all 77 DreamStory pull requests updated during the period, th
 | #783: one card per reference/character | Reuse durable asset/kind/version identities on placement, paste and board restoration, preserving existing titles, groups and connections. |
 | #782: continuation from reference cards | Image and character guidance retain their supported continuation paths; video references continue through a video generator. Unsupported frame/model combinations are rejected on the server. |
 | #767: video previews | Muted inline preview on hover/focus, stopped on exit and unmount; the original private video is used instead of pretending its poster is a video reference. |
-| #776: film direction | An optional camera/lighting/color/movement builder inserts readable instructions into the existing prompt. No hidden provider parameters or copied photographs. |
+| #776: film direction | An optional genre, era, pace, camera, lens, aperture, lighting, color and movement builder inserts readable instructions into the existing prompt. No hidden provider parameters or copied photographs. |
 | #778, #781: scenes separate from references | Ordered selection from the user's own Library; image/video filters and shared input limits. Scene connections are distinct metadata and can be changed in one undoable action. This does not claim DreamStory's curated pose catalog. |
 | #770, #780: refused references and useful errors | Clear moderation/reference refusal states plus a report tied to the frozen generation manifest. Reports are owner checked, deduplicated and available to the administrator API. Network failures and uncertain submissions cannot be reported as moderation. |
 | #735, #736, #737: character sheet editing and model choice | Keep the published character available while editing. Edit its sheet through Vela's existing priced image generator, then explicitly apply an eligible finished image as a new immutable character version. Existing canvas versions remain pinned. |
@@ -42,4 +42,12 @@ Video-input billing uses a different rate and includes input duration. BytePlus 
 
 ## Verification
 
-The final verification record is added after integration. All database tests use disposable schemas on a dedicated loopback PostgreSQL instance. No paid generation, real-person verification, new legal acceptance, public push or deployment is part of this work.
+The integrated server suite passed 172 tests with zero failures and zero skips on a dedicated loopback PostgreSQL instance, using disposable schemas. Mounted Studio/character/audio, live-store, locale and preference checks passed, as did Nuxt typecheck and a production build. The audio-dialog regression is part of `test:studio`, so the existing CI workflow includes it.
+
+A standalone copy of `.output`, outside the repository and its `node_modules`, booted successfully. Anonymous generation/audio endpoints returned 401 rather than a missing-native-package error. Native media tools are resolved lazily; a deployed server/worker must install FFmpeg and FFprobe or set explicit paths. The artifact does not bundle those executables.
+
+Review additionally fixed stale-price recovery without automatic paid retry, server-side media MIME checks, report resolution/reopen serialization, video-quote refresh after save/tariff changes, immutable published character handling and fair servicing of both worker queues. Tests cover ownership, exact retries, reservation/refund behavior, account blocking/deletion and uncertain provider responses.
+
+Native visual acceptance could not be completed: both Chrome and Safari bindings return `cgWindowNotFound`, and browser inventory reports that the browser access host is unavailable. Mounted tests and HTTP checks do not replace that final visual/pointer check. No paid generation, real-person verification, new legal acceptance, public push or deployment was performed.
+
+The existing local app uses private filesystem storage. Paid soundtrack jobs and video-reference generation are deliberately unavailable until private S3 delivery, verified video-input minimum pricing where relevant, and explicit provider enablement are configured. Uploading voice/video files, editing the canvas and selecting saved character versions do not require paid inference. See [audio operations](integrations/studio-audio.md) for configuration and recovery.
