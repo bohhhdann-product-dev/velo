@@ -11,6 +11,7 @@ import type {
   PhotoAngle,
   PhotoStage,
 } from '~/entities/character/types'
+import { publishedCharacter } from '~/entities/character/types'
 import { uniqueHandle } from '~/entities/studio/mentions'
 
 let sequence = 0
@@ -24,7 +25,7 @@ export const useCharactersStore = defineStore('characters', () => {
   const recoveryCopies = new Map<string, string>()
   const pendingActions = new Map<
     string,
-    { operation: 'approve' | 'sheet' | 'publish'; stage?: PhotoStage; sent: string }
+    { operation: 'approve' | 'sheet' | 'publish' | 'discard'; stage?: PhotoStage; sent: string }
   >()
   let queue:
     | ReturnType<typeof createSaveQueue<ReturnType<typeof characterPayload>, Character>>
@@ -147,7 +148,7 @@ export const useCharactersStore = defineStore('characters', () => {
   }
   async function action(
     id: string,
-    operation: 'approve' | 'sheet' | 'publish',
+    operation: 'approve' | 'sheet' | 'publish' | 'discard',
     stage?: PhotoStage,
   ) {
     const session = workspace.sessionVersion
@@ -275,7 +276,13 @@ export const useCharactersStore = defineStore('characters', () => {
     const index = items.value.findIndex((c) => c.id === id)
     if (index !== -1) items.value[index] = character
   }
-  const saved = computed(() => items.value.filter((c) => c.savedAt && c.sheetUrl))
+  const saved = computed(() => items.value.map(publishedCharacter).filter((c): c is Character => !!c))
+  async function discardDraft(id: string) {
+    if (workspace.live) return action(id, 'discard')
+    const local = find(id)
+    if (!local?.published) return
+    Object.assign(local, structuredClone(local.published))
+  }
   const find = (id: string) => items.value.find((c) => c.id === id)
   function create() {
     if (workspace.live) throw new Error('Use createAsync in the live workspace.')
@@ -384,6 +391,8 @@ export const useCharactersStore = defineStore('characters', () => {
       return 'Approve your face and body, then build the reference sheet.'
     c.name = c.name.trim()
     c.savedAt = Date.now()
+    const { published: _published, ...snapshot } = c
+    c.published = JSON.parse(JSON.stringify(snapshot))
     return ''
   }
   function remove(id: string) {
@@ -399,6 +408,7 @@ export const useCharactersStore = defineStore('characters', () => {
     items.value.unshift(character)
   }
   return {
+    discardDraft,
     restoreCopy,
     live,
     hydrateLive,

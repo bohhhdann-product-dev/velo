@@ -13,7 +13,7 @@ import fileHandler from '../../server/api/assets/[id]/file.get'
 import { getDb, closeDb } from '../../server/utils/db'
 import { uploadImage, listAssets, ownedAsset, deleteAsset, cleanupMedia, setAssetFavorite, MAX_UPLOAD_BYTES,
   lockOwner, persistImage, normalizeImage, rollbackFiles, retireUnusedVersions, assetUrl } from '../../server/services/media'
-import { createCharacter, getCharacter, updateCharacter, approveCharacter, buildCharacterSheet, publishCharacter, deleteCharacter } from '../../server/services/characters'
+import { createCharacter, getCharacter, updateCharacter, approveCharacter, buildCharacterSheet, publishCharacter, deleteCharacter, discardCharacterDraft } from '../../server/services/characters'
 import { validateProjectReferences, hydrateProjectReferences } from '../../server/services/project-media'
 import { getStorage } from '../../server/services/storage'
 import { deleteProject } from '../../server/services/projects'
@@ -81,12 +81,18 @@ test('private media and character lifecycle against PostgreSQL', {
       assert.equal((await fetch(`${origin}/api/assets`, { method: 'POST', headers: auth, body: changedUpload })).status, 400)
       const download = await fetch(origin + first.url, { headers: auth })
       assert.equal(download.status, 200)
-      assert.equal(download.headers.get('cache-control'), 'private, no-store')
+      assert.equal(download.headers.get('cache-control'), 'private, no-cache')
+      const etag = download.headers.get('etag')!
+      assert.ok(etag)
+      const cached = await fetch(origin + first.url, { headers: { ...auth, 'if-none-match': etag } })
+      assert.equal(cached.status, 304)
+      assert.equal((await cached.arrayBuffer()).byteLength, 0)
+      assert.equal((await fetch(origin + first.url, { headers: { 'if-none-match': etag } })).status, 401)
       assert.equal(download.headers.get('content-type'), 'image/webp')
       assert.equal((await sharp(Buffer.from(await download.arrayBuffer())).metadata()).format, 'webp')
       assert.equal((await fetch(origin + first.url)).status, 401)
       process.env.VELA_LOCAL_USER_ID = 'bob'
-      assert.equal((await fetch(origin + first.url, { headers: auth })).status, 404)
+      assert.equal((await fetch(origin + first.url, { headers: { ...auth, 'if-none-match': etag } })).status, 404)
       process.env.VELA_LOCAL_USER_ID = 'alice'
       const bad = new FormData()
       bad.set('file', new Blob(['<html>not a photo</html>'], { type: 'image/png' }), 'bad.png')
@@ -315,7 +321,18 @@ test('private media and character lifecycle against PostgreSQL', {
       assert.equal(multi.revision, published.revision + 1)
       assert.equal(multi.sheetAssetId, null)
       const [retired] = await db`SELECT retired_at FROM character_versions WHERE id = ${published.characterVersionId}`
-      assert.ok(retired!.retired_at, 'Replacing the last current reference retires the unused version')
+      assert.equal(retired!.retired_at, null, 'Editing must keep the published version available to new prompts')
+      assert.equal(multi.published.characterVersionId, published.characterVersionId)
+      assert.equal(multi.published.sheetUrl, published.sheetUrl)
+      await db.begin(tx => validateProjectReferences(tx, 'alice', [{ id: 'kept-published', type: 'reference', assetKind: 'character', assetId: published.sheetAssetId, characterVersionId: published.characterVersionId }]))
+      const discardRequest = { expectedRevision: multi.storageRevision, clientMutationId: randomUUID() }
+      await assert.rejects(discardCharacterDraft('bob', multi.id, discardRequest), { statusCode: 404 })
+      multi = await discardCharacterDraft('alice', multi.id, discardRequest)
+      assert.deepEqual(await discardCharacterDraft('alice', multi.id, discardRequest), multi)
+      assert.equal(multi.body.notes, published.body.notes)
+      assert.equal(multi.characterVersionId, published.characterVersionId)
+      assert.equal(multi.sheetUrl, published.sheetUrl)
+      assert.equal(multi.body.approved, true)
       editable.face.notes = 'New face detail'
       await save()
       assert.equal(multi.face.approved, false)

@@ -2,7 +2,7 @@
 import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
-import { Images, Trash2, Upload } from 'lucide-vue-next'
+import { Images, Search, Trash2, Upload } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import AssetFavoriteButton from '~/features/workspace/AssetFavoriteButton.vue'
 import VButton from '~/shared/ui/VButton.vue'
@@ -13,6 +13,15 @@ const studio = useStudioStore()
 
 onMounted(() => studio.seed())
 
+const mediaFilter = shallowRef<'all' | 'image' | 'video'>('all')
+const search = shallowRef('')
+const visibleItems = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase()
+  return studio.library.filter(item =>
+    (mediaFilter.value === 'all' || (item.mediaType ?? 'image') === mediaFilter.value)
+    && (!query || item.name.toLocaleLowerCase().includes(query)))
+})
+const filters = [{ value: 'all', label: 'All' }, { value: 'image', label: 'Images' }, { value: 'video', label: 'Videos' }] as const
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const uploading = shallowRef(false)
@@ -76,10 +85,13 @@ async function remove(id: string) {
       />
     </header>
     <div class="collection-section">
-      <span>{{ t('All references') }}</span><span>{{ t('Images · This workspace') }}</span>
+      <div class="library-filters" role="group" :aria-label="t('Reference type')">
+        <button v-for="filter in filters" :key="filter.value" type="button" :aria-pressed="mediaFilter === filter.value" @click="mediaFilter = filter.value">{{ t(filter.label) }}</button>
+      </div>
+      <label class="library-search"><Search class="size-4" /><input v-model="search" type="search" :placeholder="t('Search references')" :aria-label="t('Search references')" /></label>
     </div>
-    <div v-if="studio.library.length" class="collection-grid">
-      <article v-for="item in studio.library" :key="item.id" class="library-card group">
+    <div v-if="visibleItems.length" class="collection-grid">
+      <article v-for="item in visibleItems" :key="item.id" class="library-card group">
         <div class="library-media">
           <video v-if="item.mediaType === 'video'" :src="item.url" :poster="item.posterUrl ?? undefined" controls preload="metadata" :aria-label="item.name" class="size-full object-cover" />
           <img v-else :src="item.url" :alt="item.name" loading="lazy" />
@@ -100,6 +112,12 @@ async function remove(id: string) {
         </div>
       </article>
     </div>
+    <div v-else-if="studio.library.length" class="collection-empty">
+      <Search class="size-8" />
+      <h2>{{ t('No matching references') }}</h2>
+      <p>{{ t('Try another search or reference type.') }}</p>
+      <VButton @click="search = ''; mediaFilter = 'all'">{{ t('Clear filters') }}</VButton>
+    </div>
     <div v-else class="collection-empty">
       <Images class="size-8" />
       <h2>{{ t('Make room for inspiration') }}</h2>
@@ -107,3 +125,13 @@ async function remove(id: string) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.collection-section { gap: 16px; flex-wrap: wrap; }
+.library-filters { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.library-filters button { min-height: 34px; padding: 0 14px; border-radius: 7px; color: var(--ink-3); font-size: 12px; }
+.library-filters button[aria-pressed="true"] { color: var(--ink); background: var(--surface-3); box-shadow: 0 1px 3px #0001; }
+.library-search { display: flex; align-items: center; gap: 9px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; width: min(100%, 300px); }
+.library-search input { width: 100%; min-width: 0; min-height: 40px; background: transparent; color: var(--ink); font-size: 12px; outline: none; }
+.library-search:focus-within { border-color: var(--sage-ink); }
+</style>

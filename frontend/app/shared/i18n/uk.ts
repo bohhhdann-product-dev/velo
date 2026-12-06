@@ -1,5 +1,6 @@
 // Product UI copy. Keys remain the English source; unknown messages fall back to English.
 import { helpUk } from './help.uk'
+import { charactersUk } from './characters.uk'
 import { VOPLICA_CATALOG } from '../../entities/studio/voplicaCatalog'
 
 // Exact, catalog-owned status messages; never pattern-match or rewrite user text.
@@ -8,6 +9,7 @@ const modelStatusCopy = Object.fromEntries(VOPLICA_CATALOG.flatMap(({ name }) =>
   [`${name} is not connected yet.`, `${name} ще не підключено.`],
 ]))
 export const uk: Record<string, string> = {
+  ...charactersUk,
   "Token balance and purchases": "Баланс і купівля токенів",
   "Tokens · Buy tokens": "Токени · Купити токени",
   "Balance unavailable": "Баланс недоступний",

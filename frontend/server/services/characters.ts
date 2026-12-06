@@ -14,7 +14,7 @@ type Photos = Partial<Record<Angle, { assetId: string }>>
 interface PhotoStage { photos: Photos; notes: string; approved: boolean }
 interface CharacterDocument {
   name: string; handle: string; face: PhotoStage; body: PhotoStage; revision: number
-  sheetAssetId: string | null; characterVersionId: string | null; savedAt: number | null
+  sheetAssetId: string | null; characterVersionId: string | null; savedAt: number | null; publishedVersionId?: string | null
 }
 interface CharacterRow extends Record<string, unknown> {
   id: string; owner_id: string; document: CharacterDocument; storage_revision: number; created_at: Date | string
@@ -64,7 +64,7 @@ export function editCharacterDocument(current: CharacterDocument, input: unknown
   const faceChanged = changedStage(face, current.face)
   const bodyChanged = changedStage(body, current.body)
   const changed = faceChanged || bodyChanged || nextIdentity.name !== current.name || nextIdentity.handle !== current.handle
-  return { ...current, ...nextIdentity,
+  return { ...current, publishedVersionId: current.publishedVersionId ?? (current.savedAt ? current.characterVersionId : null), ...nextIdentity,
     face: { ...face, approved: current.face.approved && !faceChanged },
     body: { ...body, approved: current.body.approved && !faceChanged && !bodyChanged },
     revision: current.revision + (changed ? 1 : 0),
@@ -100,7 +100,13 @@ async function characterDto(db: Db, row: CharacterRow) {
     }
     return { ...stage, photos }
   }
-  return { ...doc, id: row.id, face: await hydrateStage(doc.face), body: await hydrateStage(doc.body),
+  const publishedId = doc.publishedVersionId ?? (doc.savedAt ? doc.characterVersionId : null)
+  const [publishedRow] = publishedId ? await db`SELECT document FROM character_versions
+    WHERE id = ${publishedId} AND character_id = ${row.id} AND owner_id = ${row.owner_id} AND retired_at IS NULL` : []
+  const publishedDoc = publishedRow?.document as CharacterDocument | undefined
+  const published = publishedDoc ? { ...publishedDoc, face: await hydrateStage(publishedDoc.face), body: await hydrateStage(publishedDoc.body),
+    sheetUrl: publishedDoc.sheetAssetId ? assetUrl(publishedDoc.sheetAssetId) : null } : null
+  return { ...doc, published, id: row.id, face: await hydrateStage(doc.face), body: await hydrateStage(doc.body),
     storageRevision: row.storage_revision, createdAt: new Date(row.created_at).getTime(),
     sheetUrl: doc.sheetAssetId ? assetUrl(doc.sheetAssetId) : null }
 }
@@ -296,9 +302,26 @@ export async function publishCharacter(ownerId: string, id: string, input: unkno
       if (Number(count!.count) >= 2000) fail(413, 'quota_exceeded', 'Your published character version limit has been reached')
       document.characterVersionId = randomUUID()
       document.savedAt = Date.now()
+      document.publishedVersionId = document.characterVersionId
       await tx`INSERT INTO character_versions (id, character_id, owner_id, sheet_asset_id, document)
         VALUES (${document.characterVersionId}, ${id}, ${ownerId}, ${document.sheetAssetId}, ${tx.json(document as unknown as postgres.JSONValue)})`
       return document
+    })
+}
+/** Replace only the editable draft. Existing canvas references keep their pinned version. */
+export async function discardCharacterDraft(ownerId: string, id: string, input: unknown) {
+  const value = record(input)
+  mutationKey(value.clientMutationId, true)
+  return mutateCharacter(ownerId, id, { expectedRevision: value.expectedRevision, clientMutationId: value.clientMutationId },
+    { operation: 'discard' }, async (tx, row) => {
+      const publishedId = row.document.publishedVersionId ?? (row.document.savedAt ? row.document.characterVersionId : null)
+      if (!publishedId) fail(409, 'no_published_character', 'Save a character before discarding changes')
+      const [version] = await tx`SELECT document FROM character_versions WHERE id = ${publishedId}
+        AND character_id = ${id} AND owner_id = ${ownerId} AND retired_at IS NULL`
+      if (!version) fail(409, 'no_published_character', 'The saved character is no longer available')
+      const document = structuredClone(version.document) as CharacterDocument
+      await validatePhotos(tx, ownerId, document)
+      return { ...document, publishedVersionId: publishedId, revision: row.document.revision + 1 }
     })
 }
 export async function deleteCharacter(ownerId: string, id: string, input: unknown) {

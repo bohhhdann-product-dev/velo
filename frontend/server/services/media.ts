@@ -240,7 +240,7 @@ async function unusedVersions(db: Db, ownerId: string | null, limit: number) {
     FROM character_versions v WHERE v.retired_at IS NULL
       AND (${ownerId}::text IS NULL OR v.owner_id = ${ownerId})
       AND NOT EXISTS (SELECT 1 FROM characters c WHERE c.owner_id = v.owner_id AND c.deleted_at IS NULL
-        AND c.document->>'characterVersionId' = v.id::text)
+        AND (c.document->>'characterVersionId' = v.id::text OR c.document->>'publishedVersionId' = v.id::text))
       AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.board->'nodes') n
         WHERE p.owner_id = v.owner_id AND p.deleted_at IS NULL AND n->>'characterVersionId' = v.id::text)
       AND NOT EXISTS (SELECT 1 FROM generations g, jsonb_array_elements(g.manifest->'references') r

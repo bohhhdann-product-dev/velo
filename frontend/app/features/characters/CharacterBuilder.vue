@@ -8,9 +8,10 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import CharacterPhotoStage from './CharacterPhotoStage.vue'
 import CharacterSheet from './CharacterSheet.vue'
 import CharacterOutputs from './CharacterOutputs.vue'
+import CharacterVoiceField from './CharacterVoiceField.vue'
 import { characterAsset, useCharacterPlacement } from './useCharacterPlacement'
 import VButton from '~/shared/ui/VButton.vue'
-import { CHARACTER_STEPS, characterStep, type CharacterStep } from '~/entities/character/types'
+import { CHARACTER_STEPS, characterStep, publishedCharacter, type CharacterStep } from '~/entities/character/types'
 import { mentionAt } from '~/entities/studio/mentions'
 import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
@@ -21,6 +22,8 @@ const characters = useCharactersStore()
 const studio = useStudioStore()
 const route = useRoute()
 const character = computed(() => characters.find(props.id))
+const published = computed(() => character.value ? publishedCharacter(character.value) : null)
+const editingPublished = computed(() => !!published.value && !character.value?.savedAt)
 const step = shallowRef<CharacterStep>(
   character.value ? characterStep(character.value) : 'identity',
 )
@@ -71,6 +74,14 @@ function waitForUpload(event?: Event) {
 }
 onBeforeRouteLeave(() => waitForUpload())
 onBeforeRouteUpdate(() => waitForUpload())
+async function discardDraft() {
+  if (pending.value || uploading.value) return
+  pending.value = true
+  error.value = ''
+  try { await characters.discardDraft(props.id); step.value = 'sheet' }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Could not discard the draft.' }
+  finally { pending.value = false }
+}
 async function nextIdentity() {
   error.value = characters.identityError(props.id)
   if (error.value || pending.value) return
@@ -170,6 +181,10 @@ function saved() {
       <p v-if="error && step !== 'identity'" role="alert" class="character-error">
         {{ t(error) }}
       </p>
+      <div v-if="editingPublished" class="published-notice">
+        <div><strong>{{ t('Editing a saved character') }}</strong><p>{{ t('Your saved version stays available in prompts until you save these changes.') }}</p></div>
+        <VButton :disabled="pending || uploading || characters.busy[id]" @click="discardDraft">{{ t('Discard draft') }}</VButton>
+      </div>
       <nav class="character-steps" :aria-label="t('Character creation steps')">
         <button
           v-for="(item, index) in CHARACTER_STEPS"
@@ -295,7 +310,8 @@ function saved() {
           />
         </div>
       </fieldset>
-      <CharacterOutputs v-if="character.savedAt" :character="character" />
+      <CharacterVoiceField v-if="characters.live && published" :character-id="id" />
+      <CharacterOutputs v-if="published" :character="published" />
     </div>
     <div v-else class="collection-empty">
       <h2>{{ t('This character isn’t here') }}</h2>
@@ -305,6 +321,9 @@ function saved() {
   </div>
 </template>
 <style scoped>
+.published-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.published-notice strong { font-size: 12px; font-weight: 550; }
+.published-notice p { margin-top: 4px; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
 .character-builder {
   max-width: 1080px;
   margin: 0 auto;

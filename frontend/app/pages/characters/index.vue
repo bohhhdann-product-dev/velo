@@ -9,7 +9,7 @@ import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
 import { ApiError } from '~/shared/api/workspace'
 import { useCharacterPlacement } from '~/features/characters/useCharacterPlacement'
-import { characterStep } from '~/entities/character/types'
+import { characterStep, publishedCharacter } from '~/entities/character/types'
 import { characterVideoBlocked } from '~/entities/studio/generation'
 import '~/assets/css/characters.css'
 const characters = useCharactersStore()
@@ -21,7 +21,7 @@ const filter = shallowRef<'all' | 'saved' | 'draft'>('all')
 const shown = computed(() =>
   characters.items.filter(
     (c) =>
-      (filter.value === 'all' || (filter.value === 'saved' ? c.savedAt : !c.savedAt)) &&
+      (filter.value === 'all' || (filter.value === 'saved' ? publishedCharacter(c) : !c.savedAt)) &&
       `${c.name} ${c.handle}`.toLowerCase().includes(search.value.toLowerCase()),
   ),
 )
@@ -121,8 +121,8 @@ async function remove(id: string) {
                 :alt="character.name || t('Character portrait')"
               /><UserRound v-else class="empty-character-icon" /><span
                 class="character-card-status"
-                :class="{ ready: character.savedAt }"
-                >{{ character.savedAt ? t('Saved') : t('Draft') }}</span
+                :class="{ ready: !!publishedCharacter(character) }"
+                >{{ character.savedAt ? t('Saved') : publishedCharacter(character) ? t('Editing') : t('Draft') }}</span
               >
             </div>
             <div class="character-card-name">
@@ -133,7 +133,7 @@ async function remove(id: string) {
             </div></NuxtLink
           >
           <div class="character-card-actions">
-            <button v-if="character.savedAt" @click="videoBlocked ? useInImage(character) : useInVideo(character)">
+            <button v-if="publishedCharacter(character)" @click="videoBlocked ? useInImage(publishedCharacter(character)!) : useInVideo(publishedCharacter(character)!)">
               <component :is="videoBlocked ? ImageIcon : Video" class="size-3.5" /> {{ videoBlocked ? t('Use in image') : t('Use in video') }}</button
             ><NuxtLink v-else :to="{ path: `/characters/${character.id}`, query: route.query }"
               >{{ t('Continue') }} {{ t(characterStep(character)) }}<ArrowRight class="size-3.5" /></NuxtLink

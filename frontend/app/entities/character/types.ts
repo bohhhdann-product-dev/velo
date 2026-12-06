@@ -13,6 +13,8 @@ export interface CharacterPhotos {
   approved: boolean
 }
 export interface Character {
+  published?: PublishedCharacter | null
+  publishedVersionId?: string | null
   storageRevision?: number
   sheetAssetId?: string | null
   characterVersionId?: string | null
@@ -60,4 +62,12 @@ export interface CharacterOutput {
   aspect: '1:1' | '16:9' | '9:16'
   previewUrl: string | null
   createdAt: number
+}
+
+export type PublishedCharacter = Pick<Character, 'name' | 'handle' | 'face' | 'body' | 'sheetAssetId' | 'characterVersionId' | 'sheetUrl' | 'savedAt' | 'revision'>
+
+export function publishedCharacter(character: Character): Character | null {
+  if (character.savedAt && character.sheetUrl) return character
+  if (!character.published?.savedAt || !character.published.sheetUrl) return null
+  return { ...character, ...character.published }
 }
