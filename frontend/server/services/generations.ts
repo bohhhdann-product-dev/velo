@@ -21,6 +21,7 @@ import { reserveTakeTokens } from './billing'
 import { assertAccountActive, getAccountPolicy } from './account-policy'
 import { assertGenerationPolicy } from './generation/account-policy'
 import { modelArkInputs } from './generation/modelark-inputs'
+import { takeRefusal } from './reference-reports'
 
 const requestSchema = z.object({ generatorId: idSchema, expectedRevision: z.number().int().positive(), clientMutationId: idSchema,
   expectedPriceTokens: z.number().int().nonnegative().optional(), pricingVersion: z.string().max(100).optional() }).strict()
@@ -38,7 +39,7 @@ export async function generationDto(db: Db, ownerId: string, id: string) {
       assetId: take.output_asset_id as string | null,
       url: take.output_asset_id ? assetUrl(take.output_asset_id, 'source') : null,
       posterUrl: take.output_asset_id && generation.draft.mode === 'video' && take.preview_key ? assetUrl(take.output_asset_id) : null,
-      priceTokens: Number(take.price_tokens), favorite: Boolean(take.favorite), ...(take.error_message ? { errorMessage: take.error_message as string } : {}) })) }
+      refusal: takeRefusal(take.status, take.error_code), priceTokens: Number(take.price_tokens), favorite: Boolean(take.favorite), ...(take.error_message ? { errorMessage: take.error_message as string } : {}) })) }
 }
 export async function listGenerations(ownerId: string) {
   const db = getDb()
