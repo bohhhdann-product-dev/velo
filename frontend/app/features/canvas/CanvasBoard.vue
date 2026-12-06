@@ -119,6 +119,7 @@ const palette = ref<{
   sourceId?: string
   sourceTakeId?: string
   sourceMode?: Mode
+  sourceKind?: 'still' | 'video' | 'character'
   unavailableReason?: string
 } | null>(null)
 const popover = ref<HTMLElement | null>(null)
@@ -136,6 +137,7 @@ async function showPalette(point: Point, sourceId?: string, world?: Point, unava
     sourceId,
     unavailableReason,
     sourceTakeId: sourceTakeId ?? (source?.type === 'take' ? source.takeId : undefined),
+    sourceKind: source?.type === 'reference' && source.assetKind === 'video' ? 'video' : source?.type === 'reference' && source.assetKind === 'character' ? 'character' : 'still',
     sourceMode:
       source?.type === 'take' ? studio.findTake(sourceTakeId ?? source.takeId)?.generation.draft.mode : source?.type === 'generator' ? source.draft.mode : 'image',
   }
@@ -859,6 +861,7 @@ onBeforeUnmount(() => {
         :key="palette.sourceId ?? 'add'"
         :continuation="!!palette.sourceId"
         :source-mode="palette.sourceMode"
+        :source-kind="palette.sourceKind"
         :unavailable-reason="palette.unavailableReason"
         @insert="insert"
         @close="closePalette"

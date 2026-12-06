@@ -524,14 +524,17 @@ const pastedCharacter = tags.pasteNodes(actorId, copiedCharacter, { x: 1500, y: 
 const pastedReference = pastedCharacter.find((n) => n.type === 'reference')
 const pastedGenerator = pastedCharacter.find((n) => n.type === 'generator')
 assert.equal(pastedReference.assetId, asset.id)
-assert.notEqual(pastedReference.handle, attached.handle)
+assert.equal(pastedReference.id, attached.id, 'pasting reuses the durable character card')
+assert.equal(pastedReference.handle, attached.handle)
 assert.equal(
   tags.promptReferenceError(actorId, pastedGenerator.id, pastedGenerator.draft.prompt),
   '',
 )
 const characterVideoGen = tags.addGeneratorNode(actorId, 2000, 100, 'video')
 tags.updateDraft(actorId, characterVideoGen.id, { modelId: 'minimax-h3' })
-tags.connect(actorId, attached.id, characterVideoGen.id, 'start')
+assert.equal(tags.connect(actorId, attached.id, characterVideoGen.id, 'start'), false, 'character cards are references, never exact frames')
+const actorFrame = tags.addReferenceNode(actorId, { url: '/frame.jpg', name: 'Frame' }, 1800, 500)
+tags.connect(actorId, actorFrame.id, characterVideoGen.id, 'start')
 const blockedBefore = JSON.stringify(actorProject)
 const blocked = tags.mentionAsset(actorId, characterVideoGen.id, { ...asset, id: 'another-character-sheet' }, '@', { start: 0, end: 1 })
 assert.equal(blocked.ok, false)
@@ -549,7 +552,7 @@ console.log(
   'PASS: character approval dependencies, stale-sheet rejection, handles, photo validation, library insertion + atomic undo, deduplication, clipboard, frame guard and deletion isolation',
 )
 
-// Generator-side selection shares cards while explicit placement and copies remain independent.
+// Every placement path shares durable assets; independent identities remain separate.
 const pickProject = tags.createProject('Reference selection')
 const pickId = pickProject.id
 const firstGen = pickProject.nodes[0]
@@ -568,10 +571,10 @@ const placed = tags.placeReference(pickId, image, -300, 0, firstGen.id)
 assert.equal(tags.placeReference(pickId, image, -300, 0, firstGen.id).id, placed.id)
 assert.equal(select(secondGen, { ...image, kind: 'image', handle: 'alex' }).nodeId, placed.id, 'upload, library and @ share identity')
 const manual = tags.placeReference(pickId, image, 850, 0)
-assert.notEqual(manual.id, placed.id, 'explicit board placement stays independent')
+assert.equal(manual.id, placed.id, 'explicit board placement reuses the existing asset card')
 assert.equal(tags.placeReference(pickId, image, 0, 0, secondGen.id).id, placed.id, 'already connected copy wins over a nearer manual copy')
 const thirdGen = tags.addGeneratorNode(pickId, 1000, 0)
-assert.equal(tags.placeReference(pickId, image, 0, 0, thirdGen.id).id, manual.id, 'otherwise prefer the nearest copy')
+assert.equal(tags.placeReference(pickId, image, 0, 0, thirdGen.id).id, manual.id, 'all placements reuse the same card')
 assert.deepEqual(tags.connectedReferences(pickId, firstGen.id).map((n) => n.id), [firstPick.nodeId, otherPick.nodeId, placed.id])
 const edge = pickProject.edges.find((e) => e.from === firstPick.nodeId && e.to === firstGen.id)
 tags.updateDraft(pickId, firstGen.id, { prompt: 'Use @alex, then @alex-2' })
@@ -690,7 +693,8 @@ assert.ok(tags.connect(capacity.id, capacityRefs[0].id, capacityGen.id, 'end'), 
 assert.equal(tags.generatorInputState(capacity.id, capacityGen.id).count, 8)
 assert.ok(tags.connect(capacity.id, capacityRefs[1].id, capacityGen.id))
 const alias = tags.addReferenceNode(capacity.id, { id: 'capacity-2', name: 'Same image', url: '/capacity-2.png' }, 300, 0)
-assert.ok(tags.connect(capacity.id, alias.id, capacityGen.id), 'Another card with the same media does not consume an extra slot')
+assert.equal(alias.id, capacityRefs[2].id, 'same media reuses one card')
+assert.equal(tags.connect(capacity.id, alias.id, capacityGen.id), false, 'same connection does not create a second wire')
 assert.equal(tags.generatorInputState(capacity.id, capacityGen.id).count, 9)
 assert.equal(tags.promptReferenceError(capacity.id, capacityGen.id, `Use @${capacityRefs[0].handle}`), '', 'Frame handles remain usable in the prompt')
 const late = tags.placeReference(capacity.id, { id: 'capacity-late', name: 'Late image', url: '/late.png' }, 500, 0, capacityGen.id)
@@ -839,3 +843,58 @@ assert.equal(imageModelsStore.credits, imageModelsBalance)
 imageModelsStore.updateDraft(imageModelsProject.id, imageModelsGenerator.id, { modelId: 'seedream-5-5' })
 assert.equal(imageModelsStore.generationQuote(imageModelsProject.id, imageModelsGenerator.id).totalTokens, 202)
 console.log('PASS: image model switching preserves prompt, quality and references; per-model limits and reference pricing stay accurate')
+
+// Loading old duplicates keeps first input order and rewrites mentions without touching intentionally named cards.
+const { mergeDuplicateReferences } = await import('../app/entities/studio/referenceCards.ts')
+const oldBoard = { id: 'old', title: 'Old', createdAt: 0, viewport: { x: 0, y: 0, scale: 1 }, nodes: [
+  { id: 'a', type: 'reference', assetId: 'a', name: 'Place', handle: 'place', url: '/a', x: 0, y: 0 },
+  { id: 'b', type: 'reference', assetId: 'a', name: 'Place', handle: 'place-2', url: '/a?fresh', x: 100, y: 0 },
+  { id: 'kept', type: 'reference', assetId: 'a', title: 'Other use', name: 'Other use', handle: 'other', url: '/a', x: 100, y: 0 },
+  { id: 'gen', type: 'generator', draft: { ...defaultDraft(), prompt: 'Use @place-2 and @other' }, x: 0, y: 0 },
+], edges: [{ id: 'e1', from: 'b', to: 'gen' }, { id: 'e2', from: 'a', to: 'gen' }, { id: 'e3', from: 'kept', to: 'gen' }] }
+const merged = mergeDuplicateReferences(oldBoard)
+assert.deepEqual(merged.nodes.map(n => n.id), ['a', 'kept', 'gen'])
+assert.deepEqual(merged.edges.map(e => e.id), ['e1', 'e3'])
+assert.equal(merged.nodes.at(-1).draft.prompt, 'Use @place and @other')
+assert.equal(oldBoard.nodes.length, 4, 'hydration reconciliation does not mutate its input')
+assert.deepEqual(mergeDuplicateReferences(merged), merged)
+const { filmSetupText, applyFilmSetup } = await import('../app/entities/studio/filmSetup.ts')
+const film = filmSetupText({ moves: ['push', 'orbit', 'rise', 'track'], lens: 'portrait', color: 'natural', lighting: 'window' }, 9)
+assert.match(film, /one continuous shot with no cuts/)
+assert.match(film, /0–3s/)
+assert.match(film, /6–9s/)
+assert.doesNotMatch(film, /tracks alongside/)
+assert.equal(filmSetupText({ moves: [], lens: '', color: '', lighting: '' }, 5), '')
+const applied = applyFilmSetup('A person walking.', film)
+assert.equal(applyFilmSetup(applied, film), applied, 'reapplying does not repeat directions')
+assert.equal(applyFilmSetup(applied, 'Lighting: soft.', film), 'A person walking.\n\nLighting: soft.')
+console.log('PASS: legacy card deduplication, stable edge ordering, named-card preservation, Film setup timed continuous moves and idempotent apply')
+
+const scenesProject = tags.createProject('Ordered scenes')
+const scenesGen = tags.addGeneratorNode(scenesProject.id, 900, 0, 'video')
+const sceneItems = [
+  { id: 'scene-still', name: 'Beach', url: '/beach.jpg', createdAt: 0 },
+  { id: 'scene-clip', name: 'Walking', url: '/walk.mp4', mediaType: 'video', durationS: 5, createdAt: 0 },
+]
+const sceneBefore = JSON.stringify(scenesProject)
+assert.equal(tags.setSceneReferences(scenesProject.id, scenesGen.id, sceneItems), null)
+const sceneEdges = scenesProject.edges.filter(edge => edge.scene)
+assert.equal(sceneEdges.length, 2)
+assert.deepEqual(tags.connectedReferences(scenesProject.id, scenesGen.id).map(item => item.name), ['Beach','Walking'])
+const clip = scenesProject.nodes.find(node => node.assetId === 'scene-clip')
+assert.match(tags.connectionError(scenesProject.id, clip.id, scenesProject.nodes[0].id), /does not support video/)
+assert.match(tags.connectionError(scenesProject.id, clip.id, scenesGen.id, 'start'), /must be images/)
+assert.equal(tags.continueFrom(scenesProject.id, clip.id, 'image'), null)
+const continuedClip = tags.continueFrom(scenesProject.id, clip.id, 'video')
+assert.equal(tags.connectedReferences(scenesProject.id, continuedClip.id)[0].mediaType, 'video')
+tags.travel(scenesProject.id, 'past')
+tags.travel(scenesProject.id, 'past')
+assert.equal(JSON.stringify(scenesProject), sceneBefore, 'scene cards and wires undo in a single step')
+assert.equal(tags.setSceneReferences(scenesProject.id, scenesGen.id, sceneItems.slice().reverse()), null)
+assert.deepEqual(tags.connectedReferences(scenesProject.id, scenesGen.id).map(item => item.name), ['Walking','Beach'])
+assert.equal(tags.setSceneReferences(scenesProject.id, scenesGen.id, []), null)
+assert.equal(scenesProject.edges.filter(edge => edge.scene).length, 0)
+assert.equal(scenesProject.nodes.filter(node => node.type === 'reference').length, 2, 'clearing scenes keeps reusable source cards')
+console.log('PASS: ordered scenes, atomic undo, clear preserves cards, video continuation and image/frame rejection')
+const { execFileSync } = await import('node:child_process')
+execFileSync(process.execPath, ['scripts/test-hover-video.mjs'], { stdio: 'inherit' })

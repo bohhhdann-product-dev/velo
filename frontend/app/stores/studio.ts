@@ -35,6 +35,7 @@ import {
 } from '~/entities/studio/mentions'
 import { mockImageUrl, mockVideo } from '~/entities/studio/mockMedia'
 import { CHARACTER_VIDEO_REASON, GENERATION_UNCONFIGURED, capabilitiesForModel, imageModelIds, normalizeModelDraft, preferredVideoModel, type GenerationCapabilities } from '~/entities/studio/generation'
+import { existingReference, mergeDuplicateReferences } from '~/entities/studio/referenceCards'
 import { videoInputPlan } from '~/entities/studio/videoInputs'
 
 /* Canvas editing is shared by demo and live workspaces. Only demo mode runs
@@ -113,7 +114,7 @@ export const useStudioStore = defineStore('studio', () => {
     stopGenerationPolling()
     persistence.reset()
     copySnapshots.clear()
-    projects.value = loaded
+    projects.value = loaded.map(mergeDuplicateReferences)
     library.value = assets
     credits.value = 0
     generations.value = jobs
@@ -199,6 +200,11 @@ export const useStudioStore = defineStore('studio', () => {
     if (draft.mode === 'image' && !draft.prompt.trim()) return 'Add a prompt describing the image to create.'
     if (!draft.prompt.trim() && !references.length) return 'Add a prompt or reference first.'
     if (references.some((edge) => !sourceMedia(projectId, edge.from, edge.takeId))) return 'A connected reference is not available yet.'
+    const clips = references.filter(edge => target.nodes.some(item => item.id === edge.from && item.type === 'reference' && item.assetKind === 'video'))
+    if (clips.length && (draft.mode !== 'video' || !(caps.maxReferenceVideos ?? 0))) return 'This model does not support video references.'
+    if (clips.some(edge => edge.slot)) return 'Start and end frames must be images.'
+    if (clips.length > (caps.maxReferenceVideos ?? 0)) return `This model accepts up to ${caps.maxReferenceVideos} video references.`
+    if (clips.length && caps.videoReferenceReason) return caps.videoReferenceReason
     const frames = references.filter((edge) => edge.slot)
     if (frames.length && !caps.referenceModes.includes('start-end')) return 'This model does not support start/end frames.'
     if (references.some((edge) => !edge.slot) && !caps.referenceModes.includes('images')) return 'This model does not support reference images.'
@@ -359,10 +365,14 @@ export const useStudioStore = defineStore('studio', () => {
     }
   }
   async function uploadLibraryItem(file: File) {
-    const error = photoFileError(file)
+    const isVideo = ['video/mp4', 'video/quicktime', 'video/webm'].includes(file.type)
+    const error = isVideo ? (file.size > 50 * 1024 * 1024 ? 'Upload a video smaller than 50 MB.' : '') : photoFileError(file)
     if (error) throw new Error(error)
-    if (!workspace.live)
-      return addLibraryItem(URL.createObjectURL(file), file.name.replace(/\.[^.]+$/, ''))
+    if (!workspace.live) {
+      const item = addLibraryItem(URL.createObjectURL(file), file.name.replace(/\.[^.]+$/, ''))
+      if (isVideo) item.mediaType = 'video'
+      return item
+    }
     const session = workspace.sessionVersion
     const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
     workspace.assertSession(session)
@@ -372,7 +382,7 @@ export const useStudioStore = defineStore('studio', () => {
     body.append('file', file)
     body.append('clientMutationId', crypto.randomUUID())
     try {
-      const { asset } = await workspace.mutate<{ asset: LibraryItem }>(key, '/api/assets', {
+      const { asset } = await workspace.mutate<{ asset: LibraryItem }>(key, isVideo ? '/api/assets/video' : '/api/assets', {
         method: 'POST',
         body,
       })
@@ -671,6 +681,8 @@ export const useStudioStore = defineStore('studio', () => {
       !!target?.edges.some((e) => e.from === existing.id && e.to === generatorId)
     let disabled = ''
     if (!target || generator?.type !== 'generator') disabled = 'Generator not found.'
+    else if (asset.kind === 'video' && (generator.draft.mode !== 'video' || !capabilitiesForModel(generationCapabilities.value, generator.draft).maxReferenceVideos))
+      disabled = 'This model does not support video references.'
     else if (workspace.live && generator.draft.mode === 'video' && asset.kind === 'character' && !capabilitiesForModel(generationCapabilities.value, generator.draft).characterVideo)
       disabled = CHARACTER_VIDEO_REASON
     else if (workspace.live && !capabilitiesForModel(generationCapabilities.value, generator.draft).referenceModes.includes('images'))
@@ -681,6 +693,9 @@ export const useStudioStore = defineStore('studio', () => {
       disabled = connected ? '' : (connectionError(projectId, existing.id, generatorId) ?? '')
     else {
       const inputs = target.edges.filter((e) => e.to === generatorId)
+      const clipCount = inputs.filter(edge => target.nodes.some(node => node.id === edge.from && node.type === 'reference' && node.assetKind === 'video')).length
+      if (asset.kind === 'video' && clipCount >= (capabilitiesForModel(generationCapabilities.value, generator.draft).maxReferenceVideos ?? 0))
+        disabled = 'This model does not have enough video reference slots.'
       const limit = referenceLimit(generator.draft)
       if (!capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames && inputs.some((e) => e.slot))
         disabled = 'Disconnect start/end frames to use character or image references.'
@@ -697,6 +712,8 @@ export const useStudioStore = defineStore('studio', () => {
         ? referenceHandle(existing)
         : uniqueHandle(asset.handle, referenceHandles(projectId)),
       url: asset.url,
+      mediaType: asset.kind === 'video' ? 'video' as const : 'image' as const,
+      posterUrl: asset.posterUrl,
       connected,
       disabled,
       asset,
@@ -728,6 +745,8 @@ export const useStudioStore = defineStore('studio', () => {
         type: 'reference',
         assetId: asset.id,
         assetKind: asset.kind,
+        ...(asset.posterUrl ? { posterUrl: asset.posterUrl } : {}),
+        ...(asset.durationS !== undefined ? { durationS: asset.durationS } : {}),
         ...(asset.characterVersionId ? { characterVersionId: asset.characterVersionId } : {}),
         url: asset.url,
         name: asset.name,
@@ -751,6 +770,9 @@ export const useStudioStore = defineStore('studio', () => {
         url: node.url,
         name: node.title ?? node.name,
         handle: referenceHandle(node),
+        mediaType: node.assetKind === 'video' ? 'video' as const : 'image' as const,
+        posterUrl: node.posterUrl,
+        durationS: node.durationS,
       }
     if (node?.type !== 'take') return null
     const selected = takePointer(node, pinnedTakeId)
@@ -761,6 +783,9 @@ export const useStudioStore = defineStore('studio', () => {
       ? {
           id: node.id,
           url,
+          mediaType: 'image' as const,
+          posterUrl: null,
+          durationS: undefined,
           name:
             node.title ??
             (found.generation.draft.mode === 'image' ? 'Image result' : 'Video still'),
@@ -800,6 +825,13 @@ export const useStudioStore = defineStore('studio', () => {
     const caps = capabilitiesForModel(generationCapabilities.value, to.draft)
     if (workspace.live && to.draft.mode === 'video' && source?.type === 'reference' && source.assetKind === 'character' && !caps.characterVideo)
       return CHARACTER_VIDEO_REASON
+    if (source?.type === 'reference' && source.assetKind === 'video') {
+      if (slot) return 'Start and end frames must be images.'
+      if (to.draft.mode !== 'video' || !(caps.maxReferenceVideos ?? 0)) return 'This model does not support video references.'
+      const clips = target.edges.filter(edge => edge.to === toId && edge.id !== ignoreEdgeId && edge.from !== fromId && target.nodes.some(n => n.id === edge.from && n.type === 'reference' && n.assetKind === 'video'))
+      if (clips.length >= (caps.maxReferenceVideos ?? 0)) return `This model accepts up to ${caps.maxReferenceVideos} video references.`
+    }
+    if (slot && source?.type === 'reference' && source.assetKind === 'character') return 'Use characters as references, not as start or end frames.'
     if (slot && to.draft.mode !== 'video')
       return 'Frame inputs are only available on video generators.'
     if (workspace.live && !caps.referenceModes.includes(slot ? 'start-end' : 'images'))
@@ -922,6 +954,7 @@ export const useStudioStore = defineStore('studio', () => {
     const target = project(id)
     const source = target?.nodes.find((n) => n.id === sourceId)
     if (!source || !sourceMedia(id, sourceId, pinnedTakeId)) return null
+    if (source.type === 'reference' && source.assetKind === 'video' && mode !== 'video') return null
     const aspect =
       source.type === 'take' ? findTake(pinnedTakeId ?? source.takeId)?.generation.draft.aspect : undefined
     const position =
@@ -938,7 +971,10 @@ export const useStudioStore = defineStore('studio', () => {
       const previous = findTake(pinnedTakeId ?? source.takeId)?.generation.draft
       if (previous?.mode === mode) node.draft = { ...previous, prompt: '', referenceId: null }
     }
-    connect(id, sourceId, node.id, undefined, false, pinnedTakeId)
+    if (!connect(id, sourceId, node.id, undefined, false, pinnedTakeId)) {
+      target!.nodes = target!.nodes.filter(item => item.id !== node.id)
+      return null
+    }
     return node
   }
   function restoreTakeNode(projectId: string, takeId: string, at: { x: number; y: number }) {
@@ -1010,10 +1046,15 @@ export const useStudioStore = defineStore('studio', () => {
     copied.edges = copied.edges.filter(
       (e) => e && originalIds.has(e.from) && originalIds.has(e.to),
     )
+    const reuse = new Map(copied.nodes.flatMap(node => {
+      const found = node.type === 'reference' ? existingReference(target.nodes, node) : undefined
+      return found ? [[node.id, found] as const] : []
+    }))
+    if (reuse.size === copied.nodes.length) return [...reuse.values()]
     checkpoint(id)
     const minX = Math.min(...copied.nodes.map((n) => n.x)),
       minY = Math.min(...copied.nodes.map((n) => n.y))
-    const ids = new Map(copied.nodes.map((n) => [n.id, makeId('node')]))
+    const ids = new Map(copied.nodes.map((n) => [n.id, reuse.get(n.id)?.id ?? makeId('node')]))
     const groups = new Map<string, string>()
     let number = Math.max(
       0,
@@ -1021,7 +1062,7 @@ export const useStudioStore = defineStore('studio', () => {
         .filter((n) => n.type === 'generator')
         .map((n) => (n.type === 'generator' ? (n.number ?? 1) : 0)),
     )
-    const nodes = copied.nodes.map((n) => {
+    const nodes = copied.nodes.filter(n => !reuse.has(n.id)).map((n) => {
       if (n.groupId && !groups.has(n.groupId)) groups.set(n.groupId, makeId('group'))
       return {
         ...n,
@@ -1032,7 +1073,10 @@ export const useStudioStore = defineStore('studio', () => {
         groupId: n.groupId ? groups.get(n.groupId) : undefined,
       }
     })
-    const handles = new Map<string, string>()
+    const handles = new Map(copied.nodes.flatMap(node => {
+      const found = reuse.get(node.id)
+      return found && node.type === 'reference' ? [[referenceHandle(node), referenceHandle(found)]] : []
+    }))
     const reserved = referenceHandles(id)
     for (const node of nodes) {
       if (node.type !== 'reference') continue
@@ -1054,7 +1098,7 @@ export const useStudioStore = defineStore('studio', () => {
         to: ids.get(e.to)!,
       })),
     )
-    return nodes
+    return [...reuse.values(), ...nodes]
   }
 
   function disconnect(projectId: string, edgeId: string) {
@@ -1065,7 +1109,7 @@ export const useStudioStore = defineStore('studio', () => {
 
   function addReferenceNode(
     projectId: string,
-    item: { id?: string; url: string; name: string },
+    item: { id?: string; url: string; name: string; mediaType?: Mode; durationS?: number; posterUrl?: string | null },
     x: number,
     y: number,
   ) {
@@ -1073,31 +1117,69 @@ export const useStudioStore = defineStore('studio', () => {
       id: makeId('node'),
       type: 'reference',
       url: item.url,
-      ...(item.id ? { assetId: item.id, assetKind: 'image' as const } : {}),
+      ...(item.id ? { assetId: item.id, assetKind: item.mediaType === 'video' ? 'video' as const : 'image' as const } : {}),
+      ...(item.durationS !== undefined ? { durationS: item.durationS } : {}),
+      ...(item.posterUrl ? { posterUrl: item.posterUrl } : {}),
       name: item.name,
       handle: uniqueHandle(item.name, referenceHandles(projectId)),
       x,
       y,
     }
+    const existing = existingReference(project(projectId)?.nodes ?? [], node)
+    if (existing) return existing
     addNode(projectId, node)
     return node
   }
 
-  // Generator picks reuse durable assets; explicit board placement keeps making cards.
+  // Every placement path shares a durable asset's card, retaining its position.
   function placeReference(
     projectId: string,
-    item: { id?: string; url: string; name: string },
+    item: { id?: string; url: string; name: string; mediaType?: Mode; durationS?: number; posterUrl?: string | null },
     x: number,
     y: number,
     generatorId?: string,
     slot?: 'start' | 'end',
   ) {
     const existing = generatorId && item.id
-      ? findAssetReference(projectId, generatorId, { id: item.id, kind: 'image' }, slot)
+      ? findAssetReference(projectId, generatorId, { id: item.id, kind: item.mediaType === 'video' ? 'video' : 'image' }, slot)
       : undefined
     const node = existing ?? addReferenceNode(projectId, item, x, y)
     if (generatorId) connect(projectId, node.id, generatorId, slot, !!existing)
     return node
+  }
+
+  function setSceneReferences(projectId: string, generatorId: string, items: LibraryItem[]): string | null {
+    const target = project(projectId)
+    const generator = target?.nodes.find(node => node.id === generatorId)
+    if (!target || generator?.type !== 'generator' || generator.draft.mode !== 'video') return 'Choose a video generator.'
+    const caps = capabilitiesForModel(generationCapabilities.value, generator.draft)
+    const unique = [...new Map(items.map(item => [item.id, item])).values()]
+    const nodes = [...target.nodes]
+    const handles = referenceHandles(projectId)
+    const chosen: ReferenceNode[] = []
+    for (const item of unique) {
+      const candidate: ReferenceNode = { id: makeId('node'), type: 'reference', assetId: item.id,
+        assetKind: item.mediaType === 'video' ? 'video' : 'image', url: item.url, name: item.name,
+        ...(item.durationS !== undefined ? { durationS: item.durationS } : {}), ...(item.posterUrl ? { posterUrl: item.posterUrl } : {}),
+        handle: uniqueHandle(item.name, handles), x: generator.x - 304, y: generator.y + chosen.length * 288 }
+      const existing = existingReference(nodes, candidate)
+      const node = existing ?? candidate
+      if (!existing) { nodes.push(node); handles.push(node.handle!) }
+      chosen.push(node)
+    }
+    const chosenIds = new Set(chosen.map(node => node.id))
+    const unchanged = target.edges.filter(edge => edge.to !== generatorId || (!edge.scene && !chosenIds.has(edge.from)))
+    const incoming = unchanged.filter(edge => edge.to === generatorId)
+    if (!caps.mixedFrames && incoming.some(edge => edge.slot) && chosen.length) return 'Disconnect start/end frames to use scene references.'
+    if (incoming.length + chosen.length > referenceLimit(generator.draft)) return `This model accepts up to ${referenceLimit(generator.draft)} references.`
+    const clipNodes = nodes.filter(node => node.type === 'reference' && node.assetKind === 'video')
+    const clips = incoming.filter(edge => clipNodes.some(node => node.id === edge.from)).length + chosen.filter(node => node.assetKind === 'video').length
+    if (clips > (caps.maxReferenceVideos ?? 0)) return 'This model does not have enough video reference slots.'
+    const edges = [...unchanged, ...chosen.map(node => ({ id: makeId('edge'), from: node.id, to: generatorId, scene: true }))]
+    checkpoint(projectId)
+    target.nodes = nodes
+    target.edges = edges
+    return null
   }
 
   function addGeneratorNode(
@@ -1209,6 +1291,9 @@ export const useStudioStore = defineStore('studio', () => {
     )
     if (!target || !generator) return { ok: false, error: 'Generator not found.' }
 
+    const invalidInput = target.edges.filter(edge => edge.to === generatorId)
+      .map(edge => connectionError(projectId, edge.from, generatorId, edge.slot, edge.takeId, edge.id)).find(Boolean)
+    if (invalidInput) return { ok: false, error: invalidInput }
     const prompt = generator.draft.prompt.trim()
     const mentionError = promptReferenceError(projectId, generatorId, prompt)
     if (mentionError) return { ok: false, error: mentionError }
@@ -1509,6 +1594,7 @@ export const useStudioStore = defineStore('studio', () => {
     addReferenceNode,
     placeReference,
     addGeneratorNode,
+    setSceneReferences,
     connectedReferences,
     generationQuote,
     generatorInputState,

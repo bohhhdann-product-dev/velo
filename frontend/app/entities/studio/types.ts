@@ -33,6 +33,7 @@ export interface Take {
   posterUrl: string | null
   favorite: boolean
   errorMessage?: string
+  refusal?: 'reference' | 'moderation' | null
 }
 
 export interface Generation {
@@ -69,7 +70,9 @@ export interface GeneratorNode extends CanvasNodeBase {
 export interface ReferenceNode extends CanvasNodeBase {
   type: 'reference'
   assetId?: string
-  assetKind?: 'character' | 'image'
+  assetKind?: 'character' | 'image' | 'video'
+  durationS?: number
+  posterUrl?: string | null
   characterVersionId?: string
   handle?: string
   url: string
@@ -95,6 +98,7 @@ export interface CanvasEdge {
   to: string
   slot?: 'start' | 'end'
   takeId?: string
+  scene?: boolean
 }
 
 export interface Viewport {
@@ -114,6 +118,8 @@ export interface Project {
 }
 
 export interface LibraryItem {
+  thumbnailUrl?: string
+  durationS?: number
   favorite?: boolean
   id: string
   url: string

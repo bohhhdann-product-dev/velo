@@ -16,6 +16,8 @@ export interface GenerationCapabilities {
   referenceModes: ('images' | 'start-end')[]
   maxImageReferences: number
   maxVideoReferences: number
+  maxReferenceVideos?: number
+  videoReferenceReason?: string | null
   trial: boolean
   characterVideo: boolean
   sound?: boolean
@@ -80,7 +82,7 @@ export const GENERATION_UNCONFIGURED: GenerationCapabilities = {
   trial: false, characterVideo: false,
   sound: false, mixedFrames: false,
   modelSettings: { ...Object.fromEntries(IMAGE_MODELS.map(model => [model.value, { maxImageReferences: model.maxReferences }])),
-    ...Object.fromEntries([...SEEDANCE_VIDEO_MODELS].map(id => [id, { sound: true, mixedFrames: true }])) },
+    ...Object.fromEntries([...SEEDANCE_VIDEO_MODELS].map(id => [id, { sound: true, mixedFrames: true, maxReferenceVideos: 3 }])) },
 }
 
 export const CHARACTER_VIDEO_REASON = 'Character photos cannot be used directly for BytePlus video. Separate identity authorization is required and is not available in Vela yet; reviewing photos here does not provide it.'

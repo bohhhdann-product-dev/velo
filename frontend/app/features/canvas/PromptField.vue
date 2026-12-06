@@ -4,7 +4,8 @@ const { t, locale } = useLocale()
 
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'reka-ui'
 import MentionMenu from './MentionMenu.vue'
-import { X } from 'lucide-vue-next'
+import { Copy, X } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
 import { mentionAt, insertMention } from '~/entities/studio/mentions'
 import type { MentionOption } from '~/entities/studio/prompt'
 const props = defineProps<{ id: string; expanded?: boolean; options: MentionOption[] }>()
@@ -100,6 +101,14 @@ async function clear() {
   await nextTick()
   field.value?.focus({ preventScroll: true })
 }
+async function copyPrompt() {
+  try {
+    await navigator.clipboard.writeText(model.value)
+    toast.success(locale.value === 'uk' ? 'Промпт скопійовано' : 'Prompt copied')
+  } catch {
+    toast.error(locale.value === 'uk' ? 'Не вдалося скопіювати промпт' : 'Could not copy the prompt')
+  }
+}
 function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   if (event.detail.originalEvent.target === field.value) event.preventDefault()
 }
@@ -162,6 +171,10 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
           /> </PopoverContent
       ></PopoverPortal>
     </PopoverRoot>
+    <button v-if="model.length" type="button" class="copy-prompt"
+      :aria-label="locale === 'uk' ? 'Копіювати промпт' : 'Copy prompt'"
+      :title="locale === 'uk' ? 'Копіювати промпт' : 'Copy prompt'"
+      @pointerdown.prevent @click="copyPrompt"><Copy class="size-3" /></button>
     <button
       v-if="model.length"
       type="button"
@@ -190,8 +203,9 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   line-height: 1.65;
   outline: none;
   user-select: text;
-  padding-right: 28px;
+  padding-right: 56px;
 }
+.copy-prompt,
 .clear-prompt {
   position: absolute;
   top: 0;
@@ -203,12 +217,15 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   border-radius: 5px;
   color: var(--ink-3);
 }
+.copy-prompt:hover,
+.copy-prompt:focus-visible,
 .clear-prompt:hover,
 .clear-prompt:focus-visible {
   background: var(--surface-3);
   color: var(--ink);
 }
-.expanded .clear-prompt { top: 8px; right: 8px; }
+.expanded .copy-prompt,
+.clear-prompt { top: 8px; right: 8px; }
 .prompt-field textarea::placeholder {
   color: var(--placeholder-ink, #747a83);
 }
@@ -219,7 +236,7 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   resize: vertical;
   font-size: 15px;
   line-height: 1.8;
-  padding: 16px 40px 16px 16px;
+  padding: 16px 68px 16px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--field-bg, #111314);

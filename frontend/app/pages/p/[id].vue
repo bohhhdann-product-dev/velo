@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import ProjectSaveStatus from '~/features/workspace/ProjectSaveStatus.vue'
 import CanvasBoard from '~/features/canvas/CanvasBoard.vue'
 import TakeViewer from '~/features/feed/TakeViewer.vue'
+import HoverVideo from '~/shared/media/HoverVideo.vue'
 import ImageCropDialog from '~/features/canvas/ImageCropDialog.vue'
 import type { ImageCropSource } from '~/entities/studio/imageCrop'
 import VModal from '~/shared/ui/VModal.vue'
@@ -27,7 +28,15 @@ onMounted(() => {
 
 const projectId = computed(() => String(route.params.id))
 const project = computed(() => studio.project(projectId.value))
-const referenceImages = computed(() => studio.library.filter((item) => item.mediaType !== 'video'))
+const pickerMediaType = shallowRef<'all' | 'image' | 'video'>('all')
+const pickerSupportsVideo = computed(() => {
+  if (pickerSlot.value) return false
+  const node = project.value?.nodes.find(item => item.id === pickerTarget.value)
+  return !node || node.type === 'generator' && node.draft.mode === 'video' && Boolean(capabilitiesForModel(studio.generationCapabilities, node.draft).maxReferenceVideos)
+})
+const referenceImages = computed(() => studio.library.filter(item =>
+  (item.mediaType !== 'video' || pickerSupportsVideo.value) && (pickerMediaType.value === 'all' || (item.mediaType ?? 'image') === pickerMediaType.value)))
+watch(pickerSupportsVideo, supports => { if (!supports && pickerMediaType.value === 'video') pickerMediaType.value = 'all' })
 
 /* ------------------------------ title rename ----------------------------- */
 
@@ -76,7 +85,7 @@ function openPicker(
   pickerOpen.value = true
 }
 
-function placeReference(item: { id?: string; url: string; name: string }) {
+function placeReference(item: { id?: string; url: string; name: string; mediaType?: 'image' | 'video'; durationS?: number; posterUrl?: string | null }) {
   if (!project.value) return
   const target = pickerTarget.value
     ? project.value.nodes.find((n) => n.id === pickerTarget.value)
@@ -199,7 +208,13 @@ function placeEditedImage(asset: LibraryItem, source: ImageCropSource) {
       <p v-if="studio.live && pickerRequiresIdentityAuthorization" class="mb-4 text-xs leading-relaxed text-ink-2">
         {{ t('Photos of real people require BytePlus-verified assets for video. An ordinary upload does not provide that authorization; non-portrait references can still be used.') }}
       </p>
-      <div class="mb-3">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex rounded-full border border-line p-1" :aria-label="locale === 'uk' ? 'Тип медіа' : 'Media type'">
+          <button v-for="filter in (['all', 'image', 'video'] as const)" :key="filter" type="button"
+            class="rounded-full px-3 py-1 text-xs disabled:opacity-40" :class="pickerMediaType === filter ? 'bg-surface-3 text-ink' : 'text-ink-2'"
+            :aria-pressed="pickerMediaType === filter" :disabled="filter === 'video' && !pickerSupportsVideo"
+            @click="pickerMediaType = filter">{{ filter === 'all' ? t('All') : filter === 'image' ? t('Images') : t('Videos') }}</button>
+        </div>
         <button
           type="button"
           class="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3.5 text-[13px] font-medium text-ink-2 transition-colors hover:text-ink"
@@ -209,10 +224,10 @@ function placeEditedImage(asset: LibraryItem, source: ImageCropSource) {
           <Upload class="size-3.5" />
           {{ uploading ? t('Uploading…') : t('Upload new') }}
         </button>
-        <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" @change="onUpload" />
+        <input ref="fileInput" type="file" :accept="pickerSupportsVideo ? 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm' : 'image/jpeg,image/png,image/webp'" class="hidden" @change="onUpload" />
       </div>
       <div v-if="referenceImages.length === 0" class="py-6 text-center text-[14px] text-ink-2">
-        {{ t('Your library is empty — upload an image.') }}
+        {{ locale === 'uk' ? 'Немає відповідних файлів. Завантажте референс або змініть фільтр.' : 'No matching files. Upload a reference or change the filter.' }}
       </div>
       <div v-else class="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto">
         <button
@@ -222,7 +237,8 @@ function placeEditedImage(asset: LibraryItem, source: ImageCropSource) {
           class="group relative aspect-square overflow-hidden rounded-(--radius-sm) border border-line transition-colors hover:border-accent"
           @click="placeReference(item)"
         >
-          <img :src="item.url" :alt="item.name" class="size-full object-cover" />
+          <HoverVideo v-if="item.mediaType === 'video'" :src="item.url" :poster="item.posterUrl" :label="item.name" />
+          <img v-else :src="item.thumbnailUrl ?? item.url" :alt="item.name" loading="lazy" class="size-full object-cover" />
           <span
             class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-2 pb-1.5 pt-4 text-left text-[11px] font-medium text-white"
           >

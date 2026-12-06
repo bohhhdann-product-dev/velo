@@ -14,6 +14,8 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-vue-next'
+import ReferenceReportDialog from './ReferenceReportDialog.vue'
+import { useHoverPlayback } from '~/shared/media/useHoverPlayback'
 import NodeFrame from './NodeFrame.vue'
 import { takePointers } from '~/entities/studio/takes'
 import type { TakeNode } from '~/entities/studio/types'
@@ -48,8 +50,12 @@ const body = computed(() => {
 const isVideo = computed(() => generation.value?.draft.mode === 'video')
 const video = useTemplateRef<HTMLVideoElement>('video')
 const mediaError = shallowRef(false)
+const reportOpen = shallowRef(false)
+const hoverPlayback = useHoverPlayback(pause)
 watch(() => props.node.takeId, () => { mediaError.value = false })
-function play() {
+function play(event: PointerEvent) {
+  if (event.pointerType === 'touch') return
+  hoverPlayback.claim()
   void video.value?.play().catch(() => {})
 }
 function pause() {
@@ -79,8 +85,8 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
       class="group/take relative overflow-hidden rounded-[19px] bg-surface-2"
       :class="{ 'take-selected': selected }"
       @dblclick.stop="take?.status === 'done' && $emit('open')"
-      @mouseenter="play"
-      @mouseleave="pause"
+      @pointerenter="play"
+      @pointerleave="$event.pointerType !== 'touch' && pause()"
       :style="{ width: `${body.w - 2}px`, height: `${body.h}px` }"
     >
       <template v-if="take && generation">
@@ -104,9 +110,12 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
           class="take-failure absolute inset-0 flex flex-col items-center gap-2.5 p-3 text-center"
           tabindex="0" @pointerdown.stop @keydown.stop @wheel.stop
         >
-          <span class="text-[11px] leading-snug text-ink-2">{{
+          <strong v-if="take.refusal" class="text-xs">{{ take.refusal === 'reference' ? (locale === 'uk' ? 'Референс відхилено' : 'Reference refused') : (locale === 'uk' ? 'Заблоковано модерацією' : 'Blocked by moderation') }}</strong>
+          <p v-if="take.refusal" class="text-[11px] leading-snug text-ink-2">{{ locale === 'uk' ? 'Модель відхилила цей запит. Змініть промпт або референси перед новою спробою.' : 'The model refused this take. Change the prompt or references before trying again.' }}</p>
+          <span v-else class="text-[11px] leading-snug text-ink-2">{{
             t(take.errorMessage ?? (take.status === 'unknown' ? t('Provider outcome unconfirmed. No automatic resubmission.') : t('Generation failed.')))
           }}</span>
+          <button v-if="studio.live && take.refusal" type="button" class="text-xs underline" @click.stop="reportOpen = true">{{ locale === 'uk' ? 'Повідомити про референс' : 'Report reference' }}</button>
           <button
             v-if="!studio.live && take.status === 'failed'"
             type="button"
@@ -227,6 +236,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
       />
     </template>
   </NodeFrame>
+  <ReferenceReportDialog v-if="generation && take" :open="reportOpen" :generation-id="generation.id" :take-id="take.id" @close="reportOpen = false" />
 </template>
 
 <style scoped>

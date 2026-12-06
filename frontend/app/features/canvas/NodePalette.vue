@@ -4,7 +4,7 @@ const { t, locale } = useLocale()
 
 import { Image, Clapperboard, Paperclip, Search, ArrowUpRight } from 'lucide-vue-next'
 import type { Mode } from '~/entities/studio/types'
-const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode; unavailableReason?: string }>(), {
+const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode; sourceKind?: 'still' | 'video' | 'character'; unavailableReason?: string }>(), {
   sourceMode: 'image',
 })
 const emit = defineEmits<{ insert: [kind: Mode | 'reference']; close: [] }>()
@@ -27,7 +27,11 @@ const items = computed(() => {
       icon: Clapperboard,
     },
   ]
-  if (props.continuation) return props.sourceMode === 'video' ? generators.reverse() : generators
+  if (props.continuation) {
+    if (props.sourceKind === 'video') return generators.filter(item => item.kind === 'video')
+    if (props.sourceKind === 'character') return generators.map(item => ({ ...item, description: locale.value === 'uk' ? 'Створити з цим персонажем' : 'Create with this character' }))
+    return props.sourceMode === 'video' ? generators.reverse() : generators
+  }
   return [
     {
       kind: 'reference' as const,
@@ -75,7 +79,7 @@ function key(event: KeyboardEvent) {
     data-canvas-popover
     class="node-palette"
     :role="continuation ? 'menu' : 'dialog'"
-    :aria-label="continuation ? t('Continue from this image') : t('Add a node')"
+    :aria-label="continuation ? sourceKind === 'video' ? (locale === 'uk' ? 'Продовжити з цим відео' : 'Continue with this video') : sourceKind === 'character' ? (locale === 'uk' ? 'Продовжити з цим персонажем' : 'Continue with this character') : t('Continue from this image') : t('Add a node')"
     @pointerdown.stop
     @wheel.stop
     @keydown.stop="key"

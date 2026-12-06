@@ -3,7 +3,10 @@ import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
 import { Image as ImageIcon, Clapperboard, Play, Plus, X } from 'lucide-vue-next'
+import HoverVideo from '~/shared/media/HoverVideo.vue'
 import NodeFrame from './NodeFrame.vue'
+import SceneReferences from './SceneReferences.vue'
+import FilmSetup from './FilmSetup.vue'
 import PromptEditor from './PromptEditor.vue'
 import ModelPicker from '~/shared/ui/ModelPicker.vue'
 import VPillMenu from '~/shared/ui/VPillMenu.vue'
@@ -149,6 +152,9 @@ const blocked = computed(() => {
     if (submission.value?.status === 'unconfirmed') return ''
     return studio.generationBlocked(props.projectId, props.node.id)
   }
+  const invalidInput = studio.project(props.projectId)?.edges.filter(edge => edge.to === props.node.id)
+    .map(edge => studio.connectionError(props.projectId, edge.from, props.node.id, edge.slot, edge.takeId, edge.id)).find(Boolean)
+  if (invalidInput) return invalidInput
   if (activeTakes.value) return 'Generation in progress'
   if (inputState.value.count > referenceLimit.value)
     return t('Remove extra references (maximum {count})', { count: referenceLimit.value })
@@ -190,7 +196,8 @@ const blocked = computed(() => {
       </div>
       <div class="reference-strip" @pointerdown.stop @wheel.stop>
         <div v-for="ref in references" :key="ref.edgeId" class="reference-thumb" :title="ref.name">
-          <img :src="ref.url" :alt="ref.name" draggable="false" />
+          <HoverVideo v-if="ref.mediaType === 'video'" :src="ref.url" :poster="ref.posterUrl" :label="ref.name" />
+          <img v-else :src="ref.url" :alt="ref.name" draggable="false" />
           <button
             :aria-label="t('Disconnect {name}', { name: ref.name })"
             @click.stop="studio.disconnect(projectId, ref.edgeId)"
@@ -249,6 +256,9 @@ const blocked = computed(() => {
         <Plus v-else class="size-3.5 text-ink-3" />
       </div>
     </div>
+    <SceneReferences v-if="node.draft.mode === 'video'" :node="node" :project-id="projectId" />
+    <FilmSetup v-if="node.draft.mode === 'video'" :prompt="promptText" :duration="node.draft.trial ? 4 : node.draft.durationS"
+      @apply="promptText = $event; commitPrompt()" />
     <PromptEditor
       v-model="promptText"
       :project-id="projectId"

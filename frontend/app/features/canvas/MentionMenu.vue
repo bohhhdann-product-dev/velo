@@ -2,12 +2,13 @@
 import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
+import HoverVideo from '~/shared/media/HoverVideo.vue'
 import { Search, UserRound, Images, ChevronRight, ArrowLeft, Plus, Check } from 'lucide-vue-next'
 import type { MentionOption } from '~/entities/studio/prompt'
 const props = defineProps<{ options: MentionOption[]; id: string }>()
 const query = defineModel<string>('query', { required: true })
 const emit = defineEmits<{ pick: [option: MentionOption]; close: []; createCharacter: [] }>()
-const view = shallowRef<'root' | 'character' | 'image'>('root')
+const view = shallowRef<'root' | 'character' | 'image' | 'video'>('root')
 const active = shallowRef(0)
 const list = useTemplateRef<HTMLElement>('list')
 type Entry = {
@@ -15,7 +16,7 @@ type Entry = {
   label: string
   section: string
   option?: MentionOption
-  category?: 'character' | 'image'
+  category?: 'character' | 'image' | 'video'
   create?: boolean
 }
 const entries = computed<Entry[]>(() => {
@@ -24,7 +25,7 @@ const entries = computed<Entry[]>(() => {
     (o) =>
       (!q || `${o.name} ${o.handle}`.toLowerCase().includes(q)) &&
       (view.value === 'root' ||
-        (view.value === 'character' ? o.kind === 'character' : o.kind !== 'character')),
+        (view.value === 'character' ? o.kind === 'character' : view.value === 'video' ? o.mediaType === 'video' : o.kind !== 'character' && o.mediaType !== 'video')),
   )
   if (q || view.value !== 'root') {
     const seen = new Set<string>()
@@ -46,6 +47,7 @@ const entries = computed<Entry[]>(() => {
       .map((option) => ({ id: option.id, label: option.name, option, section: 'Connected' })),
     { id: 'characters', label: 'Characters', category: 'character', section: 'Library' },
     { id: 'images', label: 'Images', category: 'image', section: 'Library' },
+    { id: 'videos', label: 'Videos', category: 'video', section: 'Library' },
   ]
 })
 const activeId = computed(() =>
@@ -114,7 +116,7 @@ defineExpose({ onKeyDown, activeId })
     <div v-if="view !== 'root'" class="reference-menu-path">
       <button :aria-label="t('Back to reference categories')" @pointerdown.prevent @click="back">
         <ArrowLeft class="size-3.5" /></button
-      ><span>{{ view === 'character' ? t('Characters') : t('Images') }}</span>
+      ><span>{{ view === 'character' ? t('Characters') : view === 'video' ? t('Videos') : t('Images') }}</span>
     </div>
     <label class="reference-search"
       ><Search class="size-4" /><input
@@ -151,7 +153,8 @@ defineExpose({ onKeyDown, activeId })
           @pointermove="active = index"
           @click="choose(entry)"
         >
-          <img v-if="entry.option" :src="entry.option.url" alt="" />
+          <HoverVideo v-if="entry.option?.mediaType === 'video'" :src="entry.option.url" :poster="entry.option.posterUrl" :label="entry.option.name" class="mention-video" />
+          <img v-else-if="entry.option" :src="entry.option.url" alt="" />
           <span v-else class="reference-category-icon"
             ><Plus v-if="entry.create" class="size-4" /><UserRound
               v-else-if="entry.category === 'character'"
@@ -314,4 +317,8 @@ defineExpose({ onKeyDown, activeId })
 .reference-menu-list .create-character-option {
   color: var(--sage-ink, #b8d1c0);
 }
+</style>
+
+<style scoped>
+.mention-video { width:32px; height:32px; flex-shrink:0; border-radius:5px; }
 </style>

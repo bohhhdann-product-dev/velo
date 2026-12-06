@@ -2,7 +2,8 @@
 import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
-import { Image as ImageIcon, UserRound } from 'lucide-vue-next'
+import { Image as ImageIcon, UserRound, Clapperboard } from 'lucide-vue-next'
+import HoverVideo from '~/shared/media/HoverVideo.vue'
 import NodeFrame from './NodeFrame.vue'
 import type { ReferenceNode } from '~/entities/studio/types'
 import { referenceHandle } from '~/entities/studio/mentions'
@@ -16,7 +17,7 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
 <template>
   <NodeFrame
     :title="node.title ?? node.name"
-    :icon="node.assetKind === 'character' ? UserRound : ImageIcon"
+    :icon="node.assetKind === 'character' ? UserRound : node.assetKind === 'video' ? Clapperboard : ImageIcon"
     :selected="selected"
     :width="REFERENCE_W * clampScale(node.scale ?? 1)"
     @remove="$emit('remove')"
@@ -27,7 +28,8 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
       class="reference-media"
       :style="{ height: `${REFERENCE_W * clampScale(node.scale ?? 1)}px` }"
     >
-      <img
+      <HoverVideo v-if="node.assetKind === 'video'" :src="node.url" :poster="node.posterUrl" :label="node.name" controls />
+      <img v-else
         :class="{ 'character-sheet-reference': node.assetKind === 'character' }"
         :src="node.url"
         :alt="node.name"

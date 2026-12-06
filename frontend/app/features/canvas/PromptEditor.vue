@@ -66,12 +66,12 @@ const options = computed<MentionOption[]>(() => {
           name: node.title ?? node.name,
           handle: referenceHandle(node),
           url: node.url,
+          mediaType: node.assetKind === 'video' ? 'video' as const : 'image' as const,
+          posterUrl: node.posterUrl,
           connected,
           disabled: connected
             ? ''
-            : project?.edges.some((e) => e.to === props.nodeId && e.slot)
-              ? 'Disconnect start/end frames to use references.'
-              : (studio.connectionError(props.projectId, node.id, props.nodeId) ?? ''),
+            : (studio.connectionError(props.projectId, node.id, props.nodeId) ?? ''),
         },
       ]
     })
@@ -81,10 +81,11 @@ const options = computed<MentionOption[]>(() => {
     ...characters.saved.map((character) =>
       studio.assetMentionOption(props.projectId, props.nodeId, characterAsset(character)),
     ),
-    ...studio.library.filter((item) => item.mediaType !== 'video').map((item) =>
+    ...studio.library.map((item) =>
       studio.assetMentionOption(props.projectId, props.nodeId, {
         id: item.id,
-        kind: 'image',
+        kind: item.mediaType === 'video' ? 'video' : 'image',
+        mediaType: item.mediaType, posterUrl: item.posterUrl, durationS: item.durationS,
         name: item.name,
         handle: handleFromName(item.name),
         url: item.url,
