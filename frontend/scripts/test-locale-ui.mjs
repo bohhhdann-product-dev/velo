@@ -14,7 +14,7 @@ registerHooks({
     if (specifier.endsWith('.vue') && (context.parentURL?.endsWith('/GeneratorNode.vue') || context.parentURL?.includes('/pages/p/')))
       return { url: new URL('./test-locale-shell.stub.js', import.meta.url).href, shortCircuit: true }
     if (specifier.startsWith('~/')) return { url: new URL(`../app/${specifier.slice(2)}${specifier.endsWith('.vue') ? '' : '.ts'}`, import.meta.url).href, shortCircuit: true }
-    if (specifier.startsWith('.') && /\.(ts|vue)$/.test(context.parentURL ?? '') && !/\.[a-z]+$/i.test(specifier)) return next(specifier + '.ts', context)
+    if (specifier.startsWith('.') && /\.(ts|vue)$/.test(context.parentURL ?? '') && !/\.(ts|vue|m?js|json|css)$/i.test(specifier)) return next(specifier + '.ts', context)
     return next(specifier, context)
   },
   load(url, context, next) {
