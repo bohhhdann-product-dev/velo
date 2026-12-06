@@ -8,6 +8,8 @@ import { prepareGeneratedMedia, persistGeneratedMedia } from '../generated-media
 import { generationConfig } from './config'
 import { modelArkProvider } from './modelark'
 import { voplicaProvider } from './voplica'
+import { videoReferenceUrl } from './video-delivery'
+import { signedAudioReferenceUrls } from '../audio/voices'
 import { voplicaConfig } from './voplica-config'
 import { ProviderFailure, type GenerationManifest, type GenerationProvider, type ProviderOutput, type ProviderState } from './provider'
 import { assertProviderSpendingAllowed, settleTakeTokens } from '../billing'
@@ -53,6 +55,10 @@ async function referenceData(claim: Claim) {
   let encodedBytes = 0
   for (const reference of claim.manifest.references) {
     const asset = await ownedAsset(getDb(), claim.owner_id, reference.assetId)
+    if (reference.role === 'reference_video') {
+      if (claim.manifest.provider === 'voplica' || claim.manifest.draft.mode !== 'video') fail(400, 'unsupported_video_reference', 'This model does not support video references.')
+      result.push(await videoReferenceUrl(claim.owner_id, reference.assetId)); continue
+    }
     const poster = asset.kind === 'generated_video'
     const key = poster ? asset.preview_key : asset.source_key
     if (!key) fail(400, 'missing_poster', 'This video has no reference frame. Use an image instead.')
@@ -136,6 +142,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
     if (claim.status === 'queued') {
       await assertGenerationPolicy(getDb(), claim.owner_id, claim.manifest.draft.modelId)
       let references = await referenceData(claim)
+      const audioReferences = await signedAudioReferenceUrls(claim.owner_id, claim.manifest.voiceReferences ?? [])
       if (provider.prepare) {
         if (Date.now() - new Date(claim.preparation_started_at!).getTime() > 3600_000)
           throw new ProviderFailure('rejected', 'reference_preparation_expired')
@@ -158,7 +165,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       stage = 'submitting'
       if (claim.manifest.draft.mode === 'video' || provider.startImage) {
         const taskId = claim.manifest.draft.mode === 'video'
-          ? await provider.video(claim.manifest, references, claim.id)
+          ? await provider.video(claim.manifest, references, claim.id, audioReferences)
           : await provider.startImage!(claim.manifest, references, claim.id)
         await getDb()`UPDATE generation_takes SET provider_task_id = ${taskId}, status = 'running',
           lease_token = NULL, lease_until = NULL, next_attempt_at = now() + interval '5 seconds', updated_at = now()

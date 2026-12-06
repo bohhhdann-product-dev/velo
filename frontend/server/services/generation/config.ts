@@ -1,6 +1,7 @@
 import type { GenerationCapabilities } from '../../../app/entities/studio/generation'
 import { imageModel as imageModelDefinition } from '../../../app/entities/studio/catalog'
 import { VOPLICA_CATALOG } from '../../../app/entities/studio/voplicaCatalog'
+import { videoReferenceReadiness } from './video-references'
 import { voplicaConfig } from './voplica-config'
 import { MODELARK_BASE_URL, MODELARK_IMAGE_MODELS, MODELARK_VIDEO_MODELS, isModelArkProviderModel } from './modelark-models'
 
@@ -59,7 +60,7 @@ export function generationCapabilities(): GenerationCapabilities {
     videoSettings[model.id] = { enabled: settings.enabled,
       reason: settings.enabled ? null : unavailable(settings.configured, 'Seedance'),
       videoQualities: ['480p', '720p'], videoDuration: { min: 4, max: model.maxDuration, step: 1 },
-      maxVideoReferences: model.maxReferences, characterVideo: false, sound: true, mixedFrames: true }
+      maxVideoReferences: model.maxReferences, maxReferenceVideos: 3, videoReferenceReason: videoReferenceReadiness(), characterVideo: false, sound: true, mixedFrames: true }
   }
   const voplicaSettings: NonNullable<GenerationCapabilities['modelSettings']> = {}
   for (const model of VOPLICA_CATALOG) {

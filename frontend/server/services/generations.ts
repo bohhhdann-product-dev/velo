@@ -21,6 +21,10 @@ import { reserveTakeTokens } from './billing'
 import { assertAccountActive, getAccountPolicy } from './account-policy'
 import { assertGenerationPolicy } from './generation/account-policy'
 import { modelArkInputs } from './generation/modelark-inputs'
+import { quoteManifest, videoReferenceReadiness } from './generation/video-references'
+import { inspectVideoBytes } from './audio/ffmpeg'
+import { pinCharacterVoices } from './audio/voices'
+import { getStorage } from './storage'
 import { takeRefusal } from './reference-reports'
 
 const requestSchema = z.object({ generatorId: idSchema, expectedRevision: z.number().int().positive(), clientMutationId: idSchema,
@@ -95,17 +99,30 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       assetId = take.output_asset_id
     } else fail(400, 'invalid_reference', 'Choose an image reference or a finished result.')
     const asset = await ownedAsset(tx, ownerId, assetId)
+    const videoReference = asset.mime_type === 'video/mp4'
+    let durationS: number | undefined
+    if (videoReference) {
+      if (draft.mode !== 'video' || voplicaModel || edge.slot) fail(400, 'unsupported_video_reference', 'Video references require a Seedance video generator and cannot be start/end images.')
+      const facts = await inspectVideoBytes(await getStorage().get(asset.source_key))
+      durationS = facts.durationMs / 1000
+      if (durationS < 2 || durationS > 15) fail(400, 'invalid_video_duration', 'Use reference videos between 2 and 15 seconds.')
+      if (!allowDisabled && videoReferenceReadiness()) fail(503, 'video_reference_unavailable', videoReferenceReadiness()!)
+    }
     if (draft.mode === 'video' && !capabilities.characterVideo && asset.kind === 'sheet') fail(400, 'portrait_verification_required', 'Character sheets need verified BytePlus portrait assets for video generation.')
     references.push({ nodeId: node.id, assetId, ...(characterVersionId ? { characterVersionId } : {}),
       ...(node.type === 'reference' ? { handle: referenceHandle(node) } : {}),
       ...(voplicaModel ? { name: `ref${references.length + 1}`, identitySheet: asset.kind === 'sheet' } : {}),
-      role: edge.slot === 'start' ? 'first_frame' : edge.slot === 'end' ? 'last_frame' : 'reference_image' })
+      ...(durationS ? { durationS } : {}),
+      role: videoReference ? 'reference_video' : edge.slot === 'start' ? 'first_frame' : edge.slot === 'end' ? 'last_frame' : 'reference_image' })
   }
   for (const handle of mentionedHandles(draft.prompt)) if (!handles.has(handle)) fail(400, 'missing_reference', `Connect @${handle} to this generator first.`)
   const prompt = draft.prompt.replace(/(^|[^\p{L}\p{N}_@-])@([\p{L}\p{N}_-]+)/gu,
     (match, boundary: string, handle: string) => handles.has(handle) ? `${boundary}${handles.get(handle)}` : match).trim()
   const prepared = voplicaModel ? { prompt, references: references.map(({ handle: _handle, ...reference }) => reference) }
     : modelArkInputs(draft.prompt, references, draft.mode === 'video')
+  const videoReferences = prepared.references.filter(ref => ref.role === 'reference_video')
+  if (videoReferences.length > 3 || videoReferences.reduce((sum, ref) => sum + (ref.durationS ?? 0), 0) > 15)
+    fail(400, 'too_many_video_references', 'Use up to three video references, totalling no more than 15 seconds.')
   if (prepared.references.length > (draft.mode === 'video' ? capabilities.maxVideoReferences : capabilities.maxImageReferences))
     fail(400, 'too_many_references', 'This model has too many reference images, including start/end images.')
   return { draft, ...prepared, provider: voplicaModel ? 'voplica' : 'modelark',
@@ -124,7 +141,7 @@ export async function quoteSavedGeneration(ownerId: string, projectId: string, i
     if (!generator) fail(404, 'not_found', 'Generator not found')
     await validateProjectReferences(tx, ownerId, row.board.nodes)
     const manifest = await manifestFor(tx, ownerId, row.board, generator, true)
-    const quote = quoteGeneration(manifest.draft, manifest.references.length, (await getAccountPolicy(tx, ownerId)).discountPercent)
+    const quote = quoteManifest(manifest, (await getAccountPolicy(tx, ownerId)).discountPercent)
     if (!quote) fail(503, 'pricing_unavailable', 'Verified pricing is not available for this model yet.')
     return { quote, revision: row.revision }
   })
@@ -162,8 +179,8 @@ export async function createGeneration(ownerId: string, projectId: string, input
       WHERE g.owner_id = ${ownerId} AND g.project_id = ${projectId} AND g.generator_id = ${generator.id} AND t.status IN ${tx(ACTIVE)} LIMIT 1`
     if (running) fail(409, 'generation_active', 'This generator already has an active or unconfirmed generation.')
     await validateProjectReferences(tx, ownerId, row.board.nodes)
-    const manifest = await manifestFor(tx, ownerId, row.board, generator)
-    const quote = priceQuote(manifest.draft, manifest.references.length, (await getAccountPolicy(tx, ownerId)).discountPercent)
+    const manifest = await pinCharacterVoices(tx, ownerId, await manifestFor(tx, ownerId, row.board, generator))
+    const quote = quoteManifest(manifest, (await getAccountPolicy(tx, ownerId)).discountPercent, priceQuote)
     if (!quote) fail(503, 'pricing_unavailable', 'Verified pricing is not available for this model yet.')
     if ((value.expectedPriceTokens !== undefined && value.expectedPriceTokens !== quote.totalTokens)
       || (value.pricingVersion !== undefined && value.pricingVersion !== quote.version))

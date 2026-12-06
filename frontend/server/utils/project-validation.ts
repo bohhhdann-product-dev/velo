@@ -32,7 +32,7 @@ const referenceSchema = z.object({
   ...base,
   type: z.literal('reference'),
   assetId: idSchema,
-  assetKind: z.enum(['image', 'character']).default('image'),
+  assetKind: z.enum(['image', 'character', 'video']).default('image'),
   characterVersionId: idSchema.optional(),
   handle: z.string().min(1).max(48).regex(/^[\p{L}\p{M}\p{N}_-]+$/u).optional(),
   name: z.string().min(1).max(240),
@@ -51,6 +51,7 @@ const edgeSchema = z.object({
   to: idSchema,
   slot: z.enum(['start', 'end']).optional(),
   takeId: idSchema.optional(),
+  scene: z.boolean().optional(),
 }).strict()
 export const viewportSchema = z.object({ x: position, y: position, scale: z.number().finite().min(0.05).max(8) }).strict()
 const documentFields = {
@@ -92,7 +93,7 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
     }
     if (node.type === 'reference') {
       if (node.assetKind === 'character' && !node.characterVersionId) invalid('Character references must pin a published version.')
-      if (node.assetKind === 'image' && node.characterVersionId) invalid('Image references cannot claim character versions.')
+      if (node.assetKind !== 'character' && node.characterVersionId) invalid('Image references cannot claim character versions.')
       if (node.handle) {
         const normalized = node.handle.normalize('NFC').toLocaleLowerCase('en-US')
         if (handles.has(normalized)) invalid('Reference handles must be unique.')

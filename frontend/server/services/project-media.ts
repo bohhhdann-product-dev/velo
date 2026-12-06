@@ -26,14 +26,17 @@ async function checkReference(db: Db, ownerId: string, node: ReferenceLike, allo
     if (!ASSET_ID.test(node.assetId)) fail(404, 'not_found', 'Image not found')
     const [asset] = await db`SELECT id FROM assets WHERE id = ${node.assetId} AND owner_id = ${ownerId}`
     if (!asset) fail(404, 'not_found', 'Image not found')
-  } else await ownedAsset(db, ownerId, node.assetId)
+  } else {
+    const asset = await ownedAsset(db, ownerId, node.assetId)
+    if ((node.assetKind === 'video') !== (asset.mime_type === 'video/mp4')) fail(400, 'invalid_reference', 'The reference kind does not match its file.')
+  }
   if (node.assetKind === 'character') {
     if (!node.characterVersionId || !ASSET_ID.test(node.characterVersionId))
       fail(400, 'invalid_reference', 'A character reference requires a published version')
     const [version] = await db`SELECT sheet_asset_id, retired_at FROM character_versions
       WHERE id = ${node.characterVersionId} AND owner_id = ${ownerId}`
     if (!version || version.sheet_asset_id !== node.assetId || (!allowDeleted && version.retired_at)) fail(404, 'not_found', 'Character version not found')
-  } else if (node.assetKind !== 'image' || node.characterVersionId) {
+  } else if (!['image', 'video'].includes(node.assetKind ?? '') || node.characterVersionId) {
     fail(400, 'invalid_reference', 'Invalid image reference')
   }
 }
@@ -50,7 +53,12 @@ export async function hydrateProjectReferences<T extends ReferenceLike>(ownerId:
     // A receipt can describe an older board whose image has since been deleted.
     // Preserve its accepted result; the file endpoint still denies deleted media.
     await checkReference(db, ownerId, node, true)
-    result.push(node.type === 'reference' ? { ...node, url: assetUrl(node.assetId!) } : { ...node })
+    if (node.type === 'reference') {
+      const [asset] = await db`SELECT mime_type, preview_key, duration_ms FROM assets WHERE id = ${node.assetId!} AND owner_id = ${ownerId}`
+      const video = asset?.mime_type === 'video/mp4'
+      result.push({ ...node, url: assetUrl(node.assetId!, video ? 'source' : 'preview'),
+        ...(video ? { posterUrl: asset?.preview_key ? assetUrl(node.assetId!) : undefined, durationS: asset?.duration_ms ? asset.duration_ms / 1000 : undefined } : {}) })
+    } else result.push({ ...node })
   }
   return result
 }

@@ -8,17 +8,20 @@ export function imageRequest(manifest: GenerationManifest, references: string[])
     size: IMAGE_SIZES[manifest.draft.imageQuality][manifest.draft.aspect],
     ...(references.length ? { image: references } : {}), output_format: 'png', response_format: 'url', watermark: true }
 }
-export function videoRequest(manifest: GenerationManifest, references: string[]) {
-  const frames = manifest.references.some(ref => ref.role !== 'reference_image')
+export function videoRequest(manifest: GenerationManifest, references: string[], audioReferences: string[] = []) {
+  const frames = manifest.references.some(ref => ref.role === 'first_frame' || ref.role === 'last_frame')
   if (references.length !== manifest.references.length
-    || (frames && manifest.references.some(ref => ref.role === 'reference_image'))
+    || (frames && (audioReferences.length > 0 || manifest.references.some(ref => ref.role === 'reference_image' || ref.role === 'reference_video')))
     || (frames && !manifest.references.some(ref => ref.role === 'first_frame')))
     throw new ProviderFailure('rejected', 'invalid_reference_mode')
   // Account-specific ep-* endpoints do not identify the family; the frozen draft does.
   const seedance25 = ['seedance-2-5', 'seedance-2-5-flash'].includes(manifest.draft.modelId)
   return { model: manifest.providerModel,
     content: [ ...(manifest.prompt ? [{ type: 'text', text: manifest.prompt }] : []),
-      ...references.map((url, index) => ({ type: 'image_url', image_url: { url }, role: manifest.references[index]!.role })) ],
+      ...references.map((url, index) => manifest.references[index]!.role === 'reference_video'
+        ? { type: 'video_url', video_url: { url }, role: 'reference_video' }
+        : { type: 'image_url', image_url: { url }, role: manifest.references[index]!.role }),
+      ...audioReferences.map(url => ({ type: 'audio_url', audio_url: { url }, role: 'reference_audio' })) ],
     resolution: manifest.draft.videoQuality, ratio: frames ? 'adaptive' : manifest.draft.aspect,
     duration: manifest.draft.durationS, generate_audio: manifest.draft.sound ?? true,
     return_last_frame: true, watermark: true,
@@ -58,9 +61,9 @@ export function modelArkProvider(fetcher: typeof fetch = fetch): GenerationProvi
       if (!outputUrl(url)) throw new ProviderFailure(result?.error || result?.data?.[0]?.error ? 'rejected' : 'unknown', safeCode(result?.error?.code ?? result?.data?.[0]?.error?.code))
       return { mode: 'image', url }
     },
-    async video(manifest, references) {
+    async video(manifest, references, _takeId, audioReferences) {
       assertSubmission(manifest, 'video')
-      const result = await request('/contents/generations/tasks', videoRequest(manifest, references))
+      const result = await request('/contents/generations/tasks', videoRequest(manifest, references, audioReferences))
       if (typeof result?.id !== 'string' || !/^[\w-]{1,160}$/.test(result.id)) throw new ProviderFailure('unknown', 'provider_missing_task_id')
       return result.id
     },

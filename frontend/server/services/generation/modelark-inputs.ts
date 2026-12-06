@@ -23,19 +23,24 @@ export function modelArkInputs(prompt: string, sources: Array<GenerationReferenc
       characterVersions.set(source.assetId, source.characterVersionId)
     }
   }
-  const indices = new Map(sources.filter(source => source.handle).map(source => [source.handle!,
-    ordered.findIndex(item => video ? item.assetId === source.assetId : item.nodeId === source.nodeId) + 1]))
+  const labelFor = (source: GenerationReference) => {
+    const kind = source.role === 'reference_video' ? 'video' : 'image'
+    const sameKind = ordered.filter(item => (item.role === 'reference_video') === (source.role === 'reference_video'))
+    return `${kind} ${sameKind.findIndex(item => video ? item.assetId === source.assetId : item.nodeId === source.nodeId) + 1}`
+  }
+  const indices = new Map(sources.filter(source => source.handle).map(source => [source.handle!, labelFor(source)]))
   const text = prompt.replace(/(^|[^\p{L}\p{N}_@-])@([\p{L}\p{N}_-]+)/gu,
-    (match, boundary: string, handle: string) => indices.has(handle) ? `${boundary}image ${indices.get(handle)}` : match).trim()
+    (match, boundary: string, handle: string) => indices.has(handle) ? `${boundary}${indices.get(handle)}` : match).trim()
   const guidance = video && plan.approximate ? [
-    plan.startIndex ? `Image ${plan.startIndex} is the first frame.` : '',
-    plan.endIndex ? `Image ${plan.endIndex} is the last frame.` : '',
+    plan.startIndex ? `${labelFor(ordered[plan.startIndex - 1]!)} is the first frame.`.replace(/^image/, 'Image') : '',
+    plan.endIndex ? `${labelFor(ordered[plan.endIndex - 1]!)} is the last frame.`.replace(/^image/, 'Image') : '',
   ].filter(Boolean) : []
   const references: GenerationReference[] = ordered.map(source => {
     const characterVersionId = source.characterVersionId ?? characterVersions.get(source.assetId)
     return { nodeId: source.nodeId, assetId: source.assetId,
       ...(characterVersionId ? { characterVersionId } : {}),
-      role: video && plan.approximate ? 'reference_image' : source.role }
+      ...(source.durationS ? { durationS: source.durationS } : {}),
+      role: video && plan.approximate && source.role !== 'reference_video' ? 'reference_image' : source.role }
   })
   return { references, prompt: [...guidance, text].filter(Boolean).join('\n') }
 }
