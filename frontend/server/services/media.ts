@@ -27,7 +27,7 @@ export function assetDto(asset: AssetRow) {
   const video = asset.mime_type === 'video/mp4'
   return { id: asset.id, name: asset.name, url: assetUrl(asset.id, video ? 'source' : 'preview'),
     sourceUrl: assetUrl(asset.id, 'source'), posterUrl: video && asset.preview_key ? assetUrl(asset.id) : null,
-    mediaType: video ? 'video' as const : 'image' as const, durationS: asset.duration_ms ? asset.duration_ms / 1000 : undefined, createdAt: new Date(asset.created_at).getTime(),
+    mediaType: video ? 'video' as const : 'image' as const, ...(asset.duration_ms ? { durationS: asset.duration_ms / 1000 } : {}), createdAt: new Date(asset.created_at).getTime(),
     width: asset.width, height: asset.height, sizeBytes: Number(asset.size_bytes), mimeType: asset.mime_type,
     favorite: asset.favorite }
 }
@@ -225,6 +225,7 @@ export async function assetIsUsed(tx: postgres.TransactionSql, ownerId: string, 
       v.sheet_asset_id::text = ${id}
       OR EXISTS (SELECT 1 FROM jsonb_each(v.document#>'{face,photos}') p WHERE p.value->>'assetId' = ${id})
       OR EXISTS (SELECT 1 FROM jsonb_each(v.document#>'{body,photos}') p WHERE p.value->>'assetId' = ${id})))
+    OR EXISTS (SELECT 1 FROM studio_reference_reports r WHERE r.owner_id = ${ownerId} AND r.asset_id::text = ${id} AND r.status = 'open')
     OR EXISTS (SELECT 1 FROM character_voices v JOIN characters c ON c.id = v.character_id
       WHERE v.owner_id = ${ownerId} AND v.asset_id::text = ${id} AND c.deleted_at IS NULL)
     OR EXISTS (SELECT 1 FROM generations g, jsonb_array_elements(coalesce(g.manifest->'voiceReferences','[]'::jsonb)) v
