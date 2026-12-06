@@ -42,9 +42,9 @@ Video-input billing uses a different rate and includes input duration. BytePlus 
 
 ## Verification
 
-The integrated server suite passed 172 tests with zero failures and zero skips on a dedicated loopback PostgreSQL instance, using disposable schemas. Mounted Studio/character/audio, live-store, locale and preference checks passed, as did Nuxt typecheck and a production build. The audio-dialog regression is part of `test:studio`, so the existing CI workflow includes it.
+The integrated server suite passed 173 tests with zero failures and zero skips on a dedicated loopback PostgreSQL instance, using disposable schemas. Mounted Studio/character/audio, live-store, locale and preference checks passed, as did Nuxt typecheck and a production build. The audio-dialog regression is part of `test:studio`, so the existing CI workflow includes it.
 
-A standalone copy of `.output`, outside the repository and its `node_modules`, booted successfully. Anonymous generation/audio endpoints returned 401 rather than a missing-native-package error. Native media tools are resolved lazily; a deployed server/worker must install FFmpeg and FFprobe or set explicit paths. The artifact does not bundle those executables.
+A standalone copy of `.output`, outside the repository and its `node_modules`, booted successfully. Anonymous generation/audio endpoints returned 401 rather than a missing-native-package error. Missing media executables return sanitized 503 responses on both voice and video upload paths, including post-conversion inspection. Native media tools are resolved lazily; a deployed server/worker must install FFmpeg and FFprobe or set explicit paths. The artifact does not bundle those executables.
 
 Review additionally fixed stale-price recovery without automatic paid retry, server-side media MIME checks, report resolution/reopen serialization, video-quote refresh after save/tariff changes, immutable published character handling and fair servicing of both worker queues. Tests cover ownership, exact retries, reservation/refund behavior, account blocking/deletion and uncertain provider responses.
 
