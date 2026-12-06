@@ -6,7 +6,7 @@ import type { GenerationReference } from './provider'
  * actually sent. Frame guidance in omni mode is approximate, never an exact role.
  */
 export function modelArkInputs(prompt: string, sources: Array<GenerationReference & { handle?: string }>, video: boolean) {
-  const plan = videoInputPlan(sources.map(source => ({ ...source, key: source.assetId,
+  const plan = videoInputPlan(sources.map(source => ({ ...source, key: `${source.assetId}:${source.role === 'reference_video' ? 'video' : 'image'}`,
     slot: source.role === 'first_frame' ? 'start' as const : source.role === 'last_frame' ? 'end' as const : undefined })))
   const ordered = video ? plan.inputs : sources
   const characterVersions = new Map<string, string>()

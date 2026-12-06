@@ -99,7 +99,9 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       assetId = take.output_asset_id
     } else fail(400, 'invalid_reference', 'Choose an image reference or a finished result.')
     const asset = await ownedAsset(tx, ownerId, assetId)
-    const videoReference = asset.mime_type === 'video/mp4'
+    const videoReference = asset.mime_type === 'video/mp4' && !edge.slot
+    if (asset.mime_type === 'video/mp4' && edge.slot && (node.type !== 'take' || !asset.preview_key))
+      fail(400, 'invalid_frame', 'Use a finished take with a saved frame, or choose an image.')
     let durationS: number | undefined
     if (videoReference) {
       if (draft.mode !== 'video' || voplicaModel || edge.slot) fail(400, 'unsupported_video_reference', 'Video references require a Seedance video generator and cannot be start/end images.')
