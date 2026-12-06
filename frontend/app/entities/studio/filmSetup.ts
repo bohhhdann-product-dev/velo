@@ -17,11 +17,33 @@ export const FILM_COLORS = [
   { id: 'cool', en: 'Cool night', uk: 'Прохолодна ніч', color: '#718e9f', prompt: 'cool blue shadows with neutral skin tones' },
   { id: 'mono', en: 'Monochrome', uk: 'Монохром', color: '#92928f', prompt: 'black and white with rich tonal separation' },
 ] as const
-export interface FilmSetup { moves: string[]; lighting: string; color: string; lens: string }
+export const FILM_GENRES = [
+  { id: 'documentary', en: 'Documentary', uk: 'Документальний', prompt: 'observational documentary, natural behavior and believable detail' },
+  { id: 'drama', en: 'Drama', uk: 'Драма', prompt: 'cinematic drama, grounded emotion and intentional composition' },
+  { id: 'comedy', en: 'Comedy', uk: 'Комедія', prompt: 'light comedy, expressive timing and playful action' },
+  { id: 'fashion', en: 'Fashion', uk: 'Мода', prompt: 'a fashion editorial, deliberate poses and attention to fabric and silhouette' },
+  { id: 'romance', en: 'Romance', uk: 'Романтика', prompt: 'a tender romantic film with intimate, natural gestures' },
+  { id: 'adventure', en: 'Adventure', uk: 'Пригоди', prompt: 'an adventure film, a strong sense of place and forward momentum' },
+] as const
+export const FILM_CAMERAS = [
+  { id: 'full-frame', en: 'Full frame', uk: 'Повний кадр', prompt: 'a full-frame camera with natural depth separation' },
+  { id: 'cinema', en: 'Cinema camera', uk: 'Кінокамера', prompt: 'a digital cinema camera, controlled highlights and fine tonal detail' },
+  { id: 'phone', en: 'Phone camera', uk: 'Камера телефона', prompt: 'a smartphone camera, a candid social-video feel' },
+  { id: 'action', en: 'Action camera', uk: 'Екшн-камера', prompt: 'a compact action camera with immersive wide perspective' },
+] as const
+export interface FilmSetup { moves: string[]; lighting: string; color: string; lens: string; genre?: string; era?: string; pace?: string; camera?: string; aperture?: string }
 export function filmSetupText(setup: FilmSetup, durationS: number): string {
   const lines: string[] = []
+  const genre = FILM_GENRES.find(item => item.id === setup.genre)?.prompt
+  const era = ['1970s', '1980s', '1990s', '2000s', 'present day'].includes(setup.era ?? '') ? `set in the ${setup.era}, with coherent clothing, props and surroundings` : ''
+  const pace = ({ calm: 'a calm pace with unhurried movement', steady: 'a measured, natural pace', energetic: 'an energetic pace with brisk, clear action' } as Record<string, string>)[setup.pace ?? '']
+  const film = [genre, era, pace].filter(Boolean)
+  if (film.length) lines.push(`Film: ${film.join('; ')}.`)
+  const camera = FILM_CAMERAS.find(item => item.id === setup.camera)?.prompt
+  const aperture = ({ '1.4': 'f/1.4, shallow depth of field and a soft background', '2.8': 'f/2.8, clear subject separation with readable surroundings', '5.6': 'f/5.6, deeper focus across the scene' } as Record<string, string>)[setup.aperture ?? '']
   const lens = ({ wide: 'a 24mm lens, a wide environmental view', natural: 'a 35mm lens, a natural perspective', portrait: 'an 85mm lens, a compressed portrait perspective' } as Record<string, string>)[setup.lens]
-  if (lens) lines.push(`Camera: ${lens}.`)
+  const cameraLines = [camera, lens, aperture].filter(Boolean)
+  if (cameraLines.length) lines.push(`Camera: ${cameraLines.join('; ')}.`)
   const moves = [...new Set(setup.moves)].slice(0, 3).map(id => CAMERA_MOVES.find(item => item.id === id)).filter(item => !!item)
   if (moves.length) {
     const duration = Number.isFinite(durationS) && durationS > 0 ? durationS : 5

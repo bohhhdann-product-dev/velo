@@ -104,7 +104,9 @@ const modelOptions = computed(() => {
     const disabled = studio.live && !available.includes(option.value)
     return { ...option, disabled, tokens: modelQuote?.totalTokens ?? null,
       count: normalized.count, duration: normalized.mode === 'video' ? normalized.trial ? 4 : normalized.durationS : undefined, quality: normalized.mode === 'image' ? normalized.imageQuality.toUpperCase() : normalized.videoQuality,
-      reason: disabled ? 'This model is unavailable.' : studio.live && !caps.enabled ? caps.reason ?? undefined : undefined }
+      reason: disabled ? 'This model is unavailable.' : studio.live && !caps.enabled ? caps.reason ?? undefined
+        : studio.live && studio.hasVideoReferences(props.projectId, props.node.id) && option.value !== props.node.draft.modelId
+          ? (locale.value === 'uk' ? 'Оберіть модель, щоб підтвердити ціну з відеореференсами.' : 'Select this model to confirm its video reference price.') : undefined }
   })
 })
 const aspectOptions = computed(() => studio.live ? ASPECTS.filter((option) => capabilities.value.aspects.includes(option.value)) : ASPECTS)

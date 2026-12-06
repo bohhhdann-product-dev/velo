@@ -78,9 +78,9 @@ function apply() {
 .scene-grid button { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:12px; }
 .scene-grid button[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
 .scene-grid img, .scene-grid :deep(.hover-video) { width:100%; height:110px; object-fit:cover; }
-.scene-grid b { position:absolute; top:8px; left:8px; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--accent-ink); }
+.scene-grid b { position:absolute; top:8px; left:8px; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--accent-ink, #09200f); }
 .scene-grid span { display:block; padding:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .scene-picker footer { display:flex; gap:16px; align-items:center; }
 .scene-picker footer span { margin-right:auto; color:var(--ink-2); }
-.scene-apply { padding:8px 16px; border-radius:12px; background:var(--accent); color:var(--accent-ink); }
+.scene-apply { padding:8px 16px; border-radius:12px; background:var(--accent); color:var(--accent-ink, #09200f); }
 </style>

@@ -243,7 +243,7 @@ export const useStudioStore = defineStore('studio', () => {
       if (!replay) await persistence.flush(projectId)
       workspace.assertSession(session)
       if (!replay && hasVideoReferences(projectId, generatorId)) {
-        await refreshVideoQuote(projectId, generatorId)
+        await refreshVideoQuote(projectId, generatorId, true)
         workspace.assertSession(session)
         const currentQuote = generationQuote(projectId, generatorId)
         if (!currentQuote) throw new Error(videoQuoteStates.value[generatorId]?.error ?? 'Wait for the video reference price before generating.')
@@ -845,6 +845,8 @@ export const useStudioStore = defineStore('studio', () => {
       if (to.draft.mode !== 'video' || !(caps.maxReferenceVideos ?? 0)) return 'This model does not support video references.'
       const clips = target.edges.filter(edge => edge.to === toId && edge.id !== ignoreEdgeId && edge.from !== fromId && target.nodes.some(n => n.id === edge.from && n.type === 'reference' && n.assetKind === 'video'))
       if (clips.length >= (caps.maxReferenceVideos ?? 0)) return `This model accepts up to ${caps.maxReferenceVideos} video references.`
+      const duration = clips.reduce((sum, edge) => { const clip = target.nodes.find(node => node.id === edge.from); return sum + (clip?.type === 'reference' ? clip.durationS ?? 0 : 0) }, source.durationS ?? 0)
+      if (duration > 15) return 'Video references must total no more than 15 seconds.'
     }
     if (slot && source?.type === 'reference' && source.assetKind === 'character') return 'Use characters as references, not as start or end frames.'
     if (slot && to.draft.mode !== 'video')
@@ -1190,6 +1192,9 @@ export const useStudioStore = defineStore('studio', () => {
     const clipNodes = nodes.filter(node => node.type === 'reference' && node.assetKind === 'video')
     const clips = incoming.filter(edge => clipNodes.some(node => node.id === edge.from)).length + chosen.filter(node => node.assetKind === 'video').length
     if (clips > (caps.maxReferenceVideos ?? 0)) return 'This model does not have enough video reference slots.'
+    const videoSeconds = [...incoming.map(edge => nodes.find(node => node.id === edge.from)), ...chosen]
+      .reduce((sum, node) => sum + (node?.type === 'reference' && node.assetKind === 'video' ? node.durationS ?? 0 : 0), 0)
+    if (videoSeconds > 15) return 'Video references must total no more than 15 seconds.'
     const edges = [...unchanged, ...chosen.map(node => ({ id: makeId('edge'), from: node.id, to: generatorId, scene: true }))]
     checkpoint(projectId)
     target.nodes = nodes
@@ -1244,11 +1249,11 @@ export const useStudioStore = defineStore('studio', () => {
         return [edge, source?.type === 'reference' ? [source.assetId, source.assetKind, source.characterVersionId] : source?.type === 'take' ? [source.takeId, source.generationId, source.takes] : null]
       }), billing.wallet?.discountPercent ?? 0])
   }
-  async function refreshVideoQuote(projectId: string, generatorId: string) {
+  async function refreshVideoQuote(projectId: string, generatorId: string, force = false) {
     const key = videoQuoteKey(projectId, generatorId)
     if (!key) return
     const existing = videoQuoteStates.value[generatorId]
-    if (existing?.key === key && existing.status === 'ready') return
+    if (!force && existing?.key === key && existing.status === 'ready') return
     const pending = videoQuoteRequests.get(generatorId)
     if (pending) { await pending; return }
     const session = workspace.sessionVersion

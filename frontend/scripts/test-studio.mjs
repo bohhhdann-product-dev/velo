@@ -900,3 +900,17 @@ assert.equal(scenesProject.nodes.filter(node => node.type === 'reference').lengt
 console.log('PASS: ordered scenes, atomic undo, clear preserves cards, video continuation and image/frame rejection')
 const { execFileSync } = await import('node:child_process')
 execFileSync(process.execPath, ['scripts/test-hover-video.mjs'], { stdio: 'inherit' })
+
+const completeLook = filmSetupText({ moves: [], lighting: '', color: '', lens: 'natural', genre: 'fashion', era: '1990s', pace: 'calm', camera: 'phone', aperture: '2.8' }, 5)
+assert.match(completeLook, /Film: a fashion editorial/)
+assert.match(completeLook, /1990s/)
+assert.match(completeLook, /calm pace/)
+assert.match(completeLook, /Camera: a smartphone camera/)
+assert.match(completeLook, /35mm/)
+assert.match(completeLook, /f\/2.8/)
+console.log('PASS: film genre, period, pace, camera and aperture form readable prompt lines')
+
+const tooLongScenes = [1,2].map(index => ({ id: `long-clip-${index}`, name: 'Long clip', url: '/long.mp4', mediaType: 'video', durationS: 10, createdAt: 0 }))
+const beforeLongScene = JSON.stringify(scenesProject)
+assert.match(tags.setSceneReferences(scenesProject.id, scenesGen.id, tooLongScenes), /15 seconds/)
+assert.equal(JSON.stringify(scenesProject), beforeLongScene, 'overlong clip scenes do not add cards or wires')

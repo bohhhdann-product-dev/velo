@@ -1519,6 +1519,10 @@ clipPrice = 700
 await assert.rejects(clipStudio.generateFromNodeAsync('clip-project', 'generator'), /price changed/)
 assert.equal(clipSubmissions, 0, 'a changed quote after save requires another explicit Generate click')
 assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 700)
+clipPrice = 710
+await assert.rejects(clipStudio.generateFromNodeAsync('clip-project', 'generator'), /price changed/)
+assert.equal(clipSubmissions, 0, 'tariff changes are rechecked even without a draft edit')
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 710)
 const signedOutGate = deferred();quoteGate = signedOutGate
 clipBilling.wallet = { ...fundedWallet, discountPercent: 10 }
 const signedOutQuote = clipStudio.refreshVideoQuote('clip-project', 'generator')

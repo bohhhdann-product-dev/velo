@@ -75,8 +75,8 @@ async function submit() {
 .report-targets img, .report-targets :deep(.hover-video) { width:100%; height:100px; object-fit:cover; }
 .report-targets span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:7px; }
 .report-form label { display:grid; gap:6px; }
-.report-form textarea { padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--field-bg); color:var(--ink); resize:vertical; }
+.report-form textarea { padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--field-bg, var(--surface-2)); color:var(--ink); resize:vertical; }
 .report-form .report-error { color:var(--danger,#cf6b6b); }
-.report-submit { justify-self:end; padding:9px 16px; border-radius:12px; background:var(--accent); color:var(--accent-ink); }
+.report-submit { justify-self:end; padding:9px 16px; border-radius:12px; background:var(--accent); color:var(--accent-ink, #09200f); }
 .report-submit:disabled { opacity:.4; }
 </style>
