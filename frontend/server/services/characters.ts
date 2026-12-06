@@ -85,7 +85,8 @@ async function validatePhotos(db: Db, ownerId: string, document: CharacterDocume
   const ids = new Set([...Object.values(document.face.photos), ...Object.values(document.body.photos)].map((photo) => photo.assetId))
   for (const id of ids) {
     const asset = await ownedAsset(db, ownerId, id)
-    if (asset.kind !== 'upload') fail(400, 'invalid_photo', 'Choose an uploaded source photo')
+    if (asset.kind !== 'upload' || !['image/jpeg', 'image/png', 'image/webp'].includes(asset.mime_type))
+      fail(400, 'invalid_photo', 'Choose an uploaded JPG, PNG or WebP source photo')
   }
 }
 async function characterDto(db: Db, row: CharacterRow) {

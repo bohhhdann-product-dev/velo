@@ -176,6 +176,14 @@ test('private media and character lifecycle against PostgreSQL', {
       sheetAssetId: other.id, savedAt: Date.now(), characterVersionId: randomUUID() })
     await t.test('foreign photos and browser-owned approval/sheet fields cannot enter a draft', async () => {
       await assert.rejects(getCharacter('bob', character.id), { statusCode: 404 })
+      const videoPhotoId = randomUUID()
+      await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, width, height, source_key, sha256)
+        VALUES (${videoPhotoId}, 'alice', 'Video is not a face photo', 'upload', 'video/mp4', 10, 640, 480, ${`fixture/${videoPhotoId}`}, 'fixture')`
+      await assert.rejects(updateCharacter('alice', character.id, {
+        character: edit(videoPhotoId), expectedRevision: character.storageRevision, clientMutationId: randomUUID(),
+      }), { data: { code: 'invalid_photo' } }, 'An owned video upload cannot become a character face/body photo')
+      await db`DELETE FROM assets WHERE id = ${videoPhotoId}`
+
       await assert.rejects(updateCharacter('alice', character.id, {
         character: edit(other.id), expectedRevision: character.storageRevision, clientMutationId: randomUUID(),
       }), { statusCode: 404 })
