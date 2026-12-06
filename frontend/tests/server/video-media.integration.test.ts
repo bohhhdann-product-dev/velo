@@ -58,6 +58,11 @@ test('real MP4 preparation, replay and durable video-reference ownership', {
     assert.ok((await getStorage().get(asset!.source_key)).length > 0)
     assert.ok((await getStorage().get(asset!.preview_key)).length > 0)
     assert.equal((await db`SELECT count(*)::int AS count FROM assets`)[0]!.count, 1)
+    const voiceId = randomUUID()
+    await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, source_key, sha256)
+      VALUES (${voiceId}, 'video-a', 'Private voice', 'character_voice', 'audio/wav', 100, ${`media/${voiceId}/source.wav`}, 'fixture')`
+    await assert.rejects(createProject('video-a', parseProjectCreate({ ...input, clientMutationId: randomUUID(),
+      nodes: [{ ...node, assetId: voiceId, assetKind: 'image' }] })), { data: { code: 'invalid_reference' } })
   } finally {
     await closeDb(); process.env = env
     await admin`DROP SCHEMA ${admin(schema)} CASCADE`; await admin.end()

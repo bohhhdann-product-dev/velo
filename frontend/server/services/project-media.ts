@@ -28,7 +28,7 @@ async function checkReference(db: Db, ownerId: string, node: ReferenceLike, allo
     if (!asset) fail(404, 'not_found', 'Image not found')
   } else {
     const asset = await ownedAsset(db, ownerId, node.assetId)
-    if ((node.assetKind === 'video') !== (asset.mime_type === 'video/mp4')) fail(400, 'invalid_reference', 'The reference kind does not match its file.')
+    if (node.assetKind === 'video' ? asset.mime_type !== 'video/mp4' : !['image/png', 'image/jpeg', 'image/webp'].includes(asset.mime_type)) fail(400, 'invalid_reference', 'The reference kind does not match its file.')
   }
   if (node.assetKind === 'character') {
     if (!node.characterVersionId || !ASSET_ID.test(node.characterVersionId))

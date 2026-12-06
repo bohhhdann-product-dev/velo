@@ -99,14 +99,18 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       assetId = take.output_asset_id
     } else fail(400, 'invalid_reference', 'Choose an image reference or a finished result.')
     const asset = await ownedAsset(tx, ownerId, assetId)
+    if (!['image/png', 'image/jpeg', 'image/webp', 'video/mp4'].includes(asset.mime_type))
+      fail(400, 'invalid_reference', 'Choose a stored image or video reference.')
     const videoReference = asset.mime_type === 'video/mp4' && !edge.slot
     if (asset.mime_type === 'video/mp4' && edge.slot && (node.type !== 'take' || !asset.preview_key))
       fail(400, 'invalid_frame', 'Use a finished take with a saved frame, or choose an image.')
     let durationS: number | undefined
     if (videoReference) {
       if (draft.mode !== 'video' || voplicaModel || edge.slot) fail(400, 'unsupported_video_reference', 'Video references require a Seedance video generator and cannot be start/end images.')
-      const facts = await inspectVideoBytes(await getStorage().get(asset.source_key))
-      durationS = facts.durationMs / 1000
+      // Uploaded videos were decoded and validated before storage; trust only that
+      // server-owned metadata. Legacy/generated outputs still need inspection.
+      durationS = asset.kind === 'upload' && asset.duration_ms ? asset.duration_ms / 1000
+        : (await inspectVideoBytes(await getStorage().get(asset.source_key))).durationMs / 1000
       if (durationS < 2 || durationS > 15) fail(400, 'invalid_video_duration', 'Use reference videos between 2 and 15 seconds.')
       if (!allowDisabled && videoReferenceReadiness()) fail(503, 'video_reference_unavailable', videoReferenceReadiness()!)
     }
@@ -142,7 +146,7 @@ export async function quoteSavedGeneration(ownerId: string, projectId: string, i
     const generator = row.board.nodes.find(node => node.id === parsed.data.generatorId && node.type === 'generator') as GeneratorNode | undefined
     if (!generator) fail(404, 'not_found', 'Generator not found')
     await validateProjectReferences(tx, ownerId, row.board.nodes)
-    const manifest = await manifestFor(tx, ownerId, row.board, generator, true)
+    const manifest = await pinCharacterVoices(tx, ownerId, await manifestFor(tx, ownerId, row.board, generator, true))
     const quote = quoteManifest(manifest, (await getAccountPolicy(tx, ownerId)).discountPercent)
     if (!quote) fail(503, 'pricing_unavailable', 'Verified pricing is not available for this model yet.')
     return { quote, revision: row.revision }

@@ -142,7 +142,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
     if (claim.status === 'queued') {
       await assertGenerationPolicy(getDb(), claim.owner_id, claim.manifest.draft.modelId)
       let references = await referenceData(claim)
-      const audioReferences = await signedAudioReferenceUrls(claim.owner_id, claim.manifest.voiceReferences ?? [])
+      const audioReferences = claim.manifest.provider === 'voplica' ? [] : await signedAudioReferenceUrls(claim.owner_id, claim.manifest.voiceReferences ?? [])
       if (provider.prepare) {
         if (Date.now() - new Date(claim.preparation_started_at!).getTime() > 3600_000)
           throw new ProviderFailure('rejected', 'reference_preparation_expired')

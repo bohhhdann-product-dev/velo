@@ -63,3 +63,15 @@ export async function reportReference(ownerId: string, generationId: string, tak
     return { id, status: 'open' as const }
   })
 }
+
+/** The HTTP caller requires the administrator role before invoking this operation. */
+export async function resolveReferenceReport(id: string) {
+  if (!ASSET_ID.test(id)) fail(404, 'not_found', 'Report not found.')
+  return getDb().begin(async tx => {
+    const [row] = await tx`SELECT owner_id FROM studio_reference_reports WHERE id = ${id}`
+    if (!row) fail(404, 'not_found', 'Report not found.')
+    await lockOwner(tx, row.owner_id)
+    const [report] = await tx`UPDATE studio_reference_reports SET status = 'resolved', updated_at = now() WHERE id = ${id} RETURNING id, status`
+    return report!
+  })
+}
