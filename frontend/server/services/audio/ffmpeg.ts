@@ -7,7 +7,7 @@ import { fail } from '../media'
 
 const require = createRequire(import.meta.url)
 const bundledFfmpeg = require('ffmpeg-static') as string | null
-const bundledFfprobe = (require('ffprobe-static') as { path: string }).path
+const bundledFfprobe = (require('@ffprobe-installer/ffprobe') as { path: string }).path
 const MAX_LOG = 64 * 1024
 let active = 0
 /** Bounded, shell-free local conversion; inputs cannot open network URLs or playlists. */
