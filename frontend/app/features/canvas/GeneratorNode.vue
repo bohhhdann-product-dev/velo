@@ -50,6 +50,12 @@ const emit = defineEmits<{
 const studio = useStudioStore()
 const billing = useBillingStore()
 const capabilities = computed(() => capabilitiesForModel(studio.generationCapabilities, props.node.draft))
+let quoteTimer: ReturnType<typeof setTimeout> | undefined
+watch(() => studio.videoQuoteKey(props.projectId, props.node.id), key => {
+  clearTimeout(quoteTimer)
+  if (key) quoteTimer = setTimeout(() => { void studio.refreshVideoQuote(props.projectId, props.node.id) }, 200)
+}, { immediate: true })
+onBeforeUnmount(() => clearTimeout(quoteTimer))
 const submission = computed(() => studio.generationSubmissions[props.node.id])
 async function reloadCanvas() {
   try { await studio.reloadProject(props.projectId) }
@@ -90,7 +96,7 @@ const modelOptions = computed(() => {
     const normalized = studio.live ? normalizeModelDraft(candidate, studio.generationCapabilities) : {
       ...candidate, durationS: Math.min(candidate.durationS, videoModel(candidate).maxDuration),
     }
-    const modelQuote = option.value === props.node.draft.modelId ? quote.value : quoteGeneration(
+    const modelQuote = option.value === props.node.draft.modelId ? quote.value : studio.live && studio.hasVideoReferences(props.projectId, props.node.id) ? null : quoteGeneration(
       normalized, props.node.draft.mode === 'video' ? inputState.value.count : studio.project(props.projectId)?.edges.filter(edge => edge.to === props.node.id).length ?? 0, studio.live ? billing.wallet?.discountPercent ?? 0 : 0,
     )
     // Settings/discount/reference costs use the same quote function as admission.
@@ -259,6 +265,10 @@ const blocked = computed(() => {
     <SceneReferences v-if="node.draft.mode === 'video'" :node="node" :project-id="projectId" />
     <FilmSetup v-if="node.draft.mode === 'video'" :prompt="promptText" :duration="node.draft.trial ? 4 : node.draft.durationS"
       @apply="promptText = $event; commitPrompt()" />
+    <button v-if="studio.live && studio.videoQuoteStates[node.id]?.status === 'error' && studio.hasVideoReferences(projectId, node.id)"
+      type="button" class="mx-[18px] mb-3 text-xs text-ink-2 underline" @pointerdown.stop @click="studio.refreshVideoQuote(projectId, node.id)">
+      {{ locale === 'uk' ? 'Перевірити ціну ще раз' : 'Check price again' }}
+    </button>
     <PromptEditor
       v-model="promptText"
       :project-id="projectId"

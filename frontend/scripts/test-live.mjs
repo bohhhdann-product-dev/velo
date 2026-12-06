@@ -1463,3 +1463,67 @@ assert.equal(isolatedStudio.saveStates.p.status, 'saved', 'replaced object no lo
 isolatedStudio.resetPrivate()
 isolatedStudio.$dispose()
 console.log('PASS: per-project persistence isolation, synchronous drag flush and reload subscription replacement')
+
+// Clip input prices come from the owner-validated server quote, never an image-input estimate.
+setActivePinia(createPinia())
+const clipOwner = useWorkspaceStore(), clipStudio = useStudioStore(), clipBilling = useBillingStore()
+clipOwner.live = true
+clipBilling.wallet = structuredClone(fundedWallet)
+const clipProject = { ...structuredClone(jobProject), id: 'clip-project', nodes: [
+  { ...structuredClone(jobProject.nodes[0]), draft: { ...defaultDraft(), mode: 'video', modelId: 'seedance-2-5', prompt: 'A forest', count: 1 } },
+  { id: 'clip-ref', type: 'reference', assetId: 'clip-asset', assetKind: 'video', durationS: 5, name: 'Forest', url: '/owned.mp4', x: 0, y: 0 },
+], edges: [{ id: 'clip-edge', from: 'clip-ref', to: 'generator' }] }
+clipStudio.hydrateLive([clipProject], [], [], { ...GENERATION_UNCONFIGURED, enabled: true, reason: null })
+let clipPrice = 420, clipQuoteCalls = 0, clipWrites = 0
+let quoteGate = null
+const serverQuote = () => ({ version: 'verified-video-rate', totalTokens: clipPrice, perTakeTokens: clipPrice,
+  providerCostUsd: .24, retailUsd: clipPrice / 1000, referenceSurchargeTokens: 0, estimated: true })
+clipOwner.request = async (path, options) => {
+  if (path === '/api/generations') return { generations: [] }
+  if (path === '/api/billing') return fundedWallet
+  if (path.endsWith('/generation-quote')) {
+    clipQuoteCalls++
+    const revision = options.body.expectedRevision, quote = serverQuote()
+    if (quoteGate) { const gate = quoteGate; quoteGate = null; await gate.promise }
+    return { revision, quote }
+  }
+  assert.equal(path, '/api/projects/clip-project')
+  clipWrites++
+  return { project: { ...clipProject, ...options.body, revision: options.body.expectedRevision + 1 } }
+}
+assert.equal(clipStudio.generationQuote('clip-project', 'generator'), null, 'unquoted clips never show cheaper image-only price')
+const firstQuoteGate = deferred();quoteGate = firstQuoteGate
+const quotePending = clipStudio.refreshVideoQuote('clip-project', 'generator')
+await Promise.resolve();await Promise.resolve()
+assert.equal(clipStudio.videoQuoteStates.generator.status, 'loading')
+assert.equal(clipStudio.generationQuote('clip-project', 'generator'), null)
+firstQuoteGate.resolve();await quotePending
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 420)
+await clipStudio.refreshVideoQuote('clip-project', 'generator')
+assert.equal(clipQuoteCalls, 1, 'unchanged saved settings reuse the authoritative quote')
+const staleQuoteGate = deferred();quoteGate = staleQuoteGate
+clipBilling.wallet = { ...fundedWallet, discountPercent: 5 }
+const staleQuote = clipStudio.refreshVideoQuote('clip-project', 'generator')
+await Promise.resolve();await Promise.resolve()
+clipPrice = 560
+clipStudio.updateDraft('clip-project', 'generator', { durationS: 9 })
+assert.equal(clipStudio.generationQuote('clip-project', 'generator'), null, 'changing settings invalidates the price immediately')
+staleQuoteGate.resolve();await staleQuote
+for(let attempt = 0; attempt < 100 && !clipStudio.generationQuote('clip-project', 'generator');attempt++) await Promise.resolve()
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 560, 'late quote never replaces changed settings; refresh uses saved revision')
+assert.ok(clipWrites > 0, 'quote flushes current canvas before admission')
+let clipSubmissions = 0
+clipOwner.mutate = async () => { clipSubmissions++; throw new Error('Should not submit changed price') }
+clipStudio.moveNode('clip-project', 'generator', 60, 80)
+clipPrice = 700
+await assert.rejects(clipStudio.generateFromNodeAsync('clip-project', 'generator'), /price changed/)
+assert.equal(clipSubmissions, 0, 'a changed quote after save requires another explicit Generate click')
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 700)
+const signedOutGate = deferred();quoteGate = signedOutGate
+clipBilling.wallet = { ...fundedWallet, discountPercent: 10 }
+const signedOutQuote = clipStudio.refreshVideoQuote('clip-project', 'generator')
+await Promise.resolve();await Promise.resolve()
+clipOwner.disconnect();clipStudio.resetPrivate();signedOutGate.resolve();await signedOutQuote
+assert.deepEqual(clipStudio.videoQuoteStates, {}, 'late quote cannot restore another account’s prices')
+clipStudio.$dispose()
+console.log('PASS: authoritative clip quotes, pending/invalidation/cache, stale responses, save revision, changed-price confirmation and account isolation')

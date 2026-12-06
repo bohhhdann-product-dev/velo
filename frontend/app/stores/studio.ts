@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { useBillingStore } from '~/stores/billing'
-import { quoteGeneration } from '~/entities/studio/pricing'
+import { quoteGeneration, type GenerationQuote } from '~/entities/studio/pricing'
 import { useProjectPersistence } from '~/shared/persistence/useProjectPersistence'
 import { projectPayload } from '~/shared/persistence/projectPayload'
 import { ApiError, requiresReload } from '~/shared/api/workspace'
@@ -101,6 +101,8 @@ export const useStudioStore = defineStore('studio', () => {
   }
   const generationSubmissions = ref<Record<string, { status: 'submitting' | 'unconfirmed' | 'error' | 'expired'; message?: string }>>({})
   const generationPollError = ref('')
+  const videoQuoteStates = ref<Record<string, { key: string; status: 'loading' | 'ready' | 'error'; quote: GenerationQuote | null; error?: string }>>({})
+  const videoQuoteRequests = new Map<string, Promise<void>>()
   const favoritePending = ref<Record<string, boolean>>({})
   let generationTimer: ReturnType<typeof setTimeout> | undefined
   const simulationTimers = new Set<ReturnType<typeof setTimeout>>()
@@ -120,6 +122,8 @@ export const useStudioStore = defineStore('studio', () => {
     generations.value = jobs
     generationCapabilities.value = { ...capabilities }
     generationSubmissions.value = {}
+    videoQuoteStates.value = {}
+    videoQuoteRequests.clear()
     persistence.start()
     scheduleGenerationPoll()
   }
@@ -133,6 +137,8 @@ export const useStudioStore = defineStore('studio', () => {
     history.value = {}
     credits.value = workspace.live ? 0 : DEMO_TOKENS
     generationSubmissions.value = {}
+    videoQuoteStates.value = {}
+    videoQuoteRequests.clear()
     favoritePending.value = {}
     generationCapabilities.value = { ...GENERATION_UNCONFIGURED }
   }
@@ -215,7 +221,7 @@ export const useStudioStore = defineStore('studio', () => {
     const referenceError = promptReferenceError(projectId, generatorId, draft.prompt)
     if (referenceError) return referenceError
     const quote = generationQuote(projectId, generatorId)
-    if (!quote) return 'Pricing is being confirmed for this model.'
+    if (!quote) return videoQuoteStates.value[generatorId]?.error ?? 'Pricing is being confirmed for this model.'
     if (!billing.wallet || billing.error) return 'Your token balance is unavailable. Open Tokens to refresh it.'
     if (quote.totalTokens > tokens.value) return 'Not enough tokens for this generation.'
     return ''
@@ -226,6 +232,7 @@ export const useStudioStore = defineStore('studio', () => {
     const key = `generation:${projectId}:${generatorId}`
     if (generationSubmissions.value[generatorId]?.status === 'submitting') return
     const replay = workspace.hasPendingMutation(key)
+    const acceptedQuote = generationQuote(projectId, generatorId)
     if (!replay) {
       const blocked = generationBlocked(projectId, generatorId)
       if (blocked) throw new Error(blocked)
@@ -235,6 +242,14 @@ export const useStudioStore = defineStore('studio', () => {
     try {
       if (!replay) await persistence.flush(projectId)
       workspace.assertSession(session)
+      if (!replay && hasVideoReferences(projectId, generatorId)) {
+        await refreshVideoQuote(projectId, generatorId)
+        workspace.assertSession(session)
+        const currentQuote = generationQuote(projectId, generatorId)
+        if (!currentQuote) throw new Error(videoQuoteStates.value[generatorId]?.error ?? 'Wait for the video reference price before generating.')
+        if (acceptedQuote?.totalTokens !== currentQuote.totalTokens || acceptedQuote?.version !== currentQuote.version)
+          throw new Error('The generation price changed. Review the new price and try again.')
+      }
       persistence.hold(projectId)
       held = true
       const quote = generationQuote(projectId, generatorId)
@@ -1215,9 +1230,70 @@ export const useStudioStore = defineStore('studio', () => {
         return media ? [{ ...media, edgeId: e.id }] : []
       })
   }
+  function hasVideoReferences(projectId: string, generatorId: string) {
+    const target = project(projectId)
+    return Boolean(target?.edges.some(edge => edge.to === generatorId && target.nodes.some(node => node.id === edge.from && node.type === 'reference' && node.assetKind === 'video')))
+  }
+  function videoQuoteKey(projectId: string, generatorId: string, includeRevision = true): string | null {
+    const target = project(projectId)
+    const node = target?.nodes.find((item): item is GeneratorNode => item.id === generatorId && item.type === 'generator')
+    if (!workspace.live || !target || !node || !hasVideoReferences(projectId, generatorId)) return null
+    return JSON.stringify([workspace.sessionVersion, projectId, generatorId, includeRevision ? target.revision : null, node.draft,
+      target.edges.filter(edge => edge.to === generatorId).map(edge => {
+        const source = target.nodes.find(item => item.id === edge.from)
+        return [edge, source?.type === 'reference' ? [source.assetId, source.assetKind, source.characterVersionId] : source?.type === 'take' ? [source.takeId, source.generationId, source.takes] : null]
+      }), billing.wallet?.discountPercent ?? 0])
+  }
+  async function refreshVideoQuote(projectId: string, generatorId: string) {
+    const key = videoQuoteKey(projectId, generatorId)
+    if (!key) return
+    const existing = videoQuoteStates.value[generatorId]
+    if (existing?.key === key && existing.status === 'ready') return
+    const pending = videoQuoteRequests.get(generatorId)
+    if (pending) { await pending; return }
+    const session = workspace.sessionVersion
+    let requestedKey = key
+    videoQuoteStates.value[generatorId] = { key, status: 'loading', quote: null }
+    const request: Promise<void> = Promise.resolve().then(async () => {
+      try {
+        let inputsBeforeSave: string | null
+        do {
+          inputsBeforeSave = videoQuoteKey(projectId, generatorId, false)
+          await persistence.flush(projectId)
+          workspace.assertSession(session)
+        } while (inputsBeforeSave !== videoQuoteKey(projectId, generatorId, false))
+        const savedKey = videoQuoteKey(projectId, generatorId)
+        if (!savedKey) return
+        requestedKey = savedKey
+        videoQuoteStates.value[generatorId] = { key: savedKey, status: 'loading', quote: null }
+        const revision = project(projectId)?.revision
+        const result = await workspace.request<{ quote: GenerationQuote; revision: number }>(`/api/projects/${projectId}/generation-quote`, {
+          method: 'POST', body: { generatorId, expectedRevision: revision },
+        })
+        workspace.assertSession(session)
+        if (videoQuoteKey(projectId, generatorId) !== savedKey) return
+        if (result.revision !== revision) throw new Error('The saved canvas changed. Check the price again.')
+        videoQuoteStates.value[generatorId] = { key: savedKey, status: 'ready', quote: result.quote }
+      } catch (cause) {
+        if (workspace.sessionVersion !== session || videoQuoteKey(projectId, generatorId) !== requestedKey) return
+        videoQuoteStates.value[generatorId] = { key: requestedKey, status: 'error', quote: null,
+          error: cause instanceof Error ? cause.message : 'Could not confirm the video reference price.' }
+      } finally {
+        if (videoQuoteRequests.get(generatorId) === request) videoQuoteRequests.delete(generatorId)
+        const current = videoQuoteKey(projectId, generatorId)
+        if (workspace.sessionVersion === session && current && current !== requestedKey) void refreshVideoQuote(projectId, generatorId)
+      }
+    })
+    videoQuoteRequests.set(generatorId, request)
+    await request
+  }
   function generationQuote(projectId: string, generatorId: string) {
     const target = project(projectId)
     const node = target?.nodes.find((item): item is GeneratorNode => item.id === generatorId && item.type === 'generator')
+    if (workspace.live && hasVideoReferences(projectId, generatorId)) {
+      const cached = videoQuoteStates.value[generatorId]
+      return cached?.status === 'ready' && cached.key === videoQuoteKey(projectId, generatorId) ? cached.quote : null
+    }
     return node ? quoteGeneration(node.draft, node.draft.mode === 'video' ? generatorInputState(projectId, generatorId).count : target!.edges.filter((edge) => edge.to === generatorId).length,
       workspace.live ? billing.wallet?.discountPercent ?? 0 : 0) : null
   }
@@ -1597,6 +1673,10 @@ export const useStudioStore = defineStore('studio', () => {
     setSceneReferences,
     connectedReferences,
     generationQuote,
+    hasVideoReferences,
+    videoQuoteKey,
+    videoQuoteStates,
+    refreshVideoQuote,
     generatorInputState,
     tokens,
     generateFromNode,

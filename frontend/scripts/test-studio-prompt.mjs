@@ -41,7 +41,7 @@ registerHooks({
     }
     const { descriptor } = parse(readFileSync(fileURLToPath(url), 'utf8'), { filename: fileURLToPath(url) })
     const script = compileScript(descriptor, { id: url, inlineTemplate: true })
-    const autoImports = `import { shallowRef, ref, computed, watch, nextTick, useTemplateRef, useId } from 'vue';\n`
+    const autoImports = `import { shallowRef, ref, computed, watch, nextTick, useTemplateRef, useId, onBeforeUnmount } from 'vue';\n`
     return { format: 'module', shortCircuit: true, source: ts.transpileModule(autoImports + script.content, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     }).outputText }

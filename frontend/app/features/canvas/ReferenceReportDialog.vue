@@ -16,7 +16,7 @@ const busy = shallowRef(false)
 const error = shallowRef('')
 const sent = shallowRef(false)
 const path = computed(() => `/api/generations/${encodeURIComponent(props.generationId)}/takes/${encodeURIComponent(props.takeId)}/reports`)
-watch(() => [props.open, props.takeId] as const, async ([open], _old, cleanup) => {
+watch(() => [props.open, props.takeId, workspace.sessionVersion] as const, async ([open], _old, cleanup) => {
   let current = true
   cleanup(() => { current = false })
   if (!open) return
