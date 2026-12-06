@@ -1,3 +1,4 @@
+import { runAudioWorkerOnce } from '../server/services/audio/worker'
 import { runGenerationWorkerOnce } from '../server/services/generation/worker'
 import { generationConfig } from '../server/services/generation/config'
 import { voplicaConfig } from '../server/services/generation/voplica-config'
@@ -10,7 +11,7 @@ try {
   if (args.some(arg => arg !== '--once') || args.length > 1) throw new Error('Invalid arguments')
   if (!generationConfig().modelArkConfigured && !voplicaConfig().configured) throw new Error('No provider is configured')
   do {
-    const worked = await runGenerationWorkerOnce()
+    const worked = await runAudioWorkerOnce() || await runGenerationWorkerOnce()
     if (args.includes('--once')) break
     if (!worked) await new Promise(resolve => setTimeout(resolve, 1000))
   } while (!stopping)

@@ -17,7 +17,7 @@ export interface MediaStorage {
 }
 
 // Neither a filename, user ID nor a URL is ever accepted as a storage path.
-const KEY = /^media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(source\.(webp|png|jpg|mp4)|preview\.(webp|png|jpg))$/
+const KEY = /^media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(source\.(webp|png|jpg|mp4|wav)|preview\.(webp|png|jpg))$/
 function assertKey(key: string) {
   if (!KEY.test(key)) throw new Error('Invalid private media key')
 }
