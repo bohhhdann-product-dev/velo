@@ -80,7 +80,13 @@ export async function uploadReferenceVideo(ownerId: string, bytes: Buffer, mime:
   } catch (error) { await rollbackFiles(ownerId, written); throw error }
 }
 
+let activeUploads = 0
 export async function receiveVideoUpload(ownerId: string, event: H3Event) {
+  if (activeUploads >= 2) fail(429, 'media_busy', 'Video uploads are busy. Try again shortly.')
+  activeUploads++
+  try { return await readAndStoreVideo(ownerId, event) } finally { activeUploads-- }
+}
+async function readAndStoreVideo(ownerId: string, event: H3Event) {
   const contentType = getHeader(event, 'content-type') ?? ''
   if (!/^multipart\/form-data\s*;/i.test(contentType)) fail(415, 'invalid_upload', 'Use multipart form data with one file.')
   const limit = MAX_VIDEO_UPLOAD + 64 * 1024
