@@ -65,6 +65,13 @@ async function start() {
   } catch (cause) {
     if (version !== epoch) return
     if (isDefinitiveRejection(cause)) pending.value = null
+    if ((cause as { code?: string })?.code === 'price_changed') {
+      // Invalidate the old quote before refresh; a failed GET must not re-enable stale pricing.
+      if (state.value) state.value = { ...state.value, quote: null }
+      error.value = copy('The price changed. Review the new price before starting.', 'Ціна змінилася. Перевірте нову ціну перед запуском.')
+      await refresh()
+      return
+    }
     error.value = cause instanceof Error ? cause.message : copy('Could not start audio improvement.', 'Не вдалося запустити покращення звуку.')
   } finally { if (version === epoch) busy.value = false }
 }

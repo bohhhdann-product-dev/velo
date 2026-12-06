@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,15 +7,27 @@ import { join } from 'node:path'
 import { fail } from '../media'
 
 const require = createRequire(import.meta.url)
-const bundledFfmpeg = require('ffmpeg-static') as string | null
-const bundledFfprobe = (require('@ffprobe-installer/ffprobe') as { path: string }).path
+/** Resolve only when used: output-only deployments may intentionally supply native tools through PATH. */
+export function mediaToolPath(tool: 'ffmpeg' | 'ffprobe', load: (name: string) => unknown = require): string {
+  const override = process.env[tool === 'ffmpeg' ? 'VELA_FFMPEG_PATH' : 'VELA_FFPROBE_PATH']
+  if (override) return override
+  try {
+    const loaded = load(tool === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe')
+    const bundled = tool === 'ffmpeg' ? loaded : (loaded as { path?: unknown } | null)?.path
+    if (typeof bundled === 'string' && bundled && existsSync(bundled)) return bundled
+  } catch { /* Native packages are optional in a standalone server artifact. */ }
+  return tool
+}
 const MAX_LOG = 64 * 1024
 let active = 0
 /** Bounded, shell-free local conversion; inputs cannot open network URLs or playlists. */
 export function runMediaTool(tool: 'ffmpeg' | 'ffprobe', args: string[], timeoutMs = 30_000): Promise<string> {
   return new Promise((resolve, reject) => {
-    const path = process.env[tool === 'ffmpeg' ? 'VELA_FFMPEG_PATH' : 'VELA_FFPROBE_PATH'] || (tool === 'ffmpeg' ? bundledFfmpeg : bundledFfprobe) || tool
-    const child = spawn(path, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    const path = mediaToolPath(tool)
+    const child = (() => {
+      try { return spawn(path, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }) }
+      catch { throw new Error('audio_tools_unavailable') }
+    })()
     let stdout = '', bytes = 0, settled = false
     const finish = (error?: Error) => {
       if (settled) return

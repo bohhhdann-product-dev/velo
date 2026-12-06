@@ -58,6 +58,30 @@ try{
  view.workspace.request=async(path,options)=>{if(options?.method==='POST'){assert.deepEqual(options.body,first,'Unknown-outcome retry keeps exact payload and ID');return {fixId:'accepted'}}return {...base,fixes:[{id:'accepted',status:'done',url:'/new.mp4',priceTokens:105}]}}
  await view.button().props.onClick();await settle();assert.ok(text(view.root).includes('Версії звуку'));view.close()
  const late=deferred();const changed=mount(()=>late.promise);await settle();changed.workspace.disconnect();await settle();late.resolve({...base,activeAssetId:'private-other-session'});await settle();assert.doesNotMatch(text(changed.root),/105 токенів/,'A previous session response cannot populate the dialog');changed.close()
+ const repricedPosts=[];let priceReads=0
+ const repriced=mount(async(path,options)=>{
+  if(options?.method==='POST'){
+   repricedPosts.push(options.body)
+   if(repricedPosts.length===1)throw Object.assign(new Error('Price changed'),{status:409,code:'price_changed'})
+   return {fixId:'new-price'}
+  }
+  priceReads++;return {...base,script:'Server prefill must not replace edits',quote:priceReads===1?base.quote:{totalTokens:210,version:'v2'}}
+ })
+ await settle();const editedField=all(repriced.root).find(e=>e.type==='textarea');editedField.value='Keep this edited dialogue.';editedField.props['onUpdate:modelValue'](editedField.value)
+ await repriced.button().props.onClick();await settle()
+ assert.equal(repricedPosts.length,1,'A refreshed quote must not automatically submit a paid request')
+ assert.match(text(repriced.button()),/210 токенів/)
+ await repriced.button().props.onClick();await settle()
+ assert.equal(repricedPosts.length,2);assert.equal(repricedPosts[1].expectedPriceTokens,210);assert.equal(repricedPosts[1].pricingVersion,'v2')
+ assert.equal(repricedPosts[1].script,'Keep this edited dialogue.');assert.notEqual(repricedPosts[1].requestId,repricedPosts[0].requestId)
+ repriced.close()
+ let unavailablePriceReads=0
+ const unavailablePrice=mount(async(_path,options)=>{
+  if(options?.method==='POST')throw Object.assign(new Error('Price changed'),{status:409,code:'price_changed'})
+  if(unavailablePriceReads++)throw new Error('Quote connection lost')
+  return structuredClone(base)
+ })
+ await settle();await unavailablePrice.button().props.onClick();await settle();assert.equal(unavailablePrice.button().props.disabled,true,'A failed refresh must not re-enable the old quote');unavailablePrice.close()
  const paused=mount(async()=>({...base,enabled:false,reason:'audio_delivery_unavailable'}));await settle();assert.equal(paused.button().props.disabled,true);assert.match(text(paused.root),/приватного сховища відео/);paused.close()
 }finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument}
-console.log('PASS: audio dialog quotes, singleflight, exact unknown-outcome retry, session isolation and unavailable delivery')
+console.log('PASS: audio dialog quotes, singleflight, exact retry, refreshed quote without auto-submit, session isolation and unavailable delivery')

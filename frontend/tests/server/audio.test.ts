@@ -3,8 +3,24 @@ import test from 'node:test'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { audioConfig, quoteAudio, soundtrackRequest, seedAudioProvider, audioScriptPrefill, validateAudioScript, SEED_AUDIO_MODEL } from '../../server/services/audio/provider'
-import { runMediaTool, withMediaFiles, normalizeVoice, replaceSoundtrack, probeMedia, audioDemuxer } from '../../server/services/audio/ffmpeg'
+import { mediaToolPath, mediaToolsAvailable, runMediaTool, withMediaFiles, normalizeVoice, replaceSoundtrack, probeMedia, audioDemuxer } from '../../server/services/audio/ffmpeg'
 const validOutput = 'https://ark-content-generation-v2-ap-southeast-1.tos-ap-southeast-1.volces.com/audio.wav'
+
+test('native tools resolve lazily with explicit paths first and missing packages do not crash readiness', async () => {
+  const previous = process.env.VELA_FFMPEG_PATH
+  try {
+    delete process.env.VELA_FFMPEG_PATH
+    assert.equal(mediaToolPath('ffmpeg', () => { throw Object.assign(new Error('missing'), { code: 'MODULE_NOT_FOUND' }) }), 'ffmpeg')
+    assert.equal(mediaToolPath('ffmpeg', () => '/missing/bundled/ffmpeg'), 'ffmpeg')
+    process.env.VELA_FFMPEG_PATH = '/missing/explicit/vela-ffmpeg'
+    assert.equal(mediaToolPath('ffmpeg', () => { assert.fail('An explicit path must not load a package') }), '/missing/explicit/vela-ffmpeg')
+    await assert.rejects(runMediaTool('ffmpeg', ['-version']), { message: 'audio_tools_unavailable' })
+    assert.equal(await mediaToolsAvailable(), false)
+  } finally {
+    if (previous === undefined) delete process.env.VELA_FFMPEG_PATH
+    else process.env.VELA_FFMPEG_PATH = previous
+  }
+})
 
 test('audio quote uses the published video-reference rate, 75% markup and whole wallet tokens', () => {
   assert.equal(quoteAudio(6000).totalTokens, 158)

@@ -26,7 +26,7 @@ The script prefill is deterministic and preserves the original prompt. It does n
 ## Configuration and operation
 
 1. Apply migrations, including `020_studio_audio.sql`.
-2. Install dependencies with pnpm. The allowlisted install scripts fetch FFmpeg and set executable permission for the matching ffprobe package. Executable overrides are `VELA_FFMPEG_PATH` and `VELA_FFPROBE_PATH`; use these if a deployment packager does not ship native binaries.
+2. For local development, install dependencies with pnpm. The allowlisted install scripts fetch FFmpeg and set executable permission for the matching ffprobe package. A standalone Nuxt `.output` artifact does **not** include these native packages: install FFmpeg and ffprobe in the runtime image and expose them through `PATH`, or configure absolute `VELA_FFMPEG_PATH` and `VELA_FFPROBE_PATH` values. Resolution is lazy and checks explicit paths first, available local packages second, then PATH. Missing native tools disable audio readiness cleanly; they do not prevent unrelated API routes or the server from loading. Before enabling audio in deployment, verify both executables run under the application user.
 3. Configure private S3 storage and the existing ModelArk key/model access. Local storage continues to support voice upload/playback, but cannot expose a localhost video to ModelArk. No public bucket or user-supplied source URL is accepted.
 4. Enable `VELA_GENERATION_ENABLED=true` and `VELA_AUDIO_ENABLED=true` explicitly. Audio is disabled by default. No credentials or flags are enabled by this change.
 5. Run the existing `pnpm generation:worker` process. It also claims audio jobs.
