@@ -15,6 +15,8 @@ export interface CharacterPhotos {
 export interface Character {
   published?: PublishedCharacter | null
   publishedVersionId?: string | null
+  sheetModel?: string | null
+  sheetSourceTakeId?: string | null
   storageRevision?: number
   sheetAssetId?: string | null
   characterVersionId?: string | null
@@ -54,6 +56,8 @@ export function characterPhotos(character: Character, stage: PhotoStage) {
 }
 
 export interface CharacterOutput {
+  modelId?: string
+  canApplyAsSheet?: boolean
   id: string
   generationId: string
   projectId: string
@@ -64,7 +68,7 @@ export interface CharacterOutput {
   createdAt: number
 }
 
-export type PublishedCharacter = Pick<Character, 'name' | 'handle' | 'face' | 'body' | 'sheetAssetId' | 'characterVersionId' | 'sheetUrl' | 'savedAt' | 'revision'>
+export type PublishedCharacter = Pick<Character, 'name' | 'handle' | 'face' | 'body' | 'sheetAssetId' | 'characterVersionId' | 'sheetUrl' | 'savedAt' | 'revision' | 'sheetModel' | 'sheetSourceTakeId'>
 
 export function publishedCharacter(character: Character): Character | null {
   if (character.savedAt && character.sheetUrl) return character

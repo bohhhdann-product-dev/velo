@@ -5,10 +5,10 @@ import { assetUrl, fail } from './media'
 /** Read immutable generation pins, including earlier published character versions. */
 export async function listCharacterOutputs(ownerId: string, characterId: string): Promise<CharacterOutput[]> {
   const db = getDb()
-  const [character] = await db`SELECT id FROM characters WHERE id = ${characterId} AND owner_id = ${ownerId} AND deleted_at IS NULL`
+  const [character] = await db`SELECT id, document FROM characters WHERE id = ${characterId} AND owner_id = ${ownerId} AND deleted_at IS NULL`
   if (!character) fail(404, 'not_found', 'Character not found')
   const rows = await db`SELECT t.id, g.id AS generation_id, g.project_id, p.title AS project_title,
-      g.draft, g.created_at, a.id AS asset_id, a.preview_key
+      g.draft, g.manifest, g.created_at, a.id AS asset_id, a.preview_key
     FROM generation_takes t JOIN generations g ON g.id = t.generation_id
       JOIN projects p ON p.id = g.project_id AND p.owner_id = g.owner_id
       JOIN assets a ON a.id = t.output_asset_id AND a.owner_id = g.owner_id
@@ -22,7 +22,10 @@ export async function listCharacterOutputs(ownerId: string, characterId: string)
   return rows.map(row => ({
     id: row.id as string, generationId: row.generation_id as string,
     projectId: row.project_id as string, projectTitle: row.project_title as string,
-    mode: row.draft.mode, aspect: row.draft.aspect,
+    mode: row.draft.mode, aspect: row.draft.aspect, modelId: row.draft.modelId,
+    canApplyAsSheet: row.draft.mode === 'image' && Boolean(character.document.savedAt)
+      && row.manifest.references.some((reference: { characterVersionId?: string }) => reference.characterVersionId === character.document.characterVersionId)
+      && character.document.sheetAssetId !== row.asset_id,
     previewUrl: row.preview_key ? assetUrl(row.asset_id) : row.draft.mode === 'image' ? assetUrl(row.asset_id, 'source') : null,
     createdAt: new Date(row.created_at).getTime(),
   }))

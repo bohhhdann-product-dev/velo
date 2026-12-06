@@ -25,7 +25,7 @@ export const useCharactersStore = defineStore('characters', () => {
   const recoveryCopies = new Map<string, string>()
   const pendingActions = new Map<
     string,
-    { operation: 'approve' | 'sheet' | 'publish' | 'discard'; stage?: PhotoStage; sent: string }
+    { operation: 'approve' | 'sheet' | 'publish' | 'discard' | 'apply-sheet'; stage?: PhotoStage; takeId?: string; sent: string }
   >()
   let queue:
     | ReturnType<typeof createSaveQueue<ReturnType<typeof characterPayload>, Character>>
@@ -148,13 +148,14 @@ export const useCharactersStore = defineStore('characters', () => {
   }
   async function action(
     id: string,
-    operation: 'approve' | 'sheet' | 'publish' | 'discard',
+    operation: 'approve' | 'sheet' | 'publish' | 'discard' | 'apply-sheet',
     stage?: PhotoStage,
+    takeId?: string,
   ) {
     const session = workspace.sessionVersion
     if (busy.value[id]) throw new Error('Please wait for the current action.')
     const prior = pendingActions.get(id)
-    if (prior && (prior.operation !== operation || prior.stage !== stage))
+    if (prior && (prior.operation !== operation || prior.stage !== stage || prior.takeId !== takeId))
       throw new Error('Retry the previous action before continuing.')
     busy.value[id] = true
     const key = `character:action:${id}`
@@ -168,6 +169,7 @@ export const useCharactersStore = defineStore('characters', () => {
       const pending = prior ?? {
         operation,
         stage,
+        takeId,
         sent: JSON.stringify(characterPayload(local)),
       }
       pendingActions.set(id, pending)
@@ -182,6 +184,7 @@ export const useCharactersStore = defineStore('characters', () => {
             expectedRevision: local.storageRevision,
             clientMutationId: crypto.randomUUID(),
             ...(stage ? { stage } : {}),
+            ...(takeId ? { takeId } : {}),
           },
         },
       )
@@ -220,7 +223,7 @@ export const useCharactersStore = defineStore('characters', () => {
   }
   async function retrySave(id: string) {
     const pending = pendingActions.get(id)
-    if (pending) return action(id, pending.operation, pending.stage)
+    if (pending) return action(id, pending.operation, pending.stage, pending.takeId)
     return queue?.retry(id)
   }
   async function approveAsync(id: string, stage: PhotoStage) {
@@ -277,6 +280,10 @@ export const useCharactersStore = defineStore('characters', () => {
     if (index !== -1) items.value[index] = character
   }
   const saved = computed(() => items.value.map(publishedCharacter).filter((c): c is Character => !!c))
+  async function applySheet(id: string, takeId: string) {
+    if (!workspace.live) throw new Error('Use a saved generation to update a character sheet.')
+    return action(id, 'apply-sheet', undefined, takeId)
+  }
   async function discardDraft(id: string) {
     if (workspace.live) return action(id, 'discard')
     const local = find(id)
@@ -408,6 +415,7 @@ export const useCharactersStore = defineStore('characters', () => {
     items.value.unshift(character)
   }
   return {
+    applySheet,
     discardDraft,
     restoreCopy,
     live,

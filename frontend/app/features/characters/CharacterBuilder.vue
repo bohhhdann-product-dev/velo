@@ -9,6 +9,7 @@ import CharacterPhotoStage from './CharacterPhotoStage.vue'
 import CharacterSheet from './CharacterSheet.vue'
 import CharacterOutputs from './CharacterOutputs.vue'
 import CharacterVoiceField from './CharacterVoiceField.vue'
+import CharacterSheetEdit from './CharacterSheetEdit.vue'
 import { characterAsset, useCharacterPlacement } from './useCharacterPlacement'
 import VButton from '~/shared/ui/VButton.vue'
 import { CHARACTER_STEPS, characterStep, publishedCharacter, type CharacterStep } from '~/entities/character/types'
@@ -310,6 +311,7 @@ function saved() {
           />
         </div>
       </fieldset>
+      <CharacterSheetEdit v-if="step === 'sheet' && character.savedAt" :character="character" />
       <CharacterVoiceField v-if="characters.live && published" :character-id="id" />
       <CharacterOutputs v-if="published" :character="published" />
     </div>

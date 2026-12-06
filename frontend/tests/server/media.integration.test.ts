@@ -449,6 +449,22 @@ test('private media and character lifecycle against PostgreSQL', {
       const failed = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
       assert.equal(failed.reason.data.code, 'quota_exceeded')
     })
+    await t.test('library media and literal-name filtering runs before the result cap and stays owner scoped', async () => {
+      const clip = randomUUID(), foreign = randomUUID()
+      const fixtures = Array.from({ length: 501 }, () => ({ id: randomUUID(), owner_id: 'alice', name: 'New image', kind: 'upload', mime_type: 'image/webp', size_bytes: 1, width: 1, height: 1, source_key: `fixture/${randomUUID()}`, sha256: 'fixture' }))
+      await db`INSERT INTO assets ${db(fixtures)}`
+      await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, width, height, source_key, sha256, created_at)
+        VALUES (${clip}, 'alice', 'Old 100%_video', 'upload', 'video/mp4', 1, 1, 1, ${`fixture/${clip}`}, 'fixture', '2000-01-01'),
+          (${foreign}, 'bob', 'Old 100%_video', 'upload', 'video/mp4', 1, 1, 1, ${`fixture/${foreign}`}, 'fixture', '2000-01-01')`
+      assert.ok(!(await listAssets('alice')).some(asset => asset.id === clip))
+      assert.deepEqual((await listAssets('alice', { mediaType: 'video' })).map(asset => asset.id), [clip])
+      assert.deepEqual((await listAssets('alice', { search: '100%_' })).map(asset => asset.id), [clip], 'Percent and underscore are literal search text')
+      assert.ok((await listAssets('alice', { mediaType: 'image' })).every(asset => asset.mediaType === 'image'))
+      await assert.rejects(listAssets('alice', { mediaType: 'gif' }), { statusCode: 400 })
+      await assert.rejects(listAssets('alice', { search: 'a'.repeat(121) }), { statusCode: 400 })
+      await db`UPDATE assets SET deleted_at = now() WHERE id = ${clip}`
+      assert.deepEqual(await listAssets('alice', { mediaType: 'video' }), [])
+    })
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await closeDb()

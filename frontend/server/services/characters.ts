@@ -14,7 +14,7 @@ type Photos = Partial<Record<Angle, { assetId: string }>>
 interface PhotoStage { photos: Photos; notes: string; approved: boolean }
 interface CharacterDocument {
   name: string; handle: string; face: PhotoStage; body: PhotoStage; revision: number
-  sheetAssetId: string | null; characterVersionId: string | null; savedAt: number | null; publishedVersionId?: string | null
+  sheetAssetId: string | null; characterVersionId: string | null; savedAt: number | null; publishedVersionId?: string | null; sheetModel?: string | null; sheetSourceTakeId?: string | null
 }
 interface CharacterRow extends Record<string, unknown> {
   id: string; owner_id: string; document: CharacterDocument; storage_revision: number; created_at: Date | string
@@ -68,7 +68,7 @@ export function editCharacterDocument(current: CharacterDocument, input: unknown
     face: { ...face, approved: current.face.approved && !faceChanged },
     body: { ...body, approved: current.body.approved && !faceChanged && !bodyChanged },
     revision: current.revision + (changed ? 1 : 0),
-    ...(changed ? { sheetAssetId: null, characterVersionId: null, savedAt: null } : {}),
+    ...(changed ? { sheetAssetId: null, characterVersionId: null, savedAt: null, sheetModel: null, sheetSourceTakeId: null } : {}),
   }
 }
 export function assertCharacterRevision(row: { storage_revision: number }, expected: unknown) {
@@ -281,7 +281,7 @@ export async function buildCharacterSheet(ownerId: string, id: string, input: un
           fail(409, 'stale_character_revision', 'The photos changed while building the sheet')
         await validatePhotos(tx, ownerId, row.document)
         const asset = await persistImage(tx, ownerId, `${row.document.name} reference sheet`, image, 'sheet', written)
-        return { ...row.document, sheetAssetId: asset.id, characterVersionId: null, savedAt: null }
+        return { ...row.document, sheetAssetId: asset.id, characterVersionId: null, savedAt: null, sheetModel: null, sheetSourceTakeId: null }
       })
     } catch (error) { await rollbackFiles(ownerId, written); throw error }
   })
@@ -305,6 +305,40 @@ export async function publishCharacter(ownerId: string, id: string, input: unkno
       document.publishedVersionId = document.characterVersionId
       await tx`INSERT INTO character_versions (id, character_id, owner_id, sheet_asset_id, document)
         VALUES (${document.characterVersionId}, ${id}, ${ownerId}, ${document.sheetAssetId}, ${tx.json(document as unknown as postgres.JSONValue)})`
+      return document
+    })
+}
+/** Explicitly adopt a completed image edit; opening the generator never changes the saved character. */
+export async function applyCharacterSheet(ownerId: string, id: string, input: unknown) {
+  const value = record(input)
+  mutationKey(value.clientMutationId, true)
+  if (typeof value.takeId !== 'string' || !ASSET_ID.test(value.takeId)) fail(400, 'invalid_take', 'Choose a finished image take')
+  const takeId = value.takeId
+  return mutateCharacter(ownerId, id, { expectedRevision: value.expectedRevision, clientMutationId: value.clientMutationId },
+    { operation: 'apply-sheet', takeId }, async (tx, row) => {
+      const currentId = row.document.characterVersionId
+      if (!row.document.savedAt || !currentId) fail(409, 'character_draft_pending', 'Save or discard your character draft before applying an image edit')
+      if (row.document.sheetSourceTakeId === takeId) return row.document
+      const [take] = await tx`SELECT a.id AS asset_id, g.draft FROM generation_takes t
+        JOIN generations g ON g.id = t.generation_id
+        JOIN projects p ON p.id = g.project_id AND p.owner_id = g.owner_id
+        JOIN assets a ON a.id = t.output_asset_id AND a.owner_id = g.owner_id
+        WHERE t.id = ${takeId} AND g.owner_id = ${ownerId} AND t.status = 'done'
+          AND g.deleted_at IS NULL AND p.deleted_at IS NULL AND a.deleted_at IS NULL
+          AND a.kind = 'generated_image' AND a.mime_type LIKE 'image/%' AND g.draft->>'mode' = 'image'
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(g.manifest->'references') ref
+            WHERE ref->>'characterVersionId' = ${currentId})`
+      if (!take) fail(409, 'invalid_sheet_edit', 'Choose a finished image made with the current saved character')
+      await validatePhotos(tx, ownerId, row.document)
+      await retireUnusedVersions(tx, ownerId)
+      const [count] = await tx`SELECT count(*)::int AS count FROM character_versions WHERE owner_id = ${ownerId} AND retired_at IS NULL`
+      if (Number(count!.count) >= 2000) fail(413, 'quota_exceeded', 'Your published character version limit has been reached')
+      const versionId = randomUUID()
+      const document: CharacterDocument = { ...row.document, revision: row.document.revision + 1,
+        sheetAssetId: take.asset_id, characterVersionId: versionId, publishedVersionId: versionId,
+        savedAt: Date.now(), sheetModel: take.draft.modelId, sheetSourceTakeId: takeId }
+      await tx`INSERT INTO character_versions (id, character_id, owner_id, sheet_asset_id, document)
+        VALUES (${versionId}, ${id}, ${ownerId}, ${document.sheetAssetId}, ${tx.json(document as unknown as postgres.JSONValue)})`
       return document
     })
 }

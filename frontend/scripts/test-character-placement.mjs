@@ -104,6 +104,16 @@ try {
   globalThis.navigateTo = path => { destinations.push(path); return Promise.resolve() }
   await view.placement.useInImage(person)
   assert.equal(view.nodes().length, originalCount + 1, 'Successful retry also reuses that placement')
+  await view.placement.editSheet(person, 'Shoulder-length hair')
+  const editNode = view.nodes().at(-1)
+  assert.match(editNode.draft.prompt, /@mara/)
+  assert.match(editNode.draft.prompt, /Requested change: Shoulder-length hair/)
+  assert.equal(editNode.draft.aspect, '16:9')
+  assert.equal(editNode.draft.count, 1)
+  const afterEditCount = view.nodes().length
+  await view.placement.editSheet(person, 'Shoulder-length hair')
+  assert.equal(view.nodes().length, afterEditCount, 'Retry reopens the same sheet edit, without generating or changing the character')
+  assert.equal(person.characterVersionId, 'reviewed-v1')
   view.close()
 
   // Creating the first project is part of the same guarded action.

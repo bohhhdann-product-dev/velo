@@ -10,6 +10,7 @@ import { characterPhotos, type Character } from '~/entities/character/types'
 import { composeCharacterSheet } from '~/entities/character/sheet'
 import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
+import { IMAGE_MODELS } from '~/entities/studio/catalog'
 import { characterVideoBlocked } from '~/entities/studio/generation'
 const props = defineProps<{ character: Character; returning?: boolean; useBlockedReason?: string; placing?: boolean }>()
 const emit = defineEmits<{
@@ -117,7 +118,7 @@ async function save() {
           >
         </div>
         <div class="sheet-caption">
-          <span>{{ t('Assembled from your photos') }}</span
+          <span>{{ character.sheetModel ? IMAGE_MODELS.find(model => model.value === character.sheetModel)?.label ?? character.sheetModel : t('Assembled from your photos') }}</span
           ><a
             v-if="character.sheetUrl"
             :href="downloadUrl ?? undefined"
@@ -159,7 +160,7 @@ async function save() {
           </div>
         </div>
         <p class="sheet-explanation">
-          {{ t('Your uploaded angles stay together in one reference sheet. Photos are kept as supplied; no new views are generated.') }}
+          {{ character.sheetModel ? t('This sheet was edited with AI and explicitly saved by you. Your original photos are kept.') : t('Your uploaded angles stay together in one reference sheet. Photos are kept as supplied; no new views are generated.') }}
         </p>
         <VButton v-if="!character.sheetUrl" variant="primary" :disabled="busy" @click="build"
           ><LoaderCircle v-if="busy" class="size-4 animate-spin" /><Layers

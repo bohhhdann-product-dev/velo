@@ -61,8 +61,8 @@ test('untrusted approval/sheet fields are ignored and input changes invalidate d
     face: { photos: { front: { assetId: photoId } }, notes: '', approved: true },
     body: { photos: { front: { assetId: photoId } }, notes: '', approved: true },
     sheetAssetId: randomUUID(), characterVersionId: randomUUID(), savedAt: 123 }
-  const forged = { ...structuredClone(current), sheetAssetId: 'forged', revision: 900, sheetUrl: 'https://evil.example/photo' }
-  assert.deepEqual(editCharacterDocument(current, forged), current)
+  const forged = { ...structuredClone(current), sheetAssetId: 'forged', publishedVersionId: randomUUID(), sheetModel: 'forged-model', sheetSourceTakeId: randomUUID(), revision: 900, sheetUrl: 'https://evil.example/photo' }
+  assert.deepEqual(editCharacterDocument(current, forged), { ...current, publishedVersionId: current.characterVersionId })
   forged.face.notes = 'changed'
   const faceEdit = editCharacterDocument(current, forged)
   assert.equal(faceEdit.face.approved, false)
@@ -70,6 +70,9 @@ test('untrusted approval/sheet fields are ignored and input changes invalidate d
   assert.equal(faceEdit.sheetAssetId, null)
   assert.equal(faceEdit.characterVersionId, null)
   assert.equal(faceEdit.savedAt, null)
+  assert.equal(faceEdit.publishedVersionId, current.characterVersionId, 'Input edits preserve the real saved pin, never the browser-supplied ID')
+  assert.equal(faceEdit.sheetModel, null)
+  assert.equal(faceEdit.sheetSourceTakeId, null)
   assert.equal(faceEdit.revision, 4)
   const bodyInput = structuredClone(current)
   bodyInput.body.notes = 'changed'

@@ -198,9 +198,17 @@ export async function receiveImageUpload(ownerId: string, event: H3Event) {
     return storeUpload(ownerId, file.bytes, file.mime, file.name, file.clientMutationId)
   })
 }
-export async function listAssets(ownerId: string) {
+export async function listAssets(ownerId: string, filter: { mediaType?: unknown; search?: unknown } = {}) {
+  const mediaType = filter.mediaType ?? null
+  if (mediaType !== null && mediaType !== 'image' && mediaType !== 'video') fail(400, 'invalid_media_type', 'Choose images or videos')
+  if (filter.search !== undefined && (typeof filter.search !== 'string' || filter.search.length > 120))
+    fail(400, 'invalid_search', 'Search must be at most 120 characters')
+  const search = typeof filter.search === 'string' ? filter.search.trim().toLowerCase() : ''
   const assets = await getDb()<AssetRow[]>`SELECT * FROM assets
-    WHERE owner_id = ${ownerId} AND deleted_at IS NULL AND kind = 'upload' ORDER BY created_at DESC LIMIT 500`
+    WHERE owner_id = ${ownerId} AND deleted_at IS NULL AND kind = 'upload'
+      AND (${mediaType}::text IS NULL OR (${mediaType} = 'video' AND mime_type = 'video/mp4') OR (${mediaType} = 'image' AND mime_type LIKE 'image/%'))
+      AND (${search} = '' OR position(${search} in lower(name)) > 0)
+    ORDER BY created_at DESC, id DESC LIMIT 500`
   return assets.map(assetDto)
 }
 export async function setAssetFavorite(ownerId: string, id: string, favorite: unknown) {
