@@ -12,7 +12,7 @@ export const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export type Db = postgres.Sql | postgres.TransactionSql
 export interface AssetRow extends Record<string, unknown> {
   id: string; owner_id: string; name: string; kind: 'upload' | 'sheet' | 'generated_image' | 'generated_video'; mime_type: string
-  width: number | null; height: number | null; size_bytes: string | number; source_key: string; preview_key: string | null
+  duration_ms?: number | null; width: number | null; height: number | null; size_bytes: string | number; source_key: string; preview_key: string | null
   preview_mime_type: string | null
   favorite: boolean; created_at: Date; deleted_at: Date | null; purged_at: Date | null
 }
@@ -27,7 +27,7 @@ export function assetDto(asset: AssetRow) {
   const video = asset.mime_type === 'video/mp4'
   return { id: asset.id, name: asset.name, url: assetUrl(asset.id, video ? 'source' : 'preview'),
     sourceUrl: assetUrl(asset.id, 'source'), posterUrl: video && asset.preview_key ? assetUrl(asset.id) : null,
-    mediaType: video ? 'video' as const : 'image' as const, createdAt: new Date(asset.created_at).getTime(),
+    mediaType: video ? 'video' as const : 'image' as const, durationS: asset.duration_ms ? asset.duration_ms / 1000 : undefined, createdAt: new Date(asset.created_at).getTime(),
     width: asset.width, height: asset.height, sizeBytes: Number(asset.size_bytes), mimeType: asset.mime_type,
     favorite: asset.favorite }
 }
