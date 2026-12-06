@@ -6,7 +6,7 @@ import { getDb } from '../utils/db'
 import { assetDto, assertMediaQuota, cleanFilename, fail, lockOwner, rollbackFiles, type AssetRow } from './media'
 import { getStorage } from './storage'
 import { replayReceipt } from './mutation-receipts'
-import { probeMedia, runMediaTool, withMediaFiles } from './audio/ffmpeg'
+import { probeMedia, runMediaTool, withMediaFiles, throwIfMediaToolUnavailable } from './audio/ffmpeg'
 
 export const MAX_VIDEO_UPLOAD = 50 * 1024 * 1024
 
@@ -35,7 +35,7 @@ export async function normalizeReferenceVideo(bytes: Buffer, mime: string) {
     await runMediaTool('ffmpeg', [...sourceArgs, '-map', '0:V:0', '-frames:v', '1', '-vf', 'scale=720:720:force_original_aspect_ratio=decrease', '-q:v', '3', poster])
     if ((await stat(output)).size > MAX_VIDEO_UPLOAD) fail(413, 'video_too_large', 'This video exceeds 50 MB after preparation.')
     return { source: await readFile(output), preview: await readFile(poster), width, height, durationMs: facts.durationMs }
-  })
+  }).catch(error => { throwIfMediaToolUnavailable(error); throw error })
 }
 
 export async function uploadReferenceVideo(ownerId: string, bytes: Buffer, mime: string, name: string, clientMutationId: string) {

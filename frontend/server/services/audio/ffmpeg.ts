@@ -44,6 +44,13 @@ export function runMediaTool(tool: 'ffmpeg' | 'ffprobe', args: string[], timeout
     child.once('close', code => finish(code === 0 ? undefined : new Error('media_unreadable')))
   })
 }
+/** Convert deployment dependency failures at upload/probe boundaries without exposing executable paths. */
+export function throwIfMediaToolUnavailable(error: unknown): void {
+  const code = error && typeof error === 'object' && 'data' in error
+    ? (error as { data?: { code?: string } }).data?.code : undefined
+  if ((error instanceof Error && error.message === 'audio_tools_unavailable') || code === 'audio_tools_unavailable')
+    fail(503, 'audio_tools_unavailable', 'Media processing is not available on this server yet.')
+}
 export async function mediaToolsAvailable() {
   try { await Promise.all([runMediaTool('ffmpeg', ['-version'], 3000), runMediaTool('ffprobe', ['-version'], 3000)]); return true }
   catch { return false }
@@ -59,7 +66,7 @@ const INPUT = ['-protocol_whitelist', 'file', '-format_whitelist', 'mov,mp3,wav,
 export async function probeMedia(path: string) {
   let facts: any
   try { facts = JSON.parse(await runMediaTool('ffprobe', ['-v', 'error', ...INPUT, '-show_streams', '-show_format', '-of', 'json', path])) }
-  catch (error) { if (error instanceof Error && error.message === 'audio_tools_unavailable') throw error; fail(400, 'media_unreadable', 'This media file cannot be read.') }
+  catch (error) { throwIfMediaToolUnavailable(error); fail(400, 'media_unreadable', 'This media file cannot be read.') }
   const durationMs = Math.round(Number(facts.format?.duration) * 1000)
   if (!Number.isSafeInteger(durationMs) || durationMs < 1 || durationMs > 360_000)
     fail(400, 'invalid_duration', 'Choose a media file up to six minutes long.')
@@ -94,7 +101,7 @@ export async function normalizeVoice(bytes: Buffer) {
     await writeFile(input, bytes, { mode: 0o600 })
     try { await runMediaTool('ffmpeg', ['-v', 'error', '-nostdin', '-threads', '1', '-protocol_whitelist', 'file', '-f', format,
       ...(format === 'mov' ? ['-enable_drefs', '0'] : []), '-i', input, '-map', '0:a:0', '-vn', '-t', '10', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', output]) }
-    catch (error) { if (error instanceof Error && error.message === 'audio_tools_unavailable') fail(503, 'audio_tools_unavailable', 'Audio upload is not available on this server yet.'); fail(400, 'voice_unreadable', 'This file does not contain a readable audio track.') }
+    catch (error) { throwIfMediaToolUnavailable(error); fail(400, 'voice_unreadable', 'This file does not contain a readable audio track.') }
     const normalized = await readFile(output)
     const { durationMs } = await probeMedia(output)
     if (durationMs < 2000) fail(400, 'voice_too_short', 'Choose a voice sample at least two seconds long.')
