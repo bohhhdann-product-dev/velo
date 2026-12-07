@@ -5,6 +5,8 @@ import { voplicaVideoRequest } from '../server/services/generation/voplica'
 // This command cannot start a paid run. A fresh dry-run key is never reused by the worker.
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
+// This H3 video check has a narrower scope than the complete Studio catalogue.
+const checkedModels = Object.entries(VOPLICA_MODELS).filter(([id]) => id === 'minimax-h3' || id === 'h3-eros-max')
 async function rpc(service: string, method: string, body: unknown, authenticated = false) {
   const key = voplicaConfig().key
   if (authenticated && !key) throw new Error('missing_api_key')
@@ -28,7 +30,7 @@ try {
   if (spec.messageSpec?.entries?.references?.listType?.valueSpec?.literalType?.protoTypeUrl !== 'voplica.types.ai.common.MediaReference')
     throw new Error('reference_contract_changed')
   console.log('Workflow and video input contract: verified')
-  for (const [id, model] of Object.entries(VOPLICA_MODELS)) {
+  for (const [id, model] of checkedModels) {
     const { modelVariant: variant } = await rpc('ai.model.ModelVariantService', 'GetModelVariant', { id: model.variant })
     if (variant?.variantId !== model.variant || variant?.modelFamily !== 'MINIMAX_H3' || variant?.status !== 'PUBLISHED' || !variant?.inferenceEnabled)
       throw new Error(`model_unavailable_${id}`)
@@ -46,7 +48,7 @@ try {
       console.log('Fund the account with plan, Anytime or Earned credits. Free Studio credits cannot fund API calls.')
       throw new Error('api_balance_zero')
     }
-    for (const [id, model] of Object.entries(VOPLICA_MODELS)) {
+    for (const [id, model] of checkedModels) {
       const request = voplicaVideoRequest({ provider: 'voplica', providerModel: model.variant, providerWorkflow: VOPLICA_WORKFLOW,
         prompt: 'A quiet coastal landscape, gentle camera movement, daylight.', references: [],
         draft: { mode: 'video', modelId: id, prompt: 'A quiet coastal landscape.', trial: false, count: 1,
