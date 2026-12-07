@@ -2,6 +2,12 @@
 
 Vela now has a separate Voplica adapter alongside BytePlus ModelArk. PostgreSQL owns the queue and immutable generation inputs; the explicit worker submits and polls jobs. No Encore, extra queue service, SDK, or public media bucket is needed.
 
+## Paid image smoke test — 7 December 2026
+
+One explicitly authorized SFW image completed using the existing Vela adapter: **Z-Image Turbo, 1024×1024, one output, text only, PRIVATE/STAGE_NONE**, with no upscale or optional enhancement. The adapter submitted one paid execution, polled that execution, and downloaded/decoded the original PNG through the guarded ingestion code. Output: 1024×1024, 1,526,208 bytes. Final provider usage was **1,605 milli-credits = 1.605 Voplica credits**, with no reversals; the account balance delta matched that charge.
+
+This proves funded account admission and the real text-to-image submit → poll → download path for this model/settings. It does not verify other model families, reference-conditioned generation, Vela's end-user billing/queue path, or establish a guaranteed retail tariff from one sample. Only the isolated smoke process enabled submission; application configuration and general generation flags remain unchanged. The H3 check command also received a regression-tested catalogue-scope fix; its authenticated mode still uses only `dryRun: true`.
+
 ## Models and verified contract
 
 The original H3 adapter was verified on 2026-11-21; the catalogue was refreshed through read-only `ListModels` / `GetModelVariant` metadata on **2026-11-30**. The checked-in [model registry](../frontend/app/entities/studio/voplicaCatalog.ts) contains all 16 public, verified, inference-enabled base image/video models returned by that query, plus the requested Eros variant. Audio is outside the studio's image/video scope. This is a dated catalogue snapshot, not a claim that every family enum or community checkpoint is ready to generate in Vela.
@@ -15,7 +21,7 @@ Beta7 is the exact user-selected variant of model `01M765C1GX68BXWVH35PQA1PBF`. 
 
 The initial controls are 720p, 5/10/15 seconds, one to four separate takes, and up to nine images. H3 uses a native 32-pixel dimension grid and fixed 24fps with frame counts congruent to 5 modulo 17. Actual requested dimensions are 1280×736, 736×1280, or 960×960, and frame counts 124/243/362. Duration/aspect labels are approximate. These are conservative Vela controls, not the provider's full maximum capabilities.
 
-The image picker also lists **MiniMax H3 Image, Nano Banana 2.1, Nano Banana Pro, Krea 2, Qwen Image 2.1, Qwen Image 2512, Qwen Image Edit 2511, FLUX 3 Klein, FLUX 3 Klein Base, Z-Image Turbo and Z-Image Base**. Their adapter supports text-to-image and, where declared by the official family definition, up to six image references. Z-Image and Qwen Image 2512 are text-only in this reference-based UI; their separate inpainting paths are not implemented. Vela offers conservative 1K/2K sizes and one provider image per durable take. These payloads are contract-tested, but real image inference has not been run.
+The image picker also lists **MiniMax H3 Image, Nano Banana 2.1, Nano Banana Pro, Krea 2, Qwen Image 2.1, Qwen Image 2512, Qwen Image Edit 2511, FLUX 3 Klein, FLUX 3 Klein Base, Z-Image Turbo and Z-Image Base**. Their adapter supports text-to-image and, where declared by the official family definition, up to six image references. Z-Image and Qwen Image 2512 are text-only in this reference-based UI; their separate inpainting paths are not implemented. Vela offers conservative 1K/2K sizes and one provider image per durable take. These payloads are contract-tested. Real text-only Z-Image Turbo inference is verified above; the other image families and reference-conditioned paths still need real inference checks.
 
 **LTX 2.5, WAN 3.0, WAN 3.0 Prime and Seedance 2.5 via Voplica** appear with an explicit unavailable state. Their individual duration, dimensions, output and reference recipes still need verification; H3's frame counts are not reused for them. LoRAs, audio/video references and optional enhancement controls are not exposed. Vela's public positioning remains SFW social video.
 
