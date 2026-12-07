@@ -17,35 +17,26 @@ One SFW text-to-image execution through Vela's existing adapter completed on Z-I
 
 These are arithmetic projections of one measured request, not guaranteed per-image rates. Prompt, settings, references, model runtime and account privacy settings can change the bill. Monthly subscription cost is still $19 even if only a fraction of the allowance is used.
 
-## Models present in Vela
+## Completed catalogue benchmark
 
-| Model | Adapter state | Verified cost per generation |
-| --- | --- | --- |
-| Z-Image Turbo | Real text-only image run passed | $0.02033 for the measured 1K image |
-| Z-Image Base | Image adapter implemented | Not measured |
-| MiniMax H3 Image | Image adapter implemented | Not measured |
-| Nano Banana 2.1 | Image adapter implemented | Not measured |
-| Nano Banana Pro | Image adapter implemented | Not measured |
-| Krea 2 | Image adapter implemented | Not measured |
-| Qwen Image 2.1 | Image adapter implemented | Not measured |
-| Qwen Image 2512 | Image adapter implemented | Not measured |
-| Qwen Image Edit 2511 | Image adapter implemented | Not measured |
-| FLUX 3 Klein | Image adapter implemented | Not measured |
-| FLUX 3 Klein Base | Image adapter implemented | Not measured |
-| MiniMax H3 | Video adapter implemented | Not measured |
-| H3 Eros Max · Beta7 | Video adapter implemented | Not measured |
-| LTX 2.5 | Catalog only; recipe unavailable | Not measured |
-| WAN 3.0 | Catalog only; recipe unavailable | Not measured |
-| WAN 3.0 Prime | Catalog only; recipe unavailable | Not measured |
-| Seedance 2.5 through Voplica | Catalog only; recipe unavailable | Not measured |
+After the first Turbo test, the owner authorized one SFW generation per Voplica model. **All 17 catalogue variants passed:** 11 images and 6 videos, reusing the already completed Turbo result. Every payment transaction is closed and reconciled to the account balance.
 
-“Implemented” does not mean the model passed paid inference or has an enabled retail price. All Voplica retail quotes still fail closed until a settings-specific price policy is established. The one-off smoke enabled only its own process; app configuration was not changed. See the [model registry](../../frontend/app/entities/studio/voplicaCatalog.ts) and [adapter evidence](../voplica-setup.md).
+- 16 newly submitted outputs: **362.080 credits / $4.586347**.
+- All 17 outputs including Turbo: **363.685 credits / $4.606677**.
+- Remaining subscription balance: **1,136.315 credits**, nominally $14.393323.
+- MiniMax H3 Image: **$0.015795** for 1024×1024.
+- MiniMax H3 video: **$0.172469** for 1344×768, 5.175 seconds.
+- H3 Eros Max Beta7 video: **$0.157675** for 1344×768, 5.175 seconds.
 
-## Why the other prices are not fixed yet
+See the [complete measured table and methodology](voplica-benchmark-2026-12-07.md) and [CSV](voplica-benchmark-2026-12-07.csv). These are provider costs, not Vela retail prices.
 
-The current official [billing documentation](https://docs.voplica.com/billing/) meters hosted models by compute time and data input/output, and third-party models by the upstream bill. Trusted isolated processing adds 10% and can inherit the account setting. The workflow's initial reservation is not a maximum charge. A dry-run validates admission; it is not a per-output price quotation.
+The 11 image families and both H3 variants were tested through the existing adapter. LTX 2.5, WAN 3.0, WAN 3.0 Prime and Seedance 2.5 used isolated verified provider recipes; those four production adapter routes remain unimplemented. All Voplica retail quotes still fail closed until a settings-specific price policy is established. The benchmark enabled only its own processes; app configuration was not changed. See the [model registry](../../frontend/app/entities/studio/voplicaCatalog.ts) and [adapter evidence](../voplica-setup.md).
 
-The official [workflow definition](https://github.com/voplica/api/blob/main/proto/voplica/types/workflow/workflow_definition.proto) identifies `credits_pricing_hint_milli` as an informational average; the actual charge is finalized after execution. Do not apply a generic image/video workflow hint as a fixed price to every model. A funded benchmark of representative settings is still needed for the remaining models. No additional paid generations were performed for this cost analysis.
+## Why these measurements are not fixed tariffs
+
+The current official [billing documentation](https://docs.voplica.com/billing/) meters hosted models by compute time and data input/output, and third-party models by the upstream bill. Trusted isolated processing adds 10% and can inherit the account setting. These runs reported no separate sensitive surcharge; the closed transaction total already includes applicable charges. The workflow's initial reservation is not a maximum charge. A dry-run validates admission; it is not a per-output price quotation.
+
+The official [workflow definition](https://github.com/voplica/api/blob/main/proto/voplica/types/workflow/workflow_definition.proto) identifies `credits_pricing_hint_milli` as an informational average; the actual charge is finalized after execution. Do not apply a generic image/video workflow hint as a fixed price to every model. One measured request per model does not establish runtime variance or costs for references and other settings.
 
 ## Illustration of the previously requested markup
 
