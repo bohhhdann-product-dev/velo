@@ -1,11 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import sharp from 'sharp'
+import type postgres from 'postgres'
 import { downloadProviderOutput, providerOutputUrl, isPublicAddress } from '../../server/services/provider-download'
-import { prepareGeneratedMedia, inspectGeneratedMp4 } from '../../server/services/generated-media'
+import { prepareGeneratedMedia, inspectGeneratedMp4, persistGeneratedMedia } from '../../server/services/generated-media'
 import { parseMediaRange } from '../../server/services/media-range'
 import { createModelArkMediaFixture, createSyntheticMp4 } from '../fixtures/modelark-media'
 import type { ProviderId } from '../../server/services/generation/provider'
+
+test('optional view admission does not swallow database, rate-limit or unrelated errors', async () => {
+  for (const error of [new Error('database unavailable'),
+    { statusCode: 429, data: { code: 'upload_rate_limited' } },
+    { statusCode: 503, data: { code: 'quota_exceeded' } }]) {
+    let calls = 0
+    const tx = (async () => {
+      calls++
+      // Mandatory media passes its three quota reads; the optional-view check fails.
+      if (calls === 4) throw error
+      return [{ count: 0, bytes: '0', recent: 0, slots: 0 }]
+    }) as unknown as postgres.TransactionSql
+    const keys: string[] = []
+    await assert.rejects(persistGeneratedMedia(tx, 'alice', 'No silent fallback', {
+      kind: 'generated_image', source: Buffer.from('original'), mimeType: 'image/png', extension: 'png',
+      width: 1, height: 1, preview: null, view: Buffer.from('view'),
+    }, keys), cause => cause === error)
+    assert.equal(calls, 4)
+    assert.deepEqual(keys, [])
+  }
+})
 
 test('provider downloads pin a public address, send no credentials, reject redirects and enforce streamed limits', async (t) => {
   const fixture = await createModelArkMediaFixture(t, {

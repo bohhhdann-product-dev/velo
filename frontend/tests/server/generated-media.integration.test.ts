@@ -154,12 +154,57 @@ test('generated originals persist privately with correct MIME, ranges, job depen
       for (const key of rolledBack) await assert.rejects(getStorage().get(key), { code: 'ENOENT' })
     })
 
-    await t.test('the full-size display copy counts toward storage admission', async () => {
+    await t.test('storage admission omits only the optional display copy when its extra bytes do not fit', async () => {
       const [usage] = await db`SELECT coalesce(sum(size_bytes), 0)::text AS bytes FROM assets WHERE owner_id = 'alice' AND purged_at IS NULL`
       process.env.VELA_MAX_STORAGE_BYTES = String(Number(usage!.bytes) + image.source.length + image.preview!.bytes.length)
       const before = written.length
-      await assert.rejects(persist('Display over quota', image), { data: { code: 'quota_exceeded' } })
-      assert.equal(written.length, before)
+      const asset = await persist('Original still fits', image)
+      assert.equal(asset.view_key, null)
+      assert.equal(assetDto(asset).viewUrl, null)
+      assert.equal(Number(asset.size_bytes), image.source.length + image.preview!.bytes.length)
+      assert.equal(written.length, before + 2)
+      assert.deepEqual(await getStorage().get(asset.source_key), image.source)
+      assert.deepEqual(await getStorage().get(asset.preview_key!), image.preview!.bytes)
+      delete process.env.VELA_MAX_STORAGE_BYTES
+    })
+
+    await t.test('a legacy 37 MiB reservation still delivers a paid image after rollback without a view', async () => {
+      const mib = 1024 * 1024
+      const pad = (bytes: Buffer, size: number) => Buffer.concat([bytes, Buffer.alloc(size - bytes.length)])
+      const legacy = { ...image, source: pad(image.source, 30 * mib),
+        preview: { ...image.preview!, bytes: pad(image.preview!.bytes, 2 * mib) }, view: pad(image.view!, 8 * mib) }
+      const generationId = randomUUID(), takeId = randomUUID()
+      const [usage] = await db`SELECT coalesce(sum(size_bytes), 0)::text AS bytes FROM assets WHERE owner_id = 'alice' AND purged_at IS NULL`
+      process.env.VELA_MAX_STORAGE_BYTES = String(Number(usage!.bytes) + 37 * mib)
+      await db`INSERT INTO generations(id, owner_id, project_id, generator_id, draft, manifest)
+        VALUES (${generationId}, 'alice', 'original', 'legacy', ${db.json({ mode: 'image' })}, ${db.json({ references: [] })})`
+      await db`INSERT INTO generation_takes(id, generation_id, status, reserved_bytes)
+        VALUES (${takeId}, ${generationId}, 'ingesting', ${37 * mib})`
+      const rolledBack: string[] = []
+      const deliver = (keys: string[], rollback = false) => db.begin(async tx => {
+        await lockOwner(tx, 'alice')
+        await tx`UPDATE generation_takes SET reserved_bytes = 0 WHERE id = ${takeId}`
+        const asset = await persistGeneratedMedia(tx, 'alice', 'Legacy paid image', legacy, keys)
+        assert.equal(asset.view_key, null)
+        assert.equal(Number(asset.size_bytes), 32 * mib)
+        if (rollback) throw new Error('Legacy delivery interrupted')
+        await tx`UPDATE generation_takes SET status = 'done', output_asset_id = ${asset.id} WHERE id = ${takeId}`
+        return asset
+      })
+      await assert.rejects(deliver(rolledBack, true), /Legacy delivery interrupted/)
+      assert.equal(rolledBack.length, 2, 'No view is written or charged when it cannot fit')
+      await rollbackFiles('alice', rolledBack)
+      for (const key of rolledBack) await assert.rejects(getStorage().get(key), { code: 'ENOENT' })
+      const [pending] = await db`SELECT reserved_bytes, status FROM generation_takes WHERE id = ${takeId}`
+      assert.equal(Number(pending!.reserved_bytes), 37 * mib)
+      assert.equal(pending!.status, 'ingesting')
+      const keys: string[] = []
+      const asset = await deliver(keys)
+      assert.equal(keys.length, 2)
+      assert.deepEqual(await getStorage().get(asset.source_key), legacy.source)
+      const [done] = await db`SELECT status, reserved_bytes FROM generation_takes WHERE id = ${takeId}`
+      assert.equal(done!.status, 'done')
+      assert.equal(Number(done!.reserved_bytes), 0)
       delete process.env.VELA_MAX_STORAGE_BYTES
     })
 

@@ -144,12 +144,24 @@ export async function prepareGeneratedMedia(output: { mode: 'image' | 'video'; u
 /** Caller holds the owner lock and commits this asset together with its generation result. */
 export async function persistGeneratedMedia(tx: postgres.TransactionSql, ownerId: string, name: string,
   media: PreparedGeneratedMedia, writtenKeys: string[]): Promise<AssetRow> {
-  const size = media.source.length + (media.preview?.bytes.length ?? 0) + (media.view?.length ?? 0)
-  await assertMediaQuota(tx, ownerId, size)
+  const requiredSize = media.source.length + (media.preview?.bytes.length ?? 0)
+  await assertMediaQuota(tx, ownerId, requiredSize)
+  let view = media.kind === 'generated_image' ? media.view : null
+  if (view) {
+    try { await assertMediaQuota(tx, ownerId, requiredSize + view.length) }
+    catch (error) {
+      // Jobs accepted before views reserved only source + preview. Under the same
+      // owner lock, an optional display copy must not strand an already paid image.
+      const quota = error as { statusCode?: number; data?: { code?: string } } | null
+      if (quota?.statusCode !== 413 || quota.data?.code !== 'quota_exceeded') throw error
+      view = null
+    }
+  }
+  const size = requiredSize + (view?.length ?? 0)
   const id = randomUUID()
   const sourceKey = `media/${id}/source.${media.extension}`
   const previewKey = media.preview ? `media/${id}/preview.${media.preview.extension}` : null
-  const viewKey = media.kind === 'generated_image' && media.view ? `media/${id}/view.jpg` : null
+  const viewKey = view ? `media/${id}/view.jpg` : null
   const [asset] = await tx<AssetRow[]>`INSERT INTO assets
     (id, owner_id, name, kind, mime_type, preview_mime_type, size_bytes, width, height, source_key, preview_key, view_key, sha256)
     VALUES (${id}, ${ownerId}, ${cleanFilename(name)}, ${media.kind}, ${media.mimeType}, ${media.preview?.mimeType ?? null},
@@ -160,9 +172,9 @@ export async function persistGeneratedMedia(tx: postgres.TransactionSql, ownerId
     writtenKeys.push(previewKey)
     await getStorage().put(previewKey, media.preview.bytes, media.preview.mimeType)
   }
-  if (media.view && viewKey) {
+  if (view && viewKey) {
     writtenKeys.push(viewKey)
-    await getStorage().put(viewKey, media.view, 'image/jpeg')
+    await getStorage().put(viewKey, view, 'image/jpeg')
   }
   return asset!
 }
