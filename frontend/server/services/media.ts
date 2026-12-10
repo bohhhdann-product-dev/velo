@@ -15,6 +15,7 @@ export interface AssetRow extends Record<string, unknown> {
   id: string; owner_id: string; name: string; kind: 'upload' | 'sheet' | 'generated_image' | 'generated_video' | 'character_voice'; mime_type: string
   duration_ms?: number | null; width: number | null; height: number | null; size_bytes: string | number; source_key: string; preview_key: string | null
   preview_mime_type: string | null; view_key?: string | null
+  character_provenance?: 'declared_ai' | 'real_person' | null
   favorite: boolean; created_at: Date; deleted_at: Date | null; purged_at: Date | null
 }
 export interface NormalizedImage { source: Buffer; preview: Buffer; width: number; height: number }

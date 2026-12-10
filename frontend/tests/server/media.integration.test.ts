@@ -1,3 +1,4 @@
+import { approveMockIdentity } from '../fixtures/mock-identity'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createServer, request as httpRequest } from 'node:http'
@@ -46,6 +47,7 @@ test('private media and character lifecycle against PostgreSQL', {
     await migrate(process.env.DATABASE_URL)
     const db = getDb()
     await db`INSERT INTO app_users (id) VALUES ('alice'), ('bob')`
+    await approveMockIdentity('alice'); await approveMockIdentity('bob')
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const address = server.address() as { port: number }
     const origin = `http://127.0.0.1:${address.port}`

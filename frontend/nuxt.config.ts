@@ -36,6 +36,7 @@ export default defineNuxtConfig({
       config.devHandlers = [
         { route: '/api/developer', handler },
         { route: '/api/v1', handler },
+        { route: '/api/identity/verification/sessions', handler },
         ...(config.devHandlers ?? []),
       ]
     },

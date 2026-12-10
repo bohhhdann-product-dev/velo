@@ -5,6 +5,7 @@ import { validImageCrop, type ImageCrop } from '../../app/entities/studio/imageC
 import { getDb } from '../utils/db'
 import { getStorage } from './storage'
 import { assetDto, fail, lockOwner, MAX_IMAGE_PIXELS, ownedAsset, persistImage, rollbackFiles, withImageSlot, type NormalizedImage } from './media'
+import { inheritRealCharacterProvenance } from './character-identity'
 import { replayReceipt } from './mutation-receipts'
 
 const MAX_SOURCE_BYTES = 32 * 1024 * 1024
@@ -63,6 +64,7 @@ export async function createImageCrop(ownerId: string, sourceId: string, input: 
       if ((await storage.stat(original.source_key)).size > MAX_SOURCE_BYTES) fail(413, 'image_too_large', 'This source image is too large to edit')
       const image = await cropImageBytes(await storage.get(original.source_key), request.crop)
       const asset = assetDto(await persistImage(tx, ownerId, `${original.name} (edited)`, image, 'upload', written))
+      await inheritRealCharacterProvenance(tx, ownerId, asset.id, [sourceId])
       await tx`INSERT INTO mutation_receipts(owner_id, scope, client_mutation_id, fingerprint, reply)
         VALUES (${ownerId}, 'assets:crop', ${request.clientMutationId}, ${fingerprint}, ${tx.json(asset)})`
       return asset

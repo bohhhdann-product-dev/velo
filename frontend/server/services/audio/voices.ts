@@ -5,6 +5,7 @@ import { getDb } from '../../utils/db'
 import { ASSET_ID, assetUrl, fail, lockOwner, ownedAsset, assertMediaQuota, cleanFilename, rollbackFiles, assetIsUsed, type Db } from '../media'
 import { getStorage } from '../storage'
 import { assertAccountActive } from '../account-policy'
+import { assertCharacterIdentity } from '../character-identity'
 import { normalizeVoice } from './ffmpeg'
 import { replayReceipt } from '../mutation-receipts'
 import { MODELARK_VIDEO_MODELS } from '../generation/modelark-models'
@@ -12,8 +13,9 @@ import type { GenerationManifest } from '../generation/provider'
 export interface VoiceReference { assetId: string; characterId: string; name: string; durationMs: number }
 export type VoicedManifest = GenerationManifest & { voiceReferences?: VoiceReference[] }
 async function character(db: Db, ownerId: string, id: string) {
-  const [row] = await db`SELECT id FROM characters WHERE id = ${id} AND owner_id = ${ownerId} AND deleted_at IS NULL`
+  const [row] = await db`SELECT id, document FROM characters WHERE id = ${id} AND owner_id = ${ownerId} AND deleted_at IS NULL`
   if (!row) fail(404, 'not_found', 'Character not found.')
+  return row
 }
 export async function getCharacterVoice(ownerId: string, id: string, db: Db = getDb()) {
   await character(db, ownerId, id)
@@ -43,7 +45,7 @@ export async function readVoiceUpload(event: H3Event) {
 }
 export async function uploadCharacterVoice(ownerId: string, id: string, input: { bytes: Buffer; name: string; requestId: string },
   convert = normalizeVoice) {
-  await character(getDb(), ownerId, id)
+  const currentCharacter = await character(getDb(), ownerId, id)
   await assertAccountActive(getDb(), ownerId)
   if (!ASSET_ID.test(input.requestId)) fail(400, 'invalid_upload', 'A unique upload ID is required.')
   const fingerprint = createHash('sha256').update(input.name).update(input.bytes).digest('hex')
@@ -56,12 +58,14 @@ export async function uploadCharacterVoice(ownerId: string, id: string, input: {
     return replayReceipt(receipt.reply, receipt.replayable) as Awaited<ReturnType<typeof getCharacterVoice>>
   }
   const existing = await lookup(getDb()); if (existing) return existing
+  await assertCharacterIdentity(getDb(), ownerId, currentCharacter.document)
   const normalized = await convert(input.bytes)
   const written: string[] = []
   try {
     return await getDb().begin(async tx => {
-      await lockOwner(tx, ownerId); await character(tx, ownerId, id); await assertAccountActive(tx, ownerId)
+      await lockOwner(tx, ownerId); const current = await character(tx, ownerId, id); await assertAccountActive(tx, ownerId)
       const replay = await lookup(tx); if (replay) return replay
+      await assertCharacterIdentity(tx, ownerId, current.document)
       await assertMediaQuota(tx, ownerId, normalized.bytes.length)
       const [previous] = await tx`SELECT asset_id FROM character_voices WHERE character_id = ${id} AND owner_id = ${ownerId}`
       const assetId = randomUUID(), key = `media/${assetId}/source.wav`

@@ -1,3 +1,4 @@
+import { approveMockIdentity } from '../fixtures/mock-identity'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -42,6 +43,7 @@ test('generated originals persist privately with correct MIME, ranges, job depen
     await migrate(process.env.DATABASE_URL)
     const db = getDb()
     await db`INSERT INTO app_users(id) VALUES ('alice'), ('bob')`
+    await approveMockIdentity('alice')
     await db`INSERT INTO projects(id, owner_id, title, board, viewport) VALUES
       ('original', 'alice', 'Original', ${db.json({ schemaVersion: 1, nodes: [], edges: [] })}, ${db.json({ x: 0, y: 0, scale: 1 })}),
       ('copy', 'alice', 'Copied result', ${db.json({ schemaVersion: 1, nodes: [], edges: [] })}, ${db.json({ x: 0, y: 0, scale: 1 })})`

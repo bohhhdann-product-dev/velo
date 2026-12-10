@@ -1,3 +1,4 @@
+import { approveMockIdentity } from '../fixtures/mock-identity'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
@@ -32,6 +33,7 @@ test('audio ownership, exact retry, wallet settlement, version race, ambiguous r
   await migrate(process.env.DATABASE_URL)
   const db=getDb(), storage=getStorage(), owner='audio-alice'
   await db`INSERT INTO app_users(id) VALUES (${owner}),('audio-bob')`
+  await approveMockIdentity(owner)
   await db`INSERT INTO projects(id,owner_id,title,board,viewport) VALUES ('audio-project',${owner},'Audio test','{"nodes":[],"edges":[]}', '{}')`
   const media = await withMediaFiles(async directory => {
    const video=join(directory,'source.mp4'),sound=join(directory,'voice.wav')
@@ -115,6 +117,20 @@ test('audio ownership, exact retry, wallet settlement, version race, ambiguous r
   const h3Manifest={...manifest,provider:'voplica',draft:{...manifest.draft,modelId:'minimax-h3'},references:[{nodeId:'mara',assetId:asset.id,characterVersionId:versionId,role:'reference_image'}]}
   await db`INSERT INTO generations(id,owner_id,project_id,generator_id,draft,manifest) VALUES (${h3Generation},${owner},'audio-project','h3-generator',${db.json(h3Manifest.draft)},${db.json(h3Manifest as any)})`
   await db`INSERT INTO generation_takes(id,generation_id,status,output_asset_id) VALUES (${h3Take},${h3Generation},'done',${asset.id})`
+  const beforeKyc=(await getWallet(owner)).reservedTokens, beforeCalls=calls
+  process.env.VELA_KYC_MODE='disabled'
+  await assert.rejects(createAudioFix(owner,h3Take,{...request,requestId:randomUUID()}),{statusCode:403,data:{code:'identity_verification_required'}})
+  await assert.rejects(uploadCharacterVoice(owner,'mara',{...upload,requestId:randomUUID()}),{statusCode:403,data:{code:'identity_verification_required'}})
+  assert.equal((await getWallet(owner)).reservedTokens,beforeKyc,'Missing identity approval never reserves audio tokens')
+  assert.ok((await getTakeAudio(owner,h3Take)).originalUrl,'Reading saved audio remains available')
+  process.env.VELA_KYC_MODE='mock'
+  const stopped=await createAudioFix(owner,h3Take,{...request,requestId:randomUUID()})
+  process.env.VELA_KYC_MODE='disabled'
+  await runAudioWorkerOnce(deps)
+  assert.equal(calls,beforeCalls,'Queued real-person audio must not submit when verification becomes unavailable')
+  assert.equal((await getWallet(owner)).reservedTokens,beforeKyc)
+  assert.equal((await db`SELECT error_code FROM take_audio_fixes WHERE id=${stopped.fixId}`)[0]!.error_code,'identity_verification_required')
+  process.env.VELA_KYC_MODE='mock'
   const voicedFix=await createAudioFix(owner,h3Take,{...request,requestId:randomUUID()})
   const [frozenVoice]=await db`SELECT voice_references,script FROM take_audio_fixes WHERE id=${voicedFix.fixId}`
   assert.equal(frozenVoice!.voice_references[0].assetId,voice.voice!.assetId,'An older H3 take picks the current character voice at audio admission')

@@ -1,4 +1,5 @@
 import { generationPromptTooLong } from './prompt-limit'
+import { assertGenerationIdentity, inheritRealCharacterProvenance } from '../character-identity'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import type postgres from 'postgres'
@@ -108,6 +109,7 @@ async function ingest(claim: Claim, output: ProviderOutput) {
       // Consume this job's reservation in the same transaction as its real bytes.
       await tx`UPDATE generation_takes SET reserved_bytes = 0 WHERE id = ${claim.id}`
       const asset = await persistGeneratedMedia(tx, claim.owner_id, `Generated ${output.mode}`, prepared, written)
+      await inheritRealCharacterProvenance(tx, claim.owner_id, asset.id, claim.manifest.references.map(ref => ref.assetId))
       await tx`UPDATE generation_takes SET status = 'done', output_asset_id = ${asset.id}, provider_response = NULL,
         lease_token = NULL, lease_until = NULL, error_code = NULL, error_message = NULL, updated_at = now() WHERE id = ${claim.id}`
       await settleTakeTokens(tx, claim.owner_id, claim.id, 'spend')
@@ -142,6 +144,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
     let output = claim.provider_response
     if (claim.status === 'queued') {
       await assertGenerationPolicy(getDb(), claim.owner_id, claim.manifest.draft.modelId)
+      await assertGenerationIdentity(getDb(), claim.owner_id, claim.manifest)
       if (generationPromptTooLong(claim.manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
       let references = await referenceData(claim)
       const audioReferences = claim.manifest.provider === 'voplica' ? [] : await signedAudioReferenceUrls(claim.owner_id, claim.manifest.voiceReferences ?? [])
@@ -157,6 +160,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
         const [current] = await tx`SELECT id FROM generation_takes WHERE id = ${claim.id} AND lease_token = ${claim.lease_token} AND status = 'preparing' FOR UPDATE`
         if (!current) return false
         await assertGenerationPolicy(tx, claim.owner_id, claim.manifest.draft.modelId)
+        await assertGenerationIdentity(tx, claim.owner_id, claim.manifest)
         await assertProviderSpendingAllowed(tx, claim.owner_id)
         await assertMediaQuota(tx, claim.owner_id, 0, 0)
         await tx`UPDATE generation_takes SET status = 'submitting', submitted_at = now(), lease_until = now() + interval '5 minutes', updated_at = now() WHERE id = ${claim.id}`

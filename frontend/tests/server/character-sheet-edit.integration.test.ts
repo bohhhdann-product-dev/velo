@@ -1,3 +1,4 @@
+import { approveMockIdentity } from '../fixtures/mock-identity'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
@@ -15,7 +16,7 @@ test('explicit character sheet adoption checks revision, ownership, completed im
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
   const schema = `vela_sheet_edit_${randomUUID().replaceAll('-', '')}`
   const admin = postgres(url.toString(), { max: 1, onnotice: () => {} })
-  const previous = process.env.DATABASE_URL
+  const previousEnv = { ...process.env }
   try {
     await admin`CREATE SCHEMA ${admin(schema)}`
     url.searchParams.set('search_path', schema)
@@ -23,6 +24,7 @@ test('explicit character sheet adoption checks revision, ownership, completed im
     await migrate(process.env.DATABASE_URL)
     const db = getDb()
     await db`INSERT INTO app_users(id) VALUES ('alice'), ('bob')`
+    await approveMockIdentity('alice')
     async function asset(kind = 'generated_image', owner = 'alice') {
       const id = randomUUID()
       await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, width, height, source_key, preview_key, sha256)
@@ -71,8 +73,8 @@ test('explicit character sheet adoption checks revision, ownership, completed im
     assert.equal((await getCharacter('alice', 'hero')).published!.sheetAssetId, candidate.result)
   } finally {
     await closeDb()
-    if (previous === undefined) delete process.env.DATABASE_URL
-    else process.env.DATABASE_URL = previous
+    for (const key of Object.keys(process.env)) if (!(key in previousEnv)) delete process.env[key]
+    Object.assign(process.env, previousEnv)
     await admin`DROP SCHEMA IF EXISTS ${admin(schema)} CASCADE`
     await admin.end()
   }

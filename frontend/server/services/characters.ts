@@ -6,6 +6,9 @@ import { ASSET_ID, MAX_IMAGE_PIXELS, assetIsUsed, assetUrl, fail, lockOwner, own
   rollbackFiles, withImageSlot, retireUnusedVersions, type Db, type NormalizedImage } from './media'
 import { getStorage } from './storage'
 import { replayReceipt } from './mutation-receipts'
+import { assertAccountActive } from './account-policy'
+import { assertCharacterIdentity, bindCharacterAsset, characterIdentity } from './character-identity'
+import type { CharacterKind, CharacterProvenance } from '../../app/entities/character/types'
 
 const ANGLES = ['front', 'left', 'right', 'extra'] as const
 type Angle = typeof ANGLES[number]
@@ -13,6 +16,7 @@ type Stage = 'face' | 'body'
 type Photos = Partial<Record<Angle, { assetId: string }>>
 interface PhotoStage { photos: Photos; notes: string; approved: boolean }
 interface CharacterDocument {
+  kind?: CharacterKind; provenance?: CharacterProvenance
   name: string; handle: string; face: PhotoStage; body: PhotoStage; revision: number
   sheetAssetId: string | null; characterVersionId: string | null; savedAt: number | null; publishedVersionId?: string | null; sheetModel?: string | null; sheetSourceTakeId?: string | null
 }
@@ -56,6 +60,10 @@ function photoStage(input: unknown): Pick<PhotoStage, 'photos' | 'notes'> {
 // Only editable inputs enter the document; approval, sheet and published IDs are server-owned.
 export function editCharacterDocument(current: CharacterDocument, input: unknown): CharacterDocument {
   const value = record(input)
+  const currentIdentity = characterIdentity(current)
+  if ((value.kind !== undefined && value.kind !== currentIdentity.kind)
+    || (value.provenance !== undefined && value.provenance !== currentIdentity.provenance))
+    fail(400, 'character_kind_immutable', 'A character cannot change between AI and real person. Create a new character instead.')
   const nextIdentity = identity(value)
   const face = photoStage(value.face)
   const body = photoStage(value.body)
@@ -79,6 +87,7 @@ async function ownedCharacter(db: Db, ownerId: string, id: string): Promise<Char
   if (!CHARACTER_ID.test(id)) fail(404, 'not_found', 'Character not found')
   const [row] = await db<CharacterRow[]>`SELECT * FROM characters WHERE id = ${id} AND owner_id = ${ownerId} AND deleted_at IS NULL`
   if (!row) fail(404, 'not_found', 'Character not found')
+  row.document = { ...row.document, ...characterIdentity(row.document) }
   return row
 }
 async function validatePhotos(db: Db, ownerId: string, document: CharacterDocument) {
@@ -87,10 +96,11 @@ async function validatePhotos(db: Db, ownerId: string, document: CharacterDocume
     const asset = await ownedAsset(db, ownerId, id)
     if (asset.kind !== 'upload' || !['image/jpeg', 'image/png', 'image/webp'].includes(asset.mime_type))
       fail(400, 'invalid_photo', 'Choose an uploaded JPG, PNG or WebP source photo')
+    await bindCharacterAsset(db, ownerId, asset, characterIdentity(document).kind)
   }
 }
 async function characterDto(db: Db, row: CharacterRow) {
-  const doc = row.document
+  const doc = { ...row.document, ...characterIdentity(row.document) }
   const hydrateStage = async (stage: PhotoStage) => {
     const photos: Partial<Record<Angle, { id: string; assetId: string; name: string; url: string }>> = {}
     for (const angle of ANGLES) {
@@ -105,7 +115,7 @@ async function characterDto(db: Db, row: CharacterRow) {
   const [publishedRow] = publishedId ? await db`SELECT document FROM character_versions
     WHERE id = ${publishedId} AND character_id = ${row.id} AND owner_id = ${row.owner_id} AND retired_at IS NULL` : []
   const publishedDoc = publishedRow?.document as CharacterDocument | undefined
-  const published = publishedDoc ? { ...publishedDoc, face: await hydrateStage(publishedDoc.face), body: await hydrateStage(publishedDoc.body),
+  const published = publishedDoc ? { ...publishedDoc, ...characterIdentity(publishedDoc), face: await hydrateStage(publishedDoc.face), body: await hydrateStage(publishedDoc.body),
     sheetUrl: publishedDoc.sheetAssetId ? assetUrl(publishedDoc.sheetAssetId) : null } : null
   return { ...doc, published, id: row.id, face: await hydrateStage(doc.face), body: await hydrateStage(doc.body),
     storageRevision: row.storage_revision, createdAt: new Date(row.created_at).getTime(),
@@ -129,12 +139,13 @@ function uniqueHandleError(error: unknown): never {
 }
 type Mutation = { expectedRevision: unknown; clientMutationId?: unknown }
 async function mutateCharacter(ownerId: string, id: string, request: Mutation, payload: unknown,
-  work: (tx: postgres.TransactionSql, row: CharacterRow) => Promise<CharacterDocument>) {
+  work: (tx: postgres.TransactionSql, row: CharacterRow) => Promise<CharacterDocument>, requireVerification = true) {
   const key = mutationKey(request.clientMutationId)
   const requestHash = hash({ expectedRevision: request.expectedRevision, payload })
   try {
     return await getDb().begin(async (tx) => {
       await lockOwner(tx, ownerId)
+      await assertAccountActive(tx, ownerId)
       if (key) {
         const [receipt] = await tx`SELECT request_hash, response, created_at > now() - interval '7 days' AS replayable FROM character_mutations
           WHERE owner_id = ${ownerId} AND character_id = ${id} AND mutation_id = ${key}`
@@ -145,6 +156,7 @@ async function mutateCharacter(ownerId: string, id: string, request: Mutation, p
       }
       const row = await ownedCharacter(tx, ownerId, id)
       assertCharacterRevision(row, request.expectedRevision)
+      if (requireVerification) await assertCharacterIdentity(tx, ownerId, row.document)
       const document = await work(tx, row)
       const [updated] = await tx<CharacterRow[]>`UPDATE characters SET document = ${tx.json(document as unknown as postgres.JSONValue)},
         handle = ${document.handle}, storage_revision = storage_revision + 1, updated_at = now()
@@ -173,15 +185,20 @@ export async function getCharacter(ownerId: string, id: string) {
 }
 export async function createCharacter(ownerId: string, input: unknown) {
   const value = record(input)
+  const kind = value.kind ?? 'real'
+  if (kind !== 'real' && kind !== 'ai') fail(400, 'invalid_character_kind', 'Choose an AI or real-person character.')
+  if (kind === 'ai' && value.aiDeclarationAccepted !== true)
+    fail(400, 'ai_declaration_required', 'Confirm that the references describe a fictional AI character.')
   const key = mutationKey(value.clientMutationId, true)!
   const requestHash = hash(value)
   const id = value.id === undefined ? `character_${randomUUID()}` : value.id
   if (typeof id !== 'string' || !CHARACTER_ID.test(id)) fail(400, 'invalid_character', 'Invalid character ID')
-  const document: CharacterDocument = { ...identity(value), face: { photos: {}, notes: '', approved: false },
+  const document: CharacterDocument = { kind, provenance: kind === 'ai' ? 'declared_ai' : 'real_person', ...identity(value), face: { photos: {}, notes: '', approved: false },
     body: { photos: {}, notes: '', approved: false }, revision: 0, sheetAssetId: null, characterVersionId: null, savedAt: null }
   try {
     return await getDb().begin(async (tx) => {
       await lockOwner(tx, ownerId)
+      await assertAccountActive(tx, ownerId)
       const [receipt] = await tx`SELECT fingerprint, reply, created_at > now() - interval '7 days' AS replayable FROM mutation_receipts
         WHERE owner_id = ${ownerId} AND scope = 'characters:create' AND client_mutation_id = ${key}`
       if (receipt) {
@@ -190,6 +207,7 @@ export async function createCharacter(ownerId: string, input: unknown) {
       }
       const [existing] = await tx<CharacterRow[]>`SELECT * FROM characters WHERE id = ${id}`
       if (existing) fail(409, 'character_exists', 'This character ID is unavailable')
+      await assertCharacterIdentity(tx, ownerId, document)
       const [count] = await tx`SELECT count(*)::int AS count FROM characters WHERE owner_id = ${ownerId} AND deleted_at IS NULL`
       if (Number(count!.count) >= 200) fail(413, 'quota_exceeded', 'Your character limit has been reached')
       const [row] = await tx<CharacterRow[]>`INSERT INTO characters (id, owner_id, handle, document)
@@ -270,6 +288,7 @@ export async function buildCharacterSheet(ownerId: string, id: string, input: un
   // under the owner lock before treating the newer revision as a conflicting edit.
   if (snapshot.storage_revision !== value.expectedRevision) return replayOrConflict()
   assertCharacterRevision(snapshot, value.expectedRevision)
+  await assertCharacterIdentity(getDb(), ownerId, snapshot.document)
   requireIdentity(snapshot.document)
   if (!snapshot.document.face.approved || !snapshot.document.body.approved)
     fail(400, 'incomplete_character', 'Approve the face and body first')
@@ -282,6 +301,7 @@ export async function buildCharacterSheet(ownerId: string, id: string, input: un
           fail(409, 'stale_character_revision', 'The photos changed while building the sheet')
         await validatePhotos(tx, ownerId, row.document)
         const asset = await persistImage(tx, ownerId, `${row.document.name} reference sheet`, image, 'sheet', written)
+        await bindCharacterAsset(tx, ownerId, asset, characterIdentity(row.document).kind)
         return { ...row.document, sheetAssetId: asset.id, characterVersionId: null, savedAt: null, sheetModel: null, sheetSourceTakeId: null }
       })
     } catch (error) { await rollbackFiles(ownerId, written); throw error }
@@ -330,6 +350,7 @@ export async function applyCharacterSheet(ownerId: string, id: string, input: un
           AND EXISTS (SELECT 1 FROM jsonb_array_elements(g.manifest->'references') ref
             WHERE ref->>'characterVersionId' = ${currentId})`
       if (!take) fail(409, 'invalid_sheet_edit', 'Choose a finished image made with the current saved character')
+      await bindCharacterAsset(tx, ownerId, { id: take.asset_id }, characterIdentity(row.document).kind)
       await validatePhotos(tx, ownerId, row.document)
       await retireUnusedVersions(tx, ownerId)
       const [count] = await tx`SELECT count(*)::int AS count FROM character_versions WHERE owner_id = ${ownerId} AND retired_at IS NULL`
@@ -357,7 +378,7 @@ export async function discardCharacterDraft(ownerId: string, id: string, input: 
       const document = structuredClone(version.document) as CharacterDocument
       await validatePhotos(tx, ownerId, document)
       return { ...document, publishedVersionId: publishedId, revision: row.document.revision + 1 }
-    })
+    }, false)
 }
 export async function deleteCharacter(ownerId: string, id: string, input: unknown) {
   const value = record(input)
@@ -366,6 +387,7 @@ export async function deleteCharacter(ownerId: string, id: string, input: unknow
   const scope = `characters:${id}:delete`
   return getDb().begin(async (tx) => {
     await lockOwner(tx, ownerId)
+    await assertAccountActive(tx, ownerId)
     const [receipt] = await tx`SELECT fingerprint, reply, created_at > now() - interval '7 days' AS replayable FROM mutation_receipts
       WHERE owner_id = ${ownerId} AND scope = ${scope} AND client_mutation_id = ${key}`
     if (receipt) {

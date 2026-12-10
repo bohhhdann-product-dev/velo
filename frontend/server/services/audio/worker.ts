@@ -13,6 +13,7 @@ import { prepareAudioVideo } from './delivery'
 import { replaceSoundtrack } from './ffmpeg'
 import { signedAudioReferenceUrls, type VoiceReference } from './voices'
 import { ownedAudioTake, settleAudioTokens } from './service'
+import { assertGenerationIdentity, inheritRealCharacterProvenance } from '../character-identity'
 interface Claim {
   id: string; owner_id: string; take_id: string; status: string; provider_model: string; script: string;
   source_asset_id: string; voice_references: VoiceReference[]; source_revision: number;
@@ -58,7 +59,8 @@ export async function runAudioWorkerOnce(deps: AudioWorkerDependencies = {}) {
   let preparedVideo: Awaited<ReturnType<typeof prepareAudioVideo>> | undefined
   try {
     if (claim.status === 'queued') {
-      await ownedAudioTake(getDb(), claim.owner_id, claim.take_id)
+      const initialTake = await ownedAudioTake(getDb(), claim.owner_id, claim.take_id)
+      await assertGenerationIdentity(getDb(), claim.owner_id, { ...initialTake.manifest, voiceReferences: claim.voice_references }, claim.source_asset_id)
       preparedVideo = await (deps.video ?? prepareAudioVideo)(claim.owner_id, claim.source_asset_id)
       const voiceUrls = await signedAudioReferenceUrls(claim.owner_id, claim.voice_references)
       const marked = await getDb().begin(async tx => {
@@ -66,6 +68,7 @@ export async function runAudioWorkerOnce(deps: AudioWorkerDependencies = {}) {
         const take = await ownedAudioTake(tx, claim.owner_id, claim.take_id)
         await assertProviderSpendingAllowed(tx, claim.owner_id)
         await assertGenerationPolicy(tx, claim.owner_id, take.manifest.draft.modelId)
+        await assertGenerationIdentity(tx, claim.owner_id, { ...take.manifest, voiceReferences: claim.voice_references }, claim.source_asset_id)
         await assertMediaQuota(tx, claim.owner_id, 0, 0)
         const rows = await tx`UPDATE take_audio_fixes SET status = 'submitting', submitted_at = now(), updated_at = now()
           WHERE id = ${claim.id} AND lease_token = ${claim.lease_token} AND status = 'preparing' RETURNING id`
@@ -94,6 +97,7 @@ export async function runAudioWorkerOnce(deps: AudioWorkerDependencies = {}) {
         await tx`UPDATE take_audio_fixes SET reserved_bytes = 0 WHERE id = ${claim.id}`
         const asset = await persistGeneratedMedia(tx, claim.owner_id, 'Video with improved audio', { kind: 'generated_video', source: mixed.bytes,
           mimeType: 'video/mp4', extension: 'mp4', width: mixed.width, height: mixed.height, preview }, written)
+        await inheritRealCharacterProvenance(tx, claim.owner_id, asset.id, [claim.source_asset_id])
         await tx`UPDATE take_audio_fixes SET status = 'done', output_asset_id = ${asset.id},
           lease_token = NULL, lease_until = NULL, error_code = NULL, updated_at = now() WHERE id = ${claim.id}`
         // A user selecting an earlier version during processing keeps that selection.

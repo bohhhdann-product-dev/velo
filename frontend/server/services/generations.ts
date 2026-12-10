@@ -27,6 +27,7 @@ import { pinCharacterVoices } from './audio/voices'
 import { getStorage } from './storage'
 import { generationPromptTooLong, GENERATION_PROMPT_TOO_LONG } from './generation/prompt-limit'
 import { takeRefusal } from './reference-reports'
+import { assertReferenceIdentity } from './character-identity'
 
 const requestSchema = z.object({ generatorId: idSchema, expectedRevision: z.number().int().positive(), clientMutationId: idSchema,
   expectedPriceTokens: z.number().int().nonnegative().optional(), pricingVersion: z.string().max(100).optional() }).strict()
@@ -103,6 +104,7 @@ async function manifestFor(tx: postgres.TransactionSql, ownerId: string, board: 
       assetId = take.output_asset_id
     } else fail(400, 'invalid_reference', 'Choose an image reference or a finished result.')
     const asset = await ownedAsset(tx, ownerId, assetId)
+    await assertReferenceIdentity(tx, ownerId, { assetId, characterVersionId })
     if (!['image/png', 'image/jpeg', 'image/webp', 'video/mp4'].includes(asset.mime_type))
       fail(400, 'invalid_reference', 'Choose a stored image or video reference.')
     // A take card exposes its saved still. Uploaded video references expose the clip.

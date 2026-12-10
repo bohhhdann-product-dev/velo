@@ -13,6 +13,7 @@ import { audioDeliveryConfigured } from './delivery'
 import { inspectVideoBytes, mediaToolsAvailable } from './ffmpeg'
 import { currentCharacterVoices, type VoicedManifest } from './voices'
 import { AUDIO_SCRIPT_LIMIT, AUDIO_VERSION_LIMIT } from '../../../app/entities/studio/audio'
+import { assertGenerationIdentity } from '../character-identity'
 export const AUDIO_ACTIVE = ['queued', 'preparing', 'submitting', 'ingesting', 'unknown']
 export async function ownedAudioTake(db: Db, ownerId: string, takeId: string) {
   if (!ASSET_ID.test(takeId)) fail(404, 'not_found', 'Video take not found.')
@@ -79,7 +80,9 @@ export async function createAudioFix(ownerId: string, takeId: string, input: unk
   const config = audioConfig()
   if (!config.enabled) fail(503, 'audio_disabled', 'Audio generation is not enabled yet.')
   if (!audioDeliveryConfigured()) fail(503, 'audio_delivery_unavailable', 'Private video delivery is not configured yet.')
-  const take = await ownedAudioTake(getDb(), ownerId, takeId), facts = await sourceFacts(ownerId, take)
+  const take = await ownedAudioTake(getDb(), ownerId, takeId)
+  await assertGenerationIdentity(getDb(), ownerId, take.manifest, take.original_asset_id ?? take.output_asset_id)
+  const facts = await sourceFacts(ownerId, take)
   await getWallet(ownerId)
   return getDb().begin(async tx => {
     await lockOwner(tx, ownerId); await assertProviderSpendingAllowed(tx, ownerId)
@@ -88,6 +91,7 @@ export async function createAudioFix(ownerId: string, takeId: string, input: unk
     await assertGenerationPolicy(tx, ownerId, current.manifest.draft.modelId)
     if ((current.original_asset_id ?? current.output_asset_id) !== facts.assetId) fail(409, 'audio_source_changed', 'This video changed. Open Improve audio again.')
     const voices = await currentCharacterVoices(tx, ownerId, current.manifest.references)
+    await assertGenerationIdentity(tx, ownerId, { ...current.manifest, voiceReferences: voices }, facts.assetId)
     if (voices.length > 6) fail(400, 'too_many_voices', 'Improve audio supports up to six character voices.')
     const providerScript = checkedScript(script, voices.map(v => v.name))
     const quote = quoteAudio(facts.durationMs, (await getAccountPolicy(tx, ownerId)).discountPercent)

@@ -1,3 +1,4 @@
+import { approveMockIdentity } from '../fixtures/mock-identity'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -33,6 +34,7 @@ test('receipts replay for seven days, compact in bounded batches, and reject exp
     const db = getDb()
     await db`INSERT INTO app_users(id) VALUES ('receipt-user')`
     const owner = 'receipt-user'
+    await approveMockIdentity(owner)
     const accepted: { replay: () => Promise<unknown>; reply: unknown }[] = []
     async function remember<T>(replay: () => Promise<T>): Promise<T> {
       const reply = await replay()
