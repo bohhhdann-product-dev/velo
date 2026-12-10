@@ -112,7 +112,9 @@ test('model controls persist into admitted manifests with ownership checks and r
       [0, 1, 3, 4, 5, 6, 7, 8, 2].map(index => assets[index]!.id))
     assert.ok(pinned.manifest.prompt.startsWith('Image 1 is the first frame.\nImage 9 is the last frame.\n'))
     assert.ok(pinned.manifest.prompt.endsWith('\nShow image 2'))
-    assert.deepEqual([...pinned.manifest.prompt.matchAll(/image (\d+) is an earlier generated image\./g)]
+    const stillGuidance = pinned.manifest.prompt.split('\n').filter((line: string) => line.includes('are earlier generated images.'))
+    assert.equal(stillGuidance.length, 1, 'All generated stills share compact continuity guidance')
+    assert.deepEqual([...stillGuidance[0]!.matchAll(/image (\d+)/g)]
       .map(match => Number(match[1])).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9],
     'Every distinct generated still keeps its correctly numbered continuity guidance')
     const overPinnedLimit = await grouped(true)

@@ -11,6 +11,7 @@ const modelStatusCopy = Object.fromEntries(VOPLICA_CATALOG.flatMap(({ name }) =>
 export const uk: Record<string, string> = {
   ...charactersUk,
   'On canvas': 'На полотні',
+  'The prompt and reference guidance exceed 12,000 characters. Shorten the prompt before generating.': 'Промпт разом із вказівками для референсів перевищує 12 000 символів. Скоротіть промпт перед генерацією.',
   'This reference cannot be connected to this generator.': 'Цей референс не можна підключити до цього генератора.',
   'Only a sound refusal can be prepared without sound.': 'Без звуку можна підготувати лише результат, відхилений через звукову доріжку.',
   'This model does not support generation without sound. Choose a supported video model.': 'Ця модель не підтримує створення відео без звуку. Виберіть іншу відеомодель.',
