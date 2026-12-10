@@ -10,6 +10,14 @@ const modelStatusCopy = Object.fromEntries(VOPLICA_CATALOG.flatMap(({ name }) =>
 ]))
 export const uk: Record<string, string> = {
   ...charactersUk,
+  'On canvas': 'На полотні',
+  'This reference cannot be connected to this generator.': 'Цей референс не можна підключити до цього генератора.',
+  'Only a sound refusal can be prepared without sound.': 'Без звуку можна підготувати лише результат, відхилений через звукову доріжку.',
+  'This model does not support generation without sound. Choose a supported video model.': 'Ця модель не підтримує створення відео без звуку. Виберіть іншу відеомодель.',
+  'Restore the original generator before preparing this take.': 'Відновіть початковий генератор, щоб підготувати цей результат.',
+  'Wait for the current generation before preparing another take.': 'Дочекайтеся завершення поточної генерації.',
+  'This older take has no saved reference snapshot. Set up a new generator instead.': 'Для цього попереднього результату не збережено початкові референси. Налаштуйте новий генератор.',
+  'An original reference is no longer available. Restore it before preparing this take.': 'Початковий референс або його версія більше недоступні. Відновіть їх перед підготовкою результату.',
   'Videos': 'Відео',
   'Video references need private cloud storage so the model can read the video.': 'Для відеореференсів потрібне приватне хмарне сховище, доступне моделі.',
   'Video reference pricing is being verified.': 'Перевіряємо вартість генерації з відеореференсами.',
