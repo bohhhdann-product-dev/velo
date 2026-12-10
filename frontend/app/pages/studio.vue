@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { useStudioStore } from '~/stores/studio'
 const studio = useStudioStore()
 const error = shallowRef('')
@@ -24,9 +27,9 @@ onMounted(open)
     class="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-ink-3"
   >
     <template v-if="error"
-      ><p role="alert">{{ error }}</p>
-      <button @click="open">Try again</button></template
+      ><p role="alert">{{ t(error) }}</p>
+      <button @click="open">{{ t('Try again') }}</button></template
     >
-    <span v-else role="status">Opening your canvas…</span>
+    <span v-else role="status">{{ t('Opening your canvas…') }}</span>
   </div>
 </template>

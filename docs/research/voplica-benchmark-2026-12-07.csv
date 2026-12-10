@@ -1,0 +1,18 @@
+model,kind,status,width,height,duration_seconds,credits,usd,billing_final,billing_source,notes
+MiniMax H3,video,Готово,1344,768,5.175,13.616,0.172469,true,payment.totalChargedMilli,
+H3 Eros Max · Beta7,video,Готово,1344,768,5.175,12.448,0.157675,true,payment.totalChargedMilli,
+MiniMax H3 Image,image,Готово,1024,1024,,1.247,0.015795,true,payment.totalChargedMilli,
+Z-Image Turbo,image,Готово,1024,1024,,1.605,0.020330,true,payment.totalChargedMilli,Попередній успішний тест; повторно не запускали
+Z-Image Base,image,Готово,1024,1024,,2.399,0.030387,true,payment.totalChargedMilli,
+FLUX 3 Klein,image,Готово,1024,1024,,2.609,0.033047,true,payment.totalChargedMilli,
+FLUX 3 Klein Base,image,Готово,1024,1024,,2.578,0.032655,true,payment.totalChargedMilli,
+Qwen Image 2512,image,Готово,1024,1024,,3.493,0.044245,true,payment.totalChargedMilli,
+Qwen Image Edit 2511,image,Готово,1024,1024,,3.058,0.038735,true,payment.totalChargedMilli,Text-to-image без референсу; редагування не тестували
+Qwen Image 2.1,image,Готово,1024,1024,,2.074,0.026271,true,payment.totalChargedMilli,
+Nano Banana Pro,image,Готово,1024,1024,,21.649,0.274221,true,payment.totalChargedMilli,
+Nano Banana 2.1,image,Готово,1024,1024,,7.411,0.093873,true,payment.totalChargedMilli,
+Krea 2,image,Готово,1024,1024,,3.153,0.039938,true,payment.totalChargedMilli,
+LTX 2.5,video,Готово,1280,736,5.100,18.793,0.238045,true,payment.totalChargedMilli,
+WAN 3.0,video,Готово,1280,720,5.039,35.647,0.451529,true,payment.totalChargedMilli,
+WAN 3.0 Prime,video,Готово,1280,720,5.039,64.110,0.812060,true,payment.totalChargedMilli,
+Seedance 2.5 · Voplica,video,Готово,1280,720,5.056,167.795,2.125403,true,payment.totalChargedMilli,

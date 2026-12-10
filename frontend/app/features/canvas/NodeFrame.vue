@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Trash2 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 const props = withDefaults(
@@ -54,7 +57,7 @@ function activateTitle(event: MouseEvent) {
         v-if="editing"
         ref="nameInput"
         v-model="name"
-        aria-label="Node name"
+        :aria-label="t('Node name')"
         class="node-name-input"
         maxlength="80"
         @pointerdown.stop
@@ -70,8 +73,8 @@ function activateTitle(event: MouseEvent) {
         role="button"
         tabindex="0"
         class="node-name truncate"
-        :aria-label="`Rename ${title}`"
-        title="Click to rename"
+        :aria-label="t('Rename {name}', { name: title })"
+        :title="t('Click to rename')"
         @click.stop="activateTitle"
         @keydown.enter.stop.prevent="rename"
         @keydown.space.stop.prevent="rename"
@@ -80,23 +83,25 @@ function activateTitle(event: MouseEvent) {
       <span v-if="badge" class="node-badge">{{ badge }}</span>
       <button
         class="node-delete"
-        :aria-label="`Delete ${title}`"
-        title="Delete node"
+        :aria-label="t('Delete {name}', { name: title })"
+        :title="t('Delete node')"
         @pointerdown.stop
         @click.stop="$emit('remove')"
       >
         <Trash2 class="size-3.5" />
       </button>
     </div>
-    <div class="node-content" :style="contentScale !== 1 ? { zoom: contentScale } : undefined">
-      <slot />
+    <div class="node-clip">
+      <div class="node-content" :style="contentScale !== 1 ? { zoom: contentScale } : undefined">
+        <slot />
+      </div>
     </div>
     <slot name="ports" />
     <button
       data-resize
       class="node-resize"
-      aria-label="Resize node"
-      title="Drag to resize"
+      :aria-label="t('Resize node')"
+      :title="t('Drag to resize')"
       @keydown.left.stop.prevent="$emit('resizeStep', -0.1)"
       @keydown.down.stop.prevent="$emit('resizeStep', -0.1)"
       @keydown.right.stop.prevent="$emit('resizeStep', 0.1)"
@@ -106,3 +111,13 @@ function activateTitle(event: MouseEvent) {
     </button>
   </div>
 </template>
+
+<style scoped>
+/* Clip in world coordinates, outside CSS zoom, so the card and its content
+   share one continuous contour at every node size. Ports remain outside. */
+.node-clip { overflow: clip; border-radius: inherit; }
+/* The handle is targetable before hover (also on touch). Its transparent hit
+   area surrounds the visible arc without painting over the card corner. */
+.node-resize { width: 44px; height: 44px; pointer-events: auto; touch-action: none; }
+.node-resize:focus-visible .node-resize-arc { border-color: var(--accent); }
+</style>

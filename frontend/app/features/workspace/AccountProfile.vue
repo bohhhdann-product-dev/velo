@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { UserButton } from '@clerk/nuxt/components'
 import { useUser } from '@clerk/nuxt/composables'
 const { user } = useUser()
@@ -7,7 +10,7 @@ const { user } = useUser()
   <div class="profile-row">
     <UserButton />
     <span class="sidebar-label"
-      >{{ user?.firstName || 'Your account' }}<small>Personal account</small></span
+      >{{ user?.firstName || t('Your account') }}<small>{{ t('Personal account') }}</small></span
     >
   </div>
 </template>

@@ -1,11 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import sharp from 'sharp'
+import type postgres from 'postgres'
 import { downloadProviderOutput, providerOutputUrl, isPublicAddress } from '../../server/services/provider-download'
-import { prepareGeneratedMedia, inspectGeneratedMp4 } from '../../server/services/generated-media'
+import { prepareGeneratedMedia, inspectGeneratedMp4, persistGeneratedMedia } from '../../server/services/generated-media'
 import { parseMediaRange } from '../../server/services/media-range'
 import { createModelArkMediaFixture, createSyntheticMp4 } from '../fixtures/modelark-media'
 import type { ProviderId } from '../../server/services/generation/provider'
+
+test('optional view admission does not swallow database, rate-limit or unrelated errors', async () => {
+  for (const error of [new Error('database unavailable'),
+    { statusCode: 429, data: { code: 'upload_rate_limited' } },
+    { statusCode: 503, data: { code: 'quota_exceeded' } }]) {
+    let calls = 0
+    const tx = (async () => {
+      calls++
+      // Mandatory media passes its three quota reads; the optional-view check fails.
+      if (calls === 4) throw error
+      return [{ count: 0, bytes: '0', recent: 0, slots: 0 }]
+    }) as unknown as postgres.TransactionSql
+    const keys: string[] = []
+    await assert.rejects(persistGeneratedMedia(tx, 'alice', 'No silent fallback', {
+      kind: 'generated_image', source: Buffer.from('original'), mimeType: 'image/png', extension: 'png',
+      width: 1, height: 1, preview: null, view: Buffer.from('view'),
+    }, keys), cause => cause === error)
+    assert.equal(calls, 4)
+    assert.deepEqual(keys, [])
+  }
+})
 
 test('provider downloads pin a public address, send no credentials, reject redirects and enforce streamed limits', async (t) => {
   const fixture = await createModelArkMediaFixture(t, {
@@ -108,16 +130,48 @@ test('generated image originals and video/last-frame bytes survive unchanged; un
     assert.equal(image.mimeType, mime)
     assert.equal((await sharp(image.preview!.bytes).metadata()).format, 'webp')
     assert.equal((await sharp(image.preview!.bytes).metadata()).exif, undefined)
+    if (image.view) {
+      const view = await sharp(image.view).metadata()
+      assert.equal(view.format, 'jpeg')
+      assert.equal(view.isProgressive, true)
+      assert.equal(view.width, image.width)
+      assert.equal(view.height, image.height)
+      assert.equal(view.exif, undefined)
+      assert.ok(image.view.length < image.source.length)
+    }
   }
   const video = await prepareGeneratedMedia({ mode: 'video', url: fixture.url('/video.mp4'), posterUrl: fixture.url('/original.jpg') })
   assert.deepEqual(video.source, mp4)
   assert.deepEqual(video.preview!.bytes, jpeg)
   assert.equal(video.preview!.mimeType, 'image/jpeg')
+  assert.equal(video.view, undefined, 'Video frames and originals are not replaced by display JPEGs')
   assert.deepEqual({ width: video.width, height: video.height }, { width: 320, height: 240 })
   assert.equal((await prepareGeneratedMedia({ mode: 'video', url: fixture.url('/video.mp4') })).preview, null)
   await assert.rejects(prepareGeneratedMedia({ mode: 'image', url: fixture.url('/malformed') }), { statusCode: 502 })
   await assert.rejects(prepareGeneratedMedia({ mode: 'video', url: fixture.url('/truncated.mp4') }), { statusCode: 502 })
   assert.throws(() => inspectGeneratedMp4(Buffer.from('not an MP4')))
+})
+
+test('display JPEGs preserve appearance and reduce bytes: alpha and already small sources keep their original', async (t) => {
+  const png = await sharp({ create: { width: 30, height: 20, channels: 4, background: { r: 40, g: 80, b: 120, alpha: 0.5 } } }).png().toBuffer()
+  const webp = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#204060' } }).webp().toBuffer()
+  const pixels = Buffer.from(Array.from({ length: 128 * 128 * 3 }, (_, i) => (i * 173 + Math.floor(i / 41) * 73) % 256))
+  const opaque = await sharp(pixels, { raw: { width: 128, height: 128, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer()
+  const fixture = await createModelArkMediaFixture(t, { '/transparent.png': png, '/small.webp': webp, '/opaque.png': opaque })
+  for (const [path, bytes] of [['/transparent.png', png], ['/small.webp', webp]] as const) {
+    const image = await prepareGeneratedMedia({ mode: 'image', url: fixture.url(path) })
+    assert.deepEqual(image.source, bytes)
+    assert.equal(image.view, null, path)
+  }
+  const image = await prepareGeneratedMedia({ mode: 'image', url: fixture.url('/opaque.png') })
+  assert.deepEqual(image.source, opaque)
+  assert.ok(image.view && image.view.length < opaque.length)
+  const info = await sharp(image.view).metadata()
+  assert.equal(info.format, 'jpeg')
+  assert.equal(info.isProgressive, true)
+  assert.equal(info.width, 128)
+  assert.equal(info.height, 128)
+  assert.equal(info.hasAlpha, false)
 })
 
 test('generated media requires the saved provider to match output before source or poster downloads', async (t) => {

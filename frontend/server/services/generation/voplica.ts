@@ -1,5 +1,6 @@
+import { generationPromptTooLong } from './prompt-limit'
 import { createHash } from 'node:crypto'
-import { VOPLICA_EROS_MODEL, VOPLICA_MODELS, VOPLICA_WORKFLOW, voplicaConfig } from './voplica-config'
+import { VOPLICA_EROS_MODEL, voplicaModel, VOPLICA_WORKFLOW, voplicaConfig } from './voplica-config'
 import { ProviderFailure, type GenerationManifest, type GenerationProvider, type ProviderState, type ProviderUsage } from './provider'
 
 const FILES = '/voplica.api.files.FilesService/'
@@ -24,15 +25,16 @@ export function voplicaTakeKey(takeId: string) {
 }
 
 export function voplicaVideoRequest(manifest: GenerationManifest, fileIds: string[], takeId: string) {
+  if (generationPromptTooLong(manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
   const { draft } = manifest
-  const model = VOPLICA_MODELS[draft.modelId as keyof typeof VOPLICA_MODELS]
+  const model = voplicaModel(draft.modelId)
   const size = SIZES[draft.aspect]
   const first = manifest.references.filter(ref => ref.role === 'first_frame')
   const last = manifest.references.filter(ref => ref.role === 'last_frame')
   const frames = first.length + last.length > 0
-  if (!model || model.variant !== manifest.providerModel || draft.mode !== 'video'
+  if (!model || model.recipe !== 'h3-video' || model.variant !== manifest.providerModel || draft.mode !== 'video'
     || manifest.providerWorkflow !== VOPLICA_WORKFLOW || !size || draft.videoQuality !== '720p'
-    || ![5, 10, 15].includes(draft.durationS) || draft.trial
+    || ![5, 10, 15].includes(draft.durationS) || draft.trial || draft.sound !== undefined
     || fileIds.length !== manifest.references.length || fileIds.length > 9 || fileIds.some(id => !identifier(id))
     || first.length > 1 || last.length > 1 || (last.length > 0 && !first.length)
     || (frames && manifest.references.some(ref => ref.role === 'reference_image'))
@@ -54,6 +56,38 @@ export function voplicaVideoRequest(manifest: GenerationManifest, fileIds: strin
       width: integer(size[0]), height: integer(size[1]), num_frames: integer(numFrames),
       frame_rate: { literal: { floatValue: 24 } }, generation_mode: integer(frames ? 21 : 20),
       inference_mode: integer(1), ...(references.length ? { references: list(references) } : {}) }) },
+  }
+}
+
+/** One image per durable take. The caller's output count never multiplies provider work inside a take. */
+export function voplicaImageRequest(manifest: GenerationManifest, fileIds: string[], takeId: string) {
+  if (generationPromptTooLong(manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
+  const { draft } = manifest
+  const model = voplicaModel(draft.modelId)
+  const dimensions = { '1:1': [1024, 1024], '16:9': [1024, 576], '9:16': [576, 1024] }[draft.aspect]
+  if (!model || model.mode !== 'image' || !['image-gpu', 'image-external'].includes(model.recipe)
+    || model.variant !== manifest.providerModel || model.workflow !== manifest.providerWorkflow
+    || draft.mode !== 'image' || !dimensions || !['1k', '2k'].includes(draft.imageQuality) || draft.trial
+    || !manifest.prompt.trim() || fileIds.length !== manifest.references.length || fileIds.length > model.maxReferences
+    || fileIds.some(id => !identifier(id)) || manifest.references.some(ref => ref.role !== 'reference_image'))
+    throw new ProviderFailure('rejected', 'unsupported_voplica_image_parameters')
+  const factor = draft.imageQuality === '2k' ? 2 : 1
+  const references = manifest.references.map((ref, index) => map({
+    file: map({ file_id: string(fileIds[index]!) }), role: integer(ref.identitySheet ? 10 : 11),
+    name: string(ref.name || `ref${index + 1}`),
+    ...(!ref.identitySheet ? { purpose: integer(ref.characterVersionId ? 100 : 1), subject_binding: string(`subject_${index + 1}`) } : {}),
+  }))
+  const input = map({ prompt: string(manifest.prompt), base_model_id: string(model.variant),
+    width: integer(dimensions[0]! * factor), height: integer(dimensions[1]! * factor),
+    generation_mode: integer(references.length ? 3 : 1), num_images: integer(1),
+    ...(model.recipe === 'image-gpu' ? { inference_mode: integer(3) } : {}),
+    ...(references.length ? { references: list(references) } : {}) })
+  return { workflowVariantId: model.workflow, visibility: 'PRIVATE',
+    contentPublishPolicy: { publishStage: 'STAGE_NONE', defaultVisibility: 'PRIVATE' },
+    idempotencyKey: voplicaTakeKey(takeId),
+    // With no upscale_size, the public GPU workflow takes its documented direct
+    // refinement path; optional enhancements default to false. Do not add paid steps.
+    workflowInput: model.recipe === 'image-external' ? { data: input } : { main: input },
   }
 }
 
@@ -231,12 +265,17 @@ export function voplicaProvider(fetcher: typeof fetch = fetch): GenerationProvid
       await save({ ...state, uploads: remaining, ...(state.uploadProgress ? { uploadProgress: progress } : {}) })
     },
     async image() { throw new ProviderFailure('rejected', 'unsupported_voplica_image') },
+    async startImage(manifest, fileIds, takeId) {
+      const result = await request(RUNS + 'ExecuteWorkflow', voplicaImageRequest(manifest, fileIds, takeId), true)
+      if (!identifier(result?.workflowExecutionId)) throw new ProviderFailure('unknown', 'provider_missing_task_id')
+      return result.workflowExecutionId
+    },
     async video(manifest, fileIds, takeId) {
       const result = await request(RUNS + 'ExecuteWorkflow', voplicaVideoRequest(manifest, fileIds, takeId ?? ''), true)
       if (!identifier(result?.workflowExecutionId)) throw new ProviderFailure('unknown', 'provider_missing_task_id')
       return result.workflowExecutionId
     },
-    async poll(taskId) {
+    async poll(taskId, manifest) {
       if (!identifier(taskId)) throw new ProviderFailure('rejected', 'invalid_task_id')
       const result = await request(RUNS + 'GetWorkflowExecution', { workflowExecutionId: taskId })
       const status = result?.workflowExecution?.status
@@ -248,16 +287,23 @@ export function voplicaProvider(fetcher: typeof fetch = fetch): GenerationProvid
         return { status: 'failed', code: code(error?.code, 'provider_generation_failed'), usage: observedUsage }
       }
       if (status !== 'COMPLETED' && status !== 3) return invalid()
-      const fileId = nested(result.workflowOutput?.data, 'inference_output', 'video', 'id')?.literal?.stringValue
+      const mode = manifest?.draft.mode ?? 'video'
+      const model = manifest ? voplicaModel(manifest.draft.modelId) : undefined
+      if (manifest && (!model || model.mode !== mode || model.variant !== manifest.providerModel || model.workflow !== manifest.providerWorkflow))
+        return invalid('provider_manifest_mismatch')
+      const fileId = (mode === 'video' ? nested(result.workflowOutput?.data, 'inference_output', 'video', 'id')
+        : model?.recipe === 'image-gpu' ? nested(result.workflowOutput?.refined, 'image_info', 'id')
+          : nested(result.workflowOutput?.data, 'inference_output', 'image', 'id'))?.literal?.stringValue
       if (!identifier(fileId)) return { status: 'failed', code: 'provider_empty_output', usage: observedUsage }
       const file = (await request(FILES + 'GetFileInfo', { fileId }))?.file
       let url: URL
       try { url = new URL(file?.uri) } catch { return invalid('provider_invalid_output') }
       if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 8192 || file?.id !== fileId
-        || !['VIDEO_MP4', 7009].includes(file?.mimeType)
-        || (file.sizeBytes !== undefined && (number(file.sizeBytes) === 0 || number(file.sizeBytes) > MAX_OUTPUT)))
+        || !(mode === 'video' ? ['VIDEO_MP4', 7009] : ['IMAGE_WEBP', 4001, 'IMAGE_JPEG', 4007, 'IMAGE_PNG', 4011]).includes(file?.mimeType)
+        || (file.uriPartition !== undefined && !['PARTITION_TYPE_UNSPECIFIED', 'SINGLE_FILE', 0, 1].includes(file.uriPartition))
+        || (file.sizeBytes !== undefined && (number(file.sizeBytes) === 0 || number(file.sizeBytes) > (mode === 'image' ? 32 * 1024 * 1024 : MAX_OUTPUT))))
         return invalid('provider_invalid_output')
-      return { status: 'succeeded', output: { mode: 'video', provider: 'voplica', fileId, url: url.href }, usage: observedUsage }
+      return { status: 'succeeded', output: { mode, provider: 'voplica', fileId, url: url.href }, usage: observedUsage }
     },
   }
 }

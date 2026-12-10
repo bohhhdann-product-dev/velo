@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import AssetFavoriteButton from '~/features/workspace/AssetFavoriteButton.vue'
 import { Heart } from 'lucide-vue-next'
 import TakeCard from '~/features/feed/TakeCard.vue'
@@ -36,24 +39,24 @@ function openViewer(entry: { take: Take; generation: Generation }) {
   <div class="collection-page">
     <header class="collection-header">
       <div>
-        <p class="collection-eyebrow">Your workspace</p>
+        <p class="collection-eyebrow">{{ t('Your workspace') }}</p>
         <h1>
-          Favorites<span>{{ favoriteCount }}</span>
+          {{ t('Favorites') }}<span>{{ favoriteCount }}</span>
         </h1>
         <p class="collection-description">
-          Your saved references and generated results, together.
+          {{ t('Your saved references and generated results, together.') }}
         </p>
       </div>
     </header>
     <div class="collection-section">
-      <span>Saved media</span
-      ><span>{{ favoriteCount }} {{ favoriteCount === 1 ? 'item' : 'items' }}</span>
+      <span>{{ t('Saved media') }}</span
+      ><span>{{ t(favoriteCount === 1 ? '{count} item' : '{count} items', { count: favoriteCount }) }}</span>
     </div>
 
     <div v-if="favoriteCount" class="collection-grid">
       <article v-for="item in favoriteAssets" :key="item.id" class="library-card">
         <div class="library-media">
-          <video v-if="item.mediaType === 'video'" :src="item.url" :poster="item.posterUrl ?? undefined" controls preload="metadata" :aria-label="item.name" />
+          <video v-if="item.mediaType === 'video'" :src="item.url" :poster="item.posterUrl ?? undefined" controls preload="metadata" :aria-label="item.name" class="size-full object-cover" />
           <img v-else :src="item.url" :alt="item.name" loading="lazy" />
           <AssetFavoriteButton :id="item.id" :favorite="item.favorite" />
         </div>
@@ -81,8 +84,8 @@ function openViewer(entry: { take: Take; generation: Generation }) {
       <p class="text-[14px] text-ink-2">
         {{
           studio.live
-            ? 'Tap the heart on a library image or generated result to keep it here.'
-            : 'Tap the heart on any take to keep it here.'
+            ? t('Tap the heart on a library image or generated result to keep it here.')
+            : t('Tap the heart on any take to keep it here.')
         }}
       </p>
     </div>

@@ -1,5 +1,8 @@
 import { createError } from 'h3'
 import { z } from 'zod'
+import { GENERATION_PROMPT_MAX_CHARS } from '../services/generation/prompt-limit'
+import { imageModel } from '../../app/entities/studio/catalog'
+import { SEEDANCE_VIDEO_MODELS } from '../../app/entities/studio/videoInputs'
 
 export const idSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/)
 const position = z.number().finite().min(-1_000_000).max(1_000_000)
@@ -16,35 +19,41 @@ const draftSchema = z.object({
   modelId: idSchema,
   trial: z.boolean(),
   mode: z.enum(['image', 'video']),
-  prompt: z.string().max(12_000),
+  prompt: z.string().max(GENERATION_PROMPT_MAX_CHARS),
   aspect: z.enum(['1:1', '16:9', '9:16']),
   imageQuality: z.enum(['1k', '2k']),
   videoQuality: z.enum(['480p', '720p']),
   durationS: z.number().int().min(1).max(30),
+  sound: z.boolean().optional(),
   count: z.number().int().min(1).max(4),
   referenceId: idSchema.nullable(),
 }).strict()
 
+const handleSchema = z.string().min(1).max(48).regex(/^[\p{L}\p{M}\p{N}_-]+$/u)
 const referenceSchema = z.object({
   ...base,
   type: z.literal('reference'),
   assetId: idSchema,
-  assetKind: z.enum(['image', 'character']).default('image'),
+  assetKind: z.enum(['image', 'character', 'video']).default('image'),
   characterVersionId: idSchema.optional(),
-  handle: z.string().min(1).max(48).regex(/^[\p{L}\p{M}\p{N}_-]+$/u).optional(),
+  handle: handleSchema.optional(),
   name: z.string().min(1).max(240),
 }).strict()
+
+const takePointerSchema = z.object({ takeId: idSchema, generationId: idSchema }).strict()
 
 const nodeSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('generator'), number: z.number().int().min(1).max(100_000).optional(), draft: draftSchema }).strict(),
   referenceSchema,
-  z.object({ ...base, type: z.literal('take'), takeId: idSchema, generationId: idSchema }).strict(),
+  z.object({ ...base, type: z.literal('take'), takeId: idSchema, generationId: idSchema, takes: z.array(takePointerSchema).min(1).max(2000).optional(), mentionHandles: z.array(z.object({ takeId: idSchema, handle: handleSchema }).strict()).max(2000).optional() }).strict(),
 ])
 const edgeSchema = z.object({
   id: idSchema,
   from: idSchema,
   to: idSchema,
   slot: z.enum(['start', 'end']).optional(),
+  takeId: idSchema.optional(),
+  scene: z.boolean().optional(),
 }).strict()
 export const viewportSchema = z.object({ x: position, y: position, scale: z.number().finite().min(0.05).max(8) }).strict()
 const documentFields = {
@@ -80,11 +89,25 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
   if (new Set(document.edges.map((edge) => edge.id)).size !== document.edges.length) invalid('Edge IDs must be unique.')
   const handles = new Set<string>()
   for (const node of document.nodes) {
+    if (node.type === 'take' && node.mentionHandles) {
+      const ids = new Set<string>()
+      for (const mention of node.mentionHandles) {
+        if (ids.has(mention.takeId) || !(node.takes ?? [node]).some(take => take.takeId === mention.takeId)) invalid('Result names must belong to unique takes on this card.')
+        ids.add(mention.takeId)
+        const normalized = mention.handle.normalize('NFKC').toLocaleLowerCase('en-US')
+        if (handles.has(normalized)) invalid('Reference handles must be unique.')
+        handles.add(normalized)
+      }
+    }
+    if (node.type === 'take' && node.takes) {
+      if (new Set(node.takes.map((take) => take.takeId)).size !== node.takes.length) invalid('Result takes must be unique.')
+      if (!node.takes.some((take) => take.takeId === node.takeId && take.generationId === node.generationId)) invalid('The shown take must belong to its result card.')
+    }
     if (node.type === 'reference') {
       if (node.assetKind === 'character' && !node.characterVersionId) invalid('Character references must pin a published version.')
-      if (node.assetKind === 'image' && node.characterVersionId) invalid('Image references cannot claim character versions.')
+      if (node.assetKind !== 'character' && node.characterVersionId) invalid('Image references cannot claim character versions.')
       if (node.handle) {
-        const normalized = node.handle.normalize('NFC').toLocaleLowerCase('en-US')
+        const normalized = node.handle.normalize('NFKC').toLocaleLowerCase('en-US')
         if (handles.has(normalized)) invalid('Reference handles must be unique.')
         handles.add(normalized)
       }
@@ -100,9 +123,10 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
     const input = (from?.type === 'reference' || from?.type === 'take') && to?.type === 'generator'
     const output = from?.type === 'generator' && to?.type === 'take' && !edge.slot
     if ((!input && !output) || edge.from === edge.to) invalid('Connect a reference or result to a generator, or a generator to its result.')
+    if (edge.takeId && (from?.type !== 'take' || !(from.takes ?? [from]).some((take) => take.takeId === edge.takeId))) invalid('An edge must reference a take held by its result card.')
     if (output) continue
     if (edge.slot && (to?.type !== 'generator' || to.draft.mode !== 'video')) invalid('Frame slots require a video generator.')
-    const key = `${edge.from}:${edge.to}:${edge.slot ?? ''}`
+    const key = `${edge.from}:${edge.to}:${edge.slot ?? ''}:${edge.takeId ?? (from?.type === 'take' ? from.takeId : '')}`
     if (connections.has(key)) invalid('Duplicate connections are not allowed.')
     connections.add(key)
     const incoming = inputs.get(edge.to) ?? []
@@ -114,9 +138,9 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
     if (node.type !== 'generator') continue
     const frames = edges.filter((edge) => edge.slot)
     const references = edges.filter((edge) => !edge.slot)
-    if (frames.length && references.length) invalid('Use references or start/end frames, not both.')
+    if (frames.length && references.length && !SEEDANCE_VIDEO_MODELS.has(node.draft.modelId)) invalid('This model cannot combine references with start/end frames.')
     if (new Set(frames.map((edge) => edge.slot)).size !== frames.length) invalid('A frame slot has more than one input.')
-    if (references.length > (node.draft.mode === 'image' ? 6 : 15)) invalid('This generator has too many references.')
+    if (references.length > (node.draft.mode === 'image' ? imageModel(node.draft).maxReferences : 15)) invalid('This generator has too many references.')
   }
 }
 

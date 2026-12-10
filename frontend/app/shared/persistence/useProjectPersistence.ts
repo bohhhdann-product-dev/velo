@@ -1,4 +1,5 @@
-import { ref, watch, type Ref } from 'vue'
+import { onScopeDispose, ref, watch, type Ref, type WatchStopHandle } from 'vue'
+import { appendTakes, takePointers } from '~/entities/studio/takes'
 import type { Project } from '~/entities/studio/types'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { createDraftRecovery } from './recovery'
@@ -13,28 +14,44 @@ export function useProjectPersistence(projects: Ref<Project[]>) {
   let queue:
     | ReturnType<typeof createSaveQueue<ReturnType<typeof projectPayload>, Project>>
     | undefined
+  // Keep recovery and explicit flushes synchronous, but serialize only the
+  // project that changed. A node drag must not rebuild every saved canvas.
+  const subscriptions = new Map<string, { project: Project; stop: WatchStopHandle }>()
   watch(
-    () =>
-      workspace.live
-        ? projects.value.map((p) => {
-            try {
-              return { id: p.id, payload: projectPayload(p) }
-            } catch (cause) {
-              return {
-                id: p.id,
-                error: cause instanceof Error ? cause.message : 'Invalid canvas reference.',
-              }
+    () => workspace.live ? projects.value.slice() : [],
+    (current) => {
+      const present = new Map(current.map((project) => [project.id, project]))
+      for (const [id, subscription] of subscriptions) {
+        if (present.get(id) !== subscription.project) {
+          subscription.stop()
+          subscriptions.delete(id)
+        }
+      }
+      for (const project of current) {
+        if (subscriptions.has(project.id)) continue
+        const stop = watch(
+          () => {
+            try { return { payload: projectPayload(project) } }
+            catch (cause) {
+              return { error: cause instanceof Error ? cause.message : 'Invalid canvas reference.' }
             }
-          })
-        : [],
-    (items) => {
-      for (const item of items) {
-        if (item.payload) queue?.update(item.id, item.payload)
-        else states.value[item.id] = { status: 'error', message: item.error }
+          },
+          (item) => {
+            if (item.payload) queue?.update(project.id, item.payload)
+            else states.value[project.id] = { status: 'error', message: item.error }
+          },
+          { flush: 'sync' },
+        )
+        subscriptions.set(project.id, { project, stop })
       }
     },
-    { flush: 'sync' },
+    { flush: 'sync', immediate: true },
   )
+  onScopeDispose(() => {
+    for (const subscription of subscriptions.values()) subscription.stop()
+    subscriptions.clear()
+    reset()
+  })
   function register(project: Project) {
     queue?.register(project.id, projectPayload(project), project.revision ?? 0)
   }
@@ -102,8 +119,14 @@ export function useProjectPersistence(projects: Ref<Project[]>) {
     // A generation appends outputs on the server; keep edits made while it was accepted.
     register(canonical)
     local.revision = canonical.revision
-    const outputs = canonical.nodes.filter((node) => node.type === 'take' && node.generationId === generationId)
-    for (const node of outputs) if (!local.nodes.some((current) => current.id === node.id)) local.nodes.push(node)
+    const outputs = canonical.nodes.filter((node) => node.type === 'take' && takePointers(node).some((take) => take.generationId === generationId))
+    for (const node of outputs) {
+      const current = local.nodes.find((item) => item.id === node.id)
+      if (!current) local.nodes.push(node)
+      else if (current.type === 'take' && node.type === 'take') {
+        appendTakes(current, takePointers(node).filter((take) => take.generationId === generationId), local.edges)
+      }
+    }
     const outputIds = new Set(outputs.map((node) => node.id))
     for (const edge of canonical.edges) {
       if (outputIds.has(edge.to) && local.nodes.some((node) => node.id === edge.from)

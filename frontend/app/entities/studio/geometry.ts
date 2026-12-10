@@ -73,9 +73,11 @@ export function boundsOf(rects: Bounds[], padding = 0): Bounds | null {
   }
 }
 export function resizeScale(origin: number, size: { w: number; h: number }, delta: Point) {
-  return clampScale(
-    origin * (1 + (delta.x * size.w + delta.y * size.h) / (size.w ** 2 + size.h ** 2)),
-  )
+  // Follow the dominant relative movement. Projecting onto the card's long
+  // diagonal made horizontal drags on tall generators feel almost inactive.
+  const x = delta.x / Math.max(1, size.w)
+  const y = delta.y / Math.max(1, size.h)
+  return clampScale(origin * (1 + (Math.abs(x) >= Math.abs(y) ? x : y)))
 }
 export function zoomAround(
   view: { x: number; y: number; scale: number },

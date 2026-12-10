@@ -4,6 +4,7 @@ import type { Readable } from 'node:stream'
 import { isAbsolute, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
+import { rethrowStorageError } from './storage-errors'
 
 export interface StoredObject { key: string; modifiedAt: Date }
 export interface MediaStorage {
@@ -16,7 +17,7 @@ export interface MediaStorage {
 }
 
 // Neither a filename, user ID nor a URL is ever accepted as a storage path.
-const KEY = /^media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(source\.(webp|png|jpg|mp4)|preview\.(webp|png|jpg))$/
+const KEY = /^media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(source\.(webp|png|jpg|mp4|wav)|preview\.(webp|png|jpg)|view\.jpg)$/
 function assertKey(key: string) {
   if (!KEY.test(key)) throw new Error('Invalid private media key')
 }
@@ -89,35 +90,35 @@ export function s3Storage(bucket: string, region: string): MediaStorage {
       assertKey(key)
       await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes,
         ContentType: mimeType, CacheControl: 'private, no-store', IfNoneMatch: '*',
-        ServerSideEncryption: 'AES256' }))
+        ServerSideEncryption: 'AES256' })).catch(rethrowStorageError)
     },
     async get(key) {
       assertKey(key)
-      const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+      const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key })).catch(rethrowStorageError)
       if (!response.Body) throw new Error('Private object is missing')
       return Buffer.from(await response.Body.transformToByteArray())
     },
     async stat(key) {
       assertKey(key)
-      const response = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
+      const response = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key })).catch(rethrowStorageError)
       if (response.ContentLength === undefined) throw new Error('Private object size is missing')
       return { size: response.ContentLength }
     },
     async stream(key, range) {
       assertKey(key)
       const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key,
-        ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}) }))
+        ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}) })).catch(rethrowStorageError)
       if (!response.Body || !('pipe' in response.Body)) throw new Error('Private object stream is missing')
       return response.Body as Readable
     },
     async remove(key) {
       assertKey(key)
-      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(rethrowStorageError)
     },
     async *list() {
       let token: string | undefined
       do {
-        const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: 'media/', ContinuationToken: token }))
+        const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: 'media/', ContinuationToken: token })).catch(rethrowStorageError)
         for (const object of page.Contents ?? []) {
           if (object.Key && KEY.test(object.Key) && object.LastModified) yield { key: object.Key, modifiedAt: object.LastModified }
         }

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import {
   Frame,
   MousePointer2,
@@ -25,6 +28,7 @@ import TakeNode from './TakeNode.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
 import { useCanvasViewport } from './composables/useCanvasViewport'
 import { useCanvasSelection } from './composables/useCanvasSelection'
+import { useCanvasNodeBounds } from './composables/useCanvasNodeBounds'
 import type { CanvasNode, Mode } from '~/entities/studio/types'
 import {
   ZOOM_MAX,
@@ -43,12 +47,14 @@ const props = defineProps<{ projectId: string }>()
 const emit = defineEmits<{
   pickReference: [generatorId: string | null, point?: Point, slot?: 'start' | 'end']
   openTake: [takeId: string]
+  editImage: [nodeId: string]
 }>()
 const studio = useStudioStore()
 const project = computed(() => studio.project(props.projectId)!)
 const container = ref<HTMLElement | null>(null)
 const layer = ref<HTMLElement | null>(null)
 const nodeElements = new Map<string, HTMLElement>()
+const { register: observeNodeElement, sizeOf: measuredSize } = useCanvasNodeBounds(() => view.scale)
 function aspect(node: CanvasNode) {
   return node.type === 'take'
     ? studio.findTake(node.takeId)?.generation.draft.aspect
@@ -64,6 +70,16 @@ function nodeRect(node: CanvasNode): Bounds {
     h: (size ? size.height / view.scale : nodeSize(node, aspect(node)).h) + 34,
   }
 }
+// Selection updates use observed sizes; explicit fit/resize reads fresh layout.
+function selectionRect(node: CanvasNode): Bounds {
+  const size = measuredSize(node.id) ?? nodeSize(node, aspect(node))
+  return {
+    x: node.x,
+    y: node.y - 34,
+    w: size.w,
+    h: size.h + 34,
+  }
+}
 const {
   view,
   visibleBounds,
@@ -77,10 +93,7 @@ const {
   onWheel,
 } = useCanvasViewport(project, container, layer, () => project.value?.nodes.map(nodeRect) ?? [])
 const { selectedIds, selectedNodes, selectedEdge, groups, unitOf, select, pick } =
-  useCanvasSelection(project, (node) => {
-    const size = nodeSize(node, aspect(node))
-    return { x: node.x, y: node.y - 34, w: size.w, h: size.h + 34 }
-  })
+  useCanvasSelection(project, selectionRect)
 const tool = shallowRef<'select' | 'pan'>('select')
 const spaceDown = shallowRef(false)
 const zoomMenu = shallowRef(false)
@@ -93,7 +106,7 @@ const minimapNodes = computed(() =>
     id: node.id,
     x: node.x,
     y: node.y,
-    ...nodeSize(node, aspect(node)),
+    ...(measuredSize(node.id) ?? nodeSize(node, aspect(node))),
     url: studio.sourceMedia(props.projectId, node.id)?.url,
     selected: selectedIds.value.has(node.id),
   })),
@@ -104,7 +117,10 @@ const palette = ref<{
   y: number
   world: Point
   sourceId?: string
+  sourceTakeId?: string
   sourceMode?: Mode
+  sourceKind?: 'still' | 'video' | 'character'
+  unavailableReason?: string
 } | null>(null)
 const popover = ref<HTMLElement | null>(null)
 const marquee = ref<Bounds | null>(null)
@@ -112,15 +128,18 @@ const tempEdge = ref<{ from: Point; to: Point } | null>(null)
 const hoverEdge = ref<{ id: string; x: number; y: number } | null>(null)
 let edgeLeaveTimer: ReturnType<typeof setTimeout> | undefined
 
-async function showPalette(point: Point, sourceId?: string, world?: Point) {
+async function showPalette(point: Point, sourceId?: string, world?: Point, unavailableReason?: string, sourceTakeId?: string) {
   zoomMenu.value = false
   const source = project.value.nodes.find((n) => n.id === sourceId)
   palette.value = {
     ...point,
     world: world ?? toWorld(point),
     sourceId,
+    unavailableReason,
+    sourceTakeId: sourceTakeId ?? (source?.type === 'take' ? source.takeId : undefined),
+    sourceKind: source?.type === 'reference' && source.assetKind === 'video' ? 'video' : source?.type === 'reference' && source.assetKind === 'character' ? 'character' : 'still',
     sourceMode:
-      source?.type === 'take' ? studio.findTake(source.takeId)?.generation.draft.mode : 'image',
+      source?.type === 'take' ? studio.findTake(sourceTakeId ?? source.takeId)?.generation.draft.mode : source?.type === 'generator' ? source.draft.mode : 'image',
   }
   await nextTick()
   const panel = popover.value
@@ -142,10 +161,13 @@ function openPalette(event?: MouseEvent) {
 }
 function continueNode(node: CanvasNode, point?: Point, world?: Point) {
   const port = outPort(node, aspect(node))
+  const source = studio.continuationSource(props.projectId, node.id)
   showPalette(
     point ?? { x: view.x + port.x * view.scale + 16, y: view.y + port.y * view.scale - 20 },
-    node.id,
+    source?.id ?? node.id,
     world,
+    source ? undefined : 'Create a result first, then choose what to make from it.',
+    source?.type === 'take' ? source.takeId : undefined,
   )
 }
 function closePalette(focus = true) {
@@ -154,14 +176,14 @@ function closePalette(focus = true) {
 }
 async function insert(kind: Mode | 'reference') {
   const current = palette.value
-  if (!current) return
+  if (!current || current.unavailableReason) return
   closePalette()
   if (kind === 'reference') {
     emit('pickReference', null, current.world)
     return
   }
   const node = current.sourceId
-    ? studio.continueFrom(props.projectId, current.sourceId, kind)
+    ? studio.continueFrom(props.projectId, current.sourceId, kind, undefined, current.sourceTakeId)
     : studio.addGeneratorNode(props.projectId, current.world.x, current.world.y, kind)
   if (!node) return
   select([node.id])
@@ -183,7 +205,8 @@ type Gesture = { start: Point; moved: boolean } & (
   | { kind: 'pan'; origin: Point }
   | { kind: 'drag'; origins: Map<string, Point>; titleTarget: HTMLElement | null }
   | { kind: 'resize'; id: string; scale: number; size: { w: number; h: number } }
-  | { kind: 'connect'; fromId: string }
+  | { kind: 'connect'; fromId: string; edgeId?: string; takeId?: string }
+  | { kind: 'pickup'; edgeId: string }
   | { kind: 'marquee'; origin: Point; initial: string[] }
 )
 const gesture = shallowRef<Gesture | null>(null)
@@ -198,12 +221,18 @@ function onPointerDown(event: PointerEvent) {
   const wrapper = target.closest<HTMLElement>('[data-node-wrapper]')
   const node = project.value.nodes.find((n) => n.id === wrapper?.dataset.id)
   const port = target.closest<HTMLElement>('[data-port="out"]')
+  const input = target.closest<HTMLElement>('[data-port="in"]')
   if (spaceDown.value || event.button === 1 || tool.value === 'pan') {
     event.preventDefault()
     gesture.value = { kind: 'pan', start, origin: { x: view.x, y: view.y }, moved: false }
+  } else if (input) {
+    const incoming = project.value.edges.filter((edge) => edge.to === input.dataset.nodeId && edge.slot === input.dataset.slot)
+    const edge = incoming.find((edge) => edge.id === selectedEdge.value) ?? incoming.at(-1)
+    if (edge) gesture.value = { kind: 'pickup', edgeId: edge.id, start, moved: false }
+    return
   } else if (port && node && studio.sourceMedia(props.projectId, node.id)) {
     event.preventDefault()
-    gesture.value = { kind: 'connect', fromId: node.id, start, moved: false }
+    gesture.value = { kind: 'connect', fromId: node.id, ...(node.type === 'take' ? { takeId: node.takeId } : {}), start, moved: false }
   } else if (node && target.closest('[data-resize]')) {
     event.preventDefault()
     select(unitOf(node.id))
@@ -268,7 +297,15 @@ function onPointerMove(event: PointerEvent) {
   const active = gesture.value
   if (!active) return
   const delta = { x: event.clientX - active.start.x, y: event.clientY - active.start.y }
-  if (!active.moved && Math.hypot(delta.x, delta.y) < 3) return
+  if (!active.moved && Math.hypot(delta.x, delta.y) < (active.kind === 'pickup' ? 4 : 3)) return
+  if (active.kind === 'pickup') {
+    const edge = project.value.edges.find((item) => item.id === active.edgeId)
+    if (!edge || !studio.sourceMedia(props.projectId, edge.from, edge.takeId)) { cancelGesture(); return }
+    gesture.value = { kind: 'connect', fromId: edge.from, edgeId: edge.id, takeId: edge.takeId, start: active.start, moved: true }
+    container.value?.setPointerCapture(event.pointerId)
+    event.preventDefault()
+    return
+  }
   if (!active.moved && (active.kind === 'drag' || active.kind === 'resize'))
     studio.checkpoint(props.projectId)
   active.moved = true
@@ -277,9 +314,9 @@ function onPointerMove(event: PointerEvent) {
     view.x = active.origin.x + delta.x
     view.y = active.origin.y + delta.y
   } else if (active.kind === 'drag')
-    active.origins.forEach((origin, id) =>
-      studio.moveNode(props.projectId, id, origin.x + worldDelta.x, origin.y + worldDelta.y),
-    )
+    studio.moveNodes(props.projectId, [...active.origins].map(([id, origin]) => ({
+      id, x: origin.x + worldDelta.x, y: origin.y + worldDelta.y,
+    })))
   else if (active.kind === 'resize') {
     const node = project.value.nodes.find((n) => n.id === active.id)
     if (node) node.scale = resizeScale(active.scale, active.size, worldDelta)
@@ -299,7 +336,7 @@ function onPointerMove(event: PointerEvent) {
       ...new Set([
         ...active.initial,
         ...project.value.nodes
-          .filter((n) => intersects(marquee.value!, nodeRect(n)))
+          .filter((n) => intersects(marquee.value!, selectionRect(n)))
           .flatMap((n) => unitOf(n.id)),
       ]),
     ])
@@ -336,11 +373,20 @@ function onPointerUp(event: PointerEvent) {
   if (!node) return
   const target = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null
   const drop = target?.closest<HTMLElement>('[data-port="in"]')
+  if (active.edgeId) {
+    if (drop?.dataset.nodeId) {
+      const error = studio.reconnect(props.projectId, active.edgeId, drop.dataset.nodeId, drop.dataset.slot as 'start' | 'end' | undefined)
+      if (error) toast.error(t(error))
+    } else if (target && container.value?.contains(target) && !target.closest('[data-node-wrapper], [data-canvas-ui]')) {
+      studio.disconnect(props.projectId, active.edgeId)
+    }
+    return
+  }
   if (active.moved && drop?.dataset.nodeId) {
     const slot = drop.dataset.slot as 'start' | 'end' | undefined
-    const error = studio.connectionError(props.projectId, node.id, drop.dataset.nodeId, slot)
-    if (error) toast.error(error)
-    else studio.connect(props.projectId, node.id, drop.dataset.nodeId, slot)
+    const error = studio.connectionError(props.projectId, node.id, drop.dataset.nodeId, slot, active.takeId)
+    if (error) toast.error(t(error))
+    else studio.connect(props.projectId, node.id, drop.dataset.nodeId, slot, true, active.takeId)
   } else if (
     !active.moved ||
     (container.value?.contains(target) &&
@@ -427,9 +473,9 @@ function zoomAction(action: 'reset' | 'all' | 'selection') {
 async function run(id: string) {
   try {
     const result = await studio.generateFromNodeAsync(props.projectId, id)
-    if (result && !result.ok) { toast.error(result.error); return }
+    if (result && !result.ok) { toast.error(t(result.error)); return }
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not submit generation.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not submit generation.'))
     return
   }
   await nextTick()
@@ -524,6 +570,11 @@ function keyDown(event: KeyboardEvent) {
     event.preventDefault()
     shortcuts.value = !shortcuts.value
   }
+  if (!event.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(event.code) && selectedNodes.value.length === 1
+    && studio.stepTake(props.projectId, selectedNodes.value[0]!.id, event.code === 'ArrowLeft' ? -1 : 1)) {
+    event.preventDefault()
+    return
+  }
   if (
     event.code.startsWith('Arrow') &&
     selectedNodes.value.length &&
@@ -532,14 +583,11 @@ function keyDown(event: KeyboardEvent) {
     event.preventDefault()
     studio.checkpoint(props.projectId)
     const step = event.shiftKey ? 10 : 1
-    selectedNodes.value.forEach((n) =>
-      studio.moveNode(
-        props.projectId,
-        n.id,
-        n.x + (event.code === 'ArrowRight' ? step : event.code === 'ArrowLeft' ? -step : 0),
-        n.y + (event.code === 'ArrowDown' ? step : event.code === 'ArrowUp' ? -step : 0),
-      ),
-    )
+    studio.moveNodes(props.projectId, selectedNodes.value.map(n => ({
+      id: n.id,
+      x: n.x + (event.code === 'ArrowRight' ? step : event.code === 'ArrowLeft' ? -step : 0),
+      y: n.y + (event.code === 'ArrowDown' ? step : event.code === 'ArrowUp' ? -step : 0),
+    })))
   }
 }
 function keyUp(event: KeyboardEvent) {
@@ -607,17 +655,18 @@ onBeforeUnmount(() => {
       'is-connecting': gesture?.kind === 'connect',
     }"
     tabindex="0"
-    aria-label="Creative canvas"
+    :aria-label="t('Creative canvas')"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="cancelGesture"
+    @lostpointercapture="cancelGesture"
     @contextmenu.prevent="openPalette"
     @wheel="onWheel"
   >
     <div class="canvas-context">
-      <span class="status-dot" /> Creative canvas
-      <span class="canvas-context-count">{{ project.nodes.length }} nodes</span>
+      <span class="status-dot" /> {{ t('Creative canvas') }}
+      <span class="canvas-context-count">{{ t('Nodes: {count}', { count: project.nodes.length }) }}</span>
     </div>
     <div ref="layer" class="absolute left-0 top-0 origin-top-left">
       <div
@@ -632,13 +681,15 @@ onBeforeUnmount(() => {
           height: `${group.bounds.h}px`,
         }"
       >
-        <span>Group · {{ group.nodes.length }}</span>
+        <span>{{ t('Group ·') }} {{ group.nodes.length }}</span>
       </div>
       <EdgeLayer
         :project="project"
         :selected-edge-id="selectedEdge"
         :hovered-edge-id="hoverEdge?.id"
         :temp-edge="tempEdge"
+        :hidden-edge-id="gesture?.kind === 'connect' ? gesture.edgeId : undefined"
+        @show-take="(nodeId, takeId) => studio.showTake(projectId, nodeId, takeId)"
         @select-edge="
           (id) => {
             if (hoverEdge?.id === id) cutWire()
@@ -660,6 +711,7 @@ onBeforeUnmount(() => {
           (el) => {
             if (el) nodeElements.set(node.id, el as HTMLElement)
             else nodeElements.delete(node.id)
+            observeNodeElement(node.id, el as HTMLElement | null)
           }
         "
         class="absolute"
@@ -680,6 +732,7 @@ onBeforeUnmount(() => {
           @rename="studio.renameNode(projectId, node.id, $event)"
           @resize-step="resizeStep(node, $event)"
           @run="run(node.id)"
+          @continue="continueNode(node)"
           @pick-reference="(slot) => emit('pickReference', node.id, undefined, slot)"
         />
         <ReferenceNode
@@ -699,6 +752,8 @@ onBeforeUnmount(() => {
           @rename="studio.renameNode(projectId, node.id, $event)"
           @resize-step="resizeStep(node, $event)"
           @open="emit('openTake', node.takeId)"
+          @step="studio.stepTake(projectId, node.id, $event)"
+          @edit-image="emit('editImage', node.id)"
           @continue="continueNode(node)"
         />
       </div>
@@ -715,12 +770,12 @@ onBeforeUnmount(() => {
       />
     </div>
     <div class="tool-rail" data-canvas-ui @pointerdown.stop>
-      <button title="Add node (N)" aria-label="Add node" @click="openPalette()">
+      <button :title="t('Add node (N)')" :aria-label="t('Add node')" @click="openPalette()">
         <Plus class="size-4" />
       </button>
       <button
-        title="Select (V) · Drag an area · Ctrl/⌘ adds to selection"
-        aria-label="Select"
+        :title="t('Select (V) · Drag an area · Ctrl/⌘ adds to selection')"
+        :aria-label="t('Select')"
         :aria-pressed="tool === 'select'"
         :class="{ 'rail-active': tool === 'select' }"
         @click="tool = 'select'"
@@ -728,8 +783,8 @@ onBeforeUnmount(() => {
         <MousePointer2 class="size-4" />
       </button>
       <button
-        title="Pan (H or Space)"
-        aria-label="Pan"
+        :title="t('Pan (H or Space)')"
+        :aria-label="t('Pan')"
         :aria-pressed="tool === 'pan'"
         :class="{ 'rail-active': tool === 'pan' }"
         @click="tool = 'pan'"
@@ -738,16 +793,16 @@ onBeforeUnmount(() => {
       </button>
       <div class="my-1 border-t border-line" />
       <button
-        title="Undo (Ctrl/⌘Z)"
-        aria-label="Undo"
+        :title="t('Undo (Ctrl/⌘Z)')"
+        :aria-label="t('Undo')"
         :disabled="!studio.history[projectId]?.past.length"
         @click="studio.travel(projectId, 'past')"
       >
         <Undo2 class="size-4" />
       </button>
       <button
-        title="Redo (Ctrl/⌘⇧Z)"
-        aria-label="Redo"
+        :title="t('Redo (Ctrl/⌘⇧Z)')"
+        :aria-label="t('Redo')"
         :disabled="!studio.history[projectId]?.future.length"
         @click="studio.travel(projectId, 'future')"
       >
@@ -760,23 +815,23 @@ onBeforeUnmount(() => {
       data-canvas-ui
       @pointerdown.stop
     >
-      <span>{{ selectedEdge ? 'Connection' : `${selectedNodes.length} selected` }}</span>
+      <span>{{ selectedEdge ? t('Connection') : t('{count} selected', { count: selectedNodes.length }) }}</span>
       <template v-if="!selectedEdge">
-        <button v-if="!grouped" title="Group (Ctrl/⌘G)" @click="groupSelection()">
-          <Group class="size-3.5" /> Group
+        <button v-if="!grouped" :title="t('Group (Ctrl/⌘G)')" @click="groupSelection()">
+          <Group class="size-3.5" /> {{ t('Group') }}
         </button>
-        <button v-else title="Ungroup (Ctrl/⌘⇧G)" @click="groupSelection(true)">
-          <Ungroup class="size-3.5" /> Ungroup
+        <button v-else :title="t('Ungroup (Ctrl/⌘⇧G)')" @click="groupSelection(true)">
+          <Ungroup class="size-3.5" /> {{ t('Ungroup') }}
         </button>
         <button
-          title="Duplicate (Ctrl/⌘D)"
-          aria-label="Duplicate selected nodes"
+          :title="t('Duplicate (Ctrl/⌘D)')"
+          :aria-label="t('Duplicate selected nodes')"
           @click="duplicate"
         >
           <Copy class="size-3.5" />
         </button>
       </template>
-      <button title="Delete selection" aria-label="Delete selection" @click="removeSelection">
+      <button :title="t('Delete selection')" :aria-label="t('Delete selection')" @click="removeSelection">
         <Trash2 class="size-3.5" />
       </button>
     </div>
@@ -786,8 +841,8 @@ onBeforeUnmount(() => {
         class="wire-cut"
         data-canvas-ui
         :style="{ left: `${hoverEdge.x - 16}px`, top: `${hoverEdge.y - 13}px` }"
-        aria-label="Disconnect nodes"
-        title="Disconnect"
+        :aria-label="t('Disconnect nodes')"
+        :title="t('Disconnect')"
         @pointerenter="keepWire"
         @pointerleave="leaveWire"
         @pointerdown.stop
@@ -806,6 +861,8 @@ onBeforeUnmount(() => {
         :key="palette.sourceId ?? 'add'"
         :continuation="!!palette.sourceId"
         :source-mode="palette.sourceMode"
+        :source-kind="palette.sourceKind"
+        :unavailable-reason="palette.unavailableReason"
         @insert="insert"
         @close="closePalette"
       />
@@ -820,16 +877,16 @@ onBeforeUnmount(() => {
     />
     <div class="zoom-rail" data-canvas-ui @pointerdown.stop>
       <button
-        aria-label="Keyboard shortcuts"
-        title="Keyboard shortcuts (?)"
+        :aria-label="t('Keyboard shortcuts')"
+        :title="t('Keyboard shortcuts (?)')"
         @click="toggleShortcuts"
       >
         <Keyboard class="size-3.5" />
       </button>
       <button
         ref="minimapToggle"
-        aria-label="Toggle minimap"
-        title="Minimap"
+        :aria-label="t('Toggle minimap')"
+        :title="t('Minimap')"
         :class="{ active: minimapOpen && !zoomMenu && !shortcuts }"
         :aria-expanded="minimapOpen && !zoomMenu && !shortcuts"
         :aria-controls="minimapId"
@@ -839,8 +896,8 @@ onBeforeUnmount(() => {
       </button>
       <i />
       <button
-        aria-label="Zoom out"
-        title="Zoom out (Ctrl/⌘−)"
+        :aria-label="t('Zoom out')"
+        :title="t('Zoom out (Ctrl/⌘−)')"
         :disabled="view.scale <= ZOOM_MIN"
         @click="zoomBy(1 / 1.2)"
       >
@@ -848,49 +905,53 @@ onBeforeUnmount(() => {
       </button>
       <button
         class="zoom-percent"
-        :aria-label="`Zoom ${Math.round(view.scale * 100)}% · Zoom options`"
+        :aria-label="t('Zoom {percent}% · Zoom options', { percent: Math.round(view.scale * 100) })"
         :aria-expanded="zoomMenu"
         @click="toggleZoomMenu"
       >
         {{ Math.round(view.scale * 100) }}%
       </button>
       <button
-        aria-label="Zoom in"
-        title="Zoom in (Ctrl/⌘+)"
+        :aria-label="t('Zoom in')"
+        :title="t('Zoom in (Ctrl/⌘+)')"
         :disabled="view.scale >= ZOOM_MAX"
         @click="zoomBy(1.2)"
       >
         <Plus class="size-3.5" />
       </button>
-      <button aria-label="Fit all nodes" title="Fit all (Shift 1)" @click="fit()">
+      <button :aria-label="t('Fit all nodes')" :title="t('Fit all (Shift 1)')" @click="fit()">
         <Frame class="size-3.5" />
       </button>
       <div v-if="zoomMenu" class="canvas-small-menu" data-canvas-popover>
-        <button @click="zoomAction('reset')">Actual size <kbd>⌘0</kbd></button>
-        <button @click="zoomAction('all')">Fit all <kbd>⇧1</kbd></button>
+        <button @click="zoomAction('reset')">{{ t('Actual size') }} <kbd>⌘0</kbd></button>
+        <button @click="zoomAction('all')">{{ t('Fit all') }} <kbd>⇧1</kbd></button>
         <button :disabled="!selectedNodes.length" @click="zoomAction('selection')">
-          Fit selection <kbd>⇧2</kbd>
+          {{ t('Fit selection') }} <kbd>⇧2</kbd>
         </button>
       </div>
       <div v-if="shortcuts" class="shortcut-panel" data-canvas-popover>
         <div>
-          <strong>Canvas shortcuts</strong
-          ><button aria-label="Close shortcuts" @click="shortcuts = false">
+          <strong>{{ t('Canvas shortcuts') }}</strong
+          ><button :aria-label="t('Close shortcuts')" @click="shortcuts = false">
             <X class="size-3.5" />
           </button>
         </div>
-        <p><span>Add node</span><kbd>N</kbd></p>
-        <p><span>Select / Pan</span><kbd>V / H</kbd></p>
-        <p><span>Select an area</span><kbd>Drag</kbd></p>
-        <p><span>Add an area</span><kbd>Ctrl/⌘ + drag</kbd></p>
-        <p><span>Add to selection</span><kbd>⇧ + click</kbd></p>
-        <p><span>Group / Ungroup</span><kbd>⌘G / ⌘⇧G</kbd></p>
-        <p><span>Copy / Paste / Duplicate</span><kbd>⌘C / ⌘V / ⌘D</kbd></p>
-        <p><span>Undo / Redo</span><kbd>⌘Z / ⌘⇧Z</kbd></p>
-        <p><span>Zoom in / out / reset</span><kbd>⌘+ / ⌘− / ⌘0</kbd></p>
-        <p><span>Fit all / selection</span><kbd>⇧1 / ⇧2</kbd></p>
-        <p><span>Delete selected</span><kbd>⌫</kbd></p>
-        <small>Use Ctrl in place of ⌘ on Windows.</small>
+        <p><span>{{ t('Add node') }}</span><kbd>{{ t('N') }}</kbd></p>
+        <p><span>{{ t('Select / Pan') }}</span><kbd>{{ t('V / H') }}</kbd></p>
+        <p><span>{{ t('Select an area') }}</span><kbd>{{ t('Drag') }}</kbd></p>
+        <p><span>{{ t('Add an area') }}</span><kbd>{{ t('Ctrl/⌘ + drag') }}</kbd></p>
+        <p><span>{{ t('Add to selection') }}</span><kbd>{{ t('⇧ + click') }}</kbd></p>
+        <p><span>{{ t('Group / Ungroup') }}</span><kbd>{{ t('⌘G / ⌘⇧G') }}</kbd></p>
+        <p><span>{{ t('Copy / Paste / Duplicate') }}</span><kbd>{{ t('⌘C / ⌘V / ⌘D') }}</kbd></p>
+        <p><span>{{ t('Undo / Redo') }}</span><kbd>{{ t('⌘Z / ⌘⇧Z') }}</kbd></p>
+        <p><span>{{ t('Pan up / sideways') }}</span><kbd>{{ t('Wheel / ⇧ wheel') }}</kbd></p>
+        <p><span>{{ t('Zoom with mouse / trackpad') }}</span><kbd>{{ t('⌘ wheel / pinch') }}</kbd></p>
+        <p><span>{{ t('Selected card’s takes') }}</span><kbd>← / →</kbd></p>
+        <p><span>{{ t('Move a connection') }}</span><kbd>{{ t('Drag its input') }}</kbd></p>
+        <p><span>{{ t('Zoom in / out / reset') }}</span><kbd>⌘+ / ⌘− / ⌘0</kbd></p>
+        <p><span>{{ t('Fit all / selection') }}</span><kbd>⇧1 / ⇧2</kbd></p>
+        <p><span>{{ t('Delete selected') }}</span><kbd>⌫</kbd></p>
+        <small>{{ t('Use Ctrl in place of ⌘ on Windows.') }}</small>
       </div>
     </div>
   </div>

@@ -1,6 +1,7 @@
+import { approveMockIdentity } from '../fixtures/mock-identity'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +14,7 @@ import fileHandler from '../../server/api/assets/[id]/file.get'
 import { getDb, closeDb } from '../../server/utils/db'
 import { uploadImage, listAssets, ownedAsset, deleteAsset, cleanupMedia, setAssetFavorite, MAX_UPLOAD_BYTES,
   lockOwner, persistImage, normalizeImage, rollbackFiles, retireUnusedVersions, assetUrl } from '../../server/services/media'
-import { createCharacter, getCharacter, updateCharacter, approveCharacter, buildCharacterSheet, publishCharacter, deleteCharacter } from '../../server/services/characters'
+import { createCharacter, getCharacter, updateCharacter, approveCharacter, buildCharacterSheet, publishCharacter, deleteCharacter, discardCharacterDraft } from '../../server/services/characters'
 import { validateProjectReferences, hydrateProjectReferences } from '../../server/services/project-media'
 import { getStorage } from '../../server/services/storage'
 import { deleteProject } from '../../server/services/projects'
@@ -46,6 +47,7 @@ test('private media and character lifecycle against PostgreSQL', {
     await migrate(process.env.DATABASE_URL)
     const db = getDb()
     await db`INSERT INTO app_users (id) VALUES ('alice'), ('bob')`
+    await approveMockIdentity('alice'); await approveMockIdentity('bob')
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const address = server.address() as { port: number }
     const origin = `http://127.0.0.1:${address.port}`
@@ -81,12 +83,18 @@ test('private media and character lifecycle against PostgreSQL', {
       assert.equal((await fetch(`${origin}/api/assets`, { method: 'POST', headers: auth, body: changedUpload })).status, 400)
       const download = await fetch(origin + first.url, { headers: auth })
       assert.equal(download.status, 200)
-      assert.equal(download.headers.get('cache-control'), 'private, no-store')
+      assert.equal(download.headers.get('cache-control'), 'private, no-cache')
+      const etag = download.headers.get('etag')!
+      assert.ok(etag)
+      const cached = await fetch(origin + first.url, { headers: { ...auth, 'if-none-match': etag } })
+      assert.equal(cached.status, 304)
+      assert.equal((await cached.arrayBuffer()).byteLength, 0)
+      assert.equal((await fetch(origin + first.url, { headers: { 'if-none-match': etag } })).status, 401)
       assert.equal(download.headers.get('content-type'), 'image/webp')
       assert.equal((await sharp(Buffer.from(await download.arrayBuffer())).metadata()).format, 'webp')
       assert.equal((await fetch(origin + first.url)).status, 401)
       process.env.VELA_LOCAL_USER_ID = 'bob'
-      assert.equal((await fetch(origin + first.url, { headers: auth })).status, 404)
+      assert.equal((await fetch(origin + first.url, { headers: { ...auth, 'if-none-match': etag } })).status, 404)
       process.env.VELA_LOCAL_USER_ID = 'alice'
       const bad = new FormData()
       bad.set('file', new Blob(['<html>not a photo</html>'], { type: 'image/png' }), 'bad.png')
@@ -97,18 +105,58 @@ test('private media and character lifecycle against PostgreSQL', {
       oversized.set('clientMutationId', randomUUID())
       assert.equal((await fetch(`${origin}/api/assets`, { method: 'POST', headers: auth, body: oversized })).status, 413)
       // No Content-Length: the body must also be capped while streaming.
-      async function* chunks() {
-        for (let index = 0; index < 14; index++) yield Buffer.alloc(1024 * 1024)
-      }
-      const streamed = await fetch(`${origin}/api/assets`, { method: 'POST',
-        headers: { ...auth, 'content-type': 'multipart/form-data; boundary=test' },
-        body: chunks() as unknown as BodyInit, duplex: 'half',
-      } as RequestInit)
+      // Finish at precisely one byte beyond the whole-body limit. An eager 14 MiB
+      // Undici upload races the intentional early 413/close with still-pending
+      // writes and can report EPIPE instead of exposing the response on Node.
+      const streamed = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        let receivedResponse = false
+        const request = httpRequest(`${origin}/api/assets`, { method: 'POST', headers: {
+          ...auth, 'content-type': 'multipart/form-data; boundary=test', 'transfer-encoding': 'chunked',
+        } }, response => {
+          receivedResponse = true
+          const chunks: Buffer[] = []
+          response.on('data', chunk => chunks.push(Buffer.from(chunk)))
+          response.once('error', reject)
+          response.once('end', () => resolve({ status: response.statusCode!, body: Buffer.concat(chunks).toString() }))
+        })
+        request.once('error', reject)
+        request.setTimeout(10_000, () => request.destroy(new Error('Chunked upload response timed out')))
+        const chunk = Buffer.alloc(64 * 1024)
+        let remaining = MAX_UPLOAD_BYTES + 64 * 1024
+        const writeNext = () => {
+          if (receivedResponse) return
+          if (!remaining) { request.end(Buffer.alloc(1)); return }
+          remaining -= chunk.length
+          request.write(chunk, error => {
+            if (error) { request.destroy(error); return }
+            writeNext()
+          })
+        }
+        writeNext()
+      })
       assert.equal(streamed.status, 413)
+      assert.equal(JSON.parse(streamed.body).data.code, 'upload_too_large')
       assert.equal((await listAssets('alice')).length, 1)
       assert.equal((await listAssets('bob')).length, 0)
       await assert.rejects(deleteAsset('bob', first.id), { statusCode: 404 })
       await assert.rejects(setAssetFavorite('bob', first.id, true), { statusCode: 404 })
+    })
+    await t.test('JPG and WebP files survive multipart upload and private download', async () => {
+      for (const format of ['jpeg', 'webp'] as const) {
+        const encoded = await sharp(bytes).toFormat(format).toBuffer()
+        const body = new FormData()
+        body.set('file', new Blob([encoded], { type: `image/${format}` }), format === 'jpeg' ? 'portrait.JPG' : 'portrait.webp')
+        body.set('clientMutationId', randomUUID())
+        const response = await fetch(`${origin}/api/assets`, { method: 'POST', headers: auth, body })
+        assert.equal(response.status, 201)
+        const { asset } = await response.json()
+        const download = await fetch(origin + asset.url, { headers: auth })
+        assert.equal(download.status, 200)
+        const decoded = await sharp(Buffer.from(await download.arrayBuffer())).metadata()
+        assert.equal(decoded.width, 128)
+        assert.equal(decoded.height, 96)
+        assert.equal((await fetch(origin + asset.url)).status, 401)
+      }
     })
     const other = await uploadImage('bob', bytes, 'image/png', 'other.png')
     const unused = await uploadImage('alice', bytes, 'image/png', 'unused.png')
@@ -130,6 +178,14 @@ test('private media and character lifecycle against PostgreSQL', {
       sheetAssetId: other.id, savedAt: Date.now(), characterVersionId: randomUUID() })
     await t.test('foreign photos and browser-owned approval/sheet fields cannot enter a draft', async () => {
       await assert.rejects(getCharacter('bob', character.id), { statusCode: 404 })
+      const videoPhotoId = randomUUID()
+      await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, width, height, source_key, sha256)
+        VALUES (${videoPhotoId}, 'alice', 'Video is not a face photo', 'upload', 'video/mp4', 10, 640, 480, ${`fixture/${videoPhotoId}`}, 'fixture')`
+      await assert.rejects(updateCharacter('alice', character.id, {
+        character: edit(videoPhotoId), expectedRevision: character.storageRevision, clientMutationId: randomUUID(),
+      }), { data: { code: 'invalid_photo' } }, 'An owned video upload cannot become a character face/body photo')
+      await db`DELETE FROM assets WHERE id = ${videoPhotoId}`
+
       await assert.rejects(updateCharacter('alice', character.id, {
         character: edit(other.id), expectedRevision: character.storageRevision, clientMutationId: randomUUID(),
       }), { statusCode: 404 })
@@ -275,7 +331,18 @@ test('private media and character lifecycle against PostgreSQL', {
       assert.equal(multi.revision, published.revision + 1)
       assert.equal(multi.sheetAssetId, null)
       const [retired] = await db`SELECT retired_at FROM character_versions WHERE id = ${published.characterVersionId}`
-      assert.ok(retired!.retired_at, 'Replacing the last current reference retires the unused version')
+      assert.equal(retired!.retired_at, null, 'Editing must keep the published version available to new prompts')
+      assert.equal(multi.published.characterVersionId, published.characterVersionId)
+      assert.equal(multi.published.sheetUrl, published.sheetUrl)
+      await db.begin(tx => validateProjectReferences(tx, 'alice', [{ id: 'kept-published', type: 'reference', assetKind: 'character', assetId: published.sheetAssetId, characterVersionId: published.characterVersionId }]))
+      const discardRequest = { expectedRevision: multi.storageRevision, clientMutationId: randomUUID() }
+      await assert.rejects(discardCharacterDraft('bob', multi.id, discardRequest), { statusCode: 404 })
+      multi = await discardCharacterDraft('alice', multi.id, discardRequest)
+      assert.deepEqual(await discardCharacterDraft('alice', multi.id, discardRequest), multi)
+      assert.equal(multi.body.notes, published.body.notes)
+      assert.equal(multi.characterVersionId, published.characterVersionId)
+      assert.equal(multi.sheetUrl, published.sheetUrl)
+      assert.equal(multi.body.approved, true)
       editable.face.notes = 'New face detail'
       await save()
       assert.equal(multi.face.approved, false)
@@ -391,6 +458,22 @@ test('private media and character lifecycle against PostgreSQL', {
       assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1)
       const failed = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
       assert.equal(failed.reason.data.code, 'quota_exceeded')
+    })
+    await t.test('library media and literal-name filtering runs before the result cap and stays owner scoped', async () => {
+      const clip = randomUUID(), foreign = randomUUID()
+      const fixtures = Array.from({ length: 501 }, () => ({ id: randomUUID(), owner_id: 'alice', name: 'New image', kind: 'upload', mime_type: 'image/webp', size_bytes: 1, width: 1, height: 1, source_key: `fixture/${randomUUID()}`, sha256: 'fixture' }))
+      await db`INSERT INTO assets ${db(fixtures)}`
+      await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, width, height, source_key, sha256, created_at)
+        VALUES (${clip}, 'alice', 'Old 100%_video', 'upload', 'video/mp4', 1, 1, 1, ${`fixture/${clip}`}, 'fixture', '2000-01-01'),
+          (${foreign}, 'bob', 'Old 100%_video', 'upload', 'video/mp4', 1, 1, 1, ${`fixture/${foreign}`}, 'fixture', '2000-01-01')`
+      assert.ok(!(await listAssets('alice')).some(asset => asset.id === clip))
+      assert.deepEqual((await listAssets('alice', { mediaType: 'video' })).map(asset => asset.id), [clip])
+      assert.deepEqual((await listAssets('alice', { search: '100%_' })).map(asset => asset.id), [clip], 'Percent and underscore are literal search text')
+      assert.ok((await listAssets('alice', { mediaType: 'image' })).every(asset => asset.mediaType === 'image'))
+      await assert.rejects(listAssets('alice', { mediaType: 'gif' }), { statusCode: 400 })
+      await assert.rejects(listAssets('alice', { search: 'a'.repeat(121) }), { statusCode: 400 })
+      await db`UPDATE assets SET deleted_at = now() WHERE id = ${clip}`
+      assert.deepEqual(await listAssets('alice', { mediaType: 'video' }), [])
     })
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))

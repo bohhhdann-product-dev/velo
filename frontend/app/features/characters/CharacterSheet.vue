@@ -1,14 +1,18 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowRight, Check, Download, Layers, LoaderCircle, RefreshCw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import VButton from '~/shared/ui/VButton.vue'
 import VModal from '~/shared/ui/VModal.vue'
-import { characterPhotos, type Character } from '~/entities/character/types'
+import { characterPhotos, publishedCharacter, type Character } from '~/entities/character/types'
 import { composeCharacterSheet } from '~/entities/character/sheet'
 import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
+import { IMAGE_MODELS } from '~/entities/studio/catalog'
 import { characterVideoBlocked } from '~/entities/studio/generation'
-const props = defineProps<{ character: Character; returning?: boolean; useBlockedReason?: string }>()
+const props = defineProps<{ character: Character; returning?: boolean; useBlockedReason?: string; placing?: boolean }>()
 const emit = defineEmits<{
   saved: []
   useVideo: []
@@ -23,6 +27,7 @@ const error = shallowRef('')
 const previewOpen = shallowRef(false)
 const facePhotos = computed(() => characterPhotos(props.character, 'face'))
 const bodyPhotos = computed(() => characterPhotos(props.character, 'body'))
+const editingPublished = computed(() => !props.character.savedAt && !!publishedCharacter(props.character))
 const downloadUrl = computed(() =>
   props.character.sheetAssetId
     ? `/api/assets/${encodeURIComponent(props.character.sheetAssetId)}/file?variant=source`
@@ -60,7 +65,7 @@ async function save() {
   try {
     error.value = await characters.saveAsync(props.character.id)
     if (error.value || !active) return
-    toast('Character saved')
+    toast(t('Character saved'))
     if (!props.useBlockedReason) emit('saved')
   } catch (cause) {
     if (active)
@@ -73,9 +78,9 @@ async function save() {
 <template>
   <div class="sheet-stage">
     <div class="sheet-heading">
-      <h2>One character. All your references.</h2>
+      <h2>{{ t('One character. All your references.') }}</h2>
       <p>
-        Review the face and body together, then save your character to use with
+        {{ t('Review the face and body together, then save your character to use with') }}
         <span>@{{ character.handle }}</span
         >.
       </p>
@@ -85,10 +90,10 @@ async function save() {
         <button
           v-if="character.sheetUrl"
           class="sheet-image"
-          aria-label="Open character sheet"
+          :aria-label="t('Open character sheet')"
           @click="previewOpen = true"
         >
-          <img :src="character.sheetUrl" :alt="`${character.name} reference sheet`" />
+          <img :src="character.sheetUrl" :alt="t('{name} reference sheet', { name: character.name })" />
         </button>
         <div v-else class="sheet-draft">
           <div
@@ -99,27 +104,27 @@ async function save() {
             :key="group.label"
             class="sheet-row"
           >
-            <span>{{ group.label }}</span>
+            <span>{{ t(group.label) }}</span>
             <div>
               <img
                 v-for="photo in group.photos"
                 :key="photo.id"
                 :src="photo.url"
-                :alt="photo.label"
+                :alt="t(photo.label)"
               />
             </div>
           </div>
           <span class="sheet-draft-label"
-            ><Layers class="size-3.5" /> Reference sheet preview</span
+            ><Layers class="size-3.5" /> {{ t('Reference sheet preview') }}</span
           >
         </div>
         <div class="sheet-caption">
-          <span>Assembled from your photos</span
+          <span>{{ character.sheetModel ? IMAGE_MODELS.find(model => model.value === character.sheetModel)?.label ?? character.sheetModel : t('Assembled from your photos') }}</span
           ><a
             v-if="character.sheetUrl"
             :href="downloadUrl ?? undefined"
             :download="`${character.handle}-reference-sheet.${characters.live ? 'webp' : 'jpg'}`"
-            ><Download class="size-3.5" /> Download</a
+            ><Download class="size-3.5" /> {{ t('Download') }}</a
           >
         </div>
       </section>
@@ -138,58 +143,57 @@ async function save() {
         <div class="sheet-source">
           <div>
             <Check class="size-3.5" /><span
-              >Face approved
+              >{{ t('Face approved') }}
               <small
                 >{{ facePhotos.length }}
-                {{ facePhotos.length === 1 ? 'photo' : 'photos' }}</small
+                {{ facePhotos.length === 1 ? t('photo') : t('photos') }}</small
               ></span
-            ><button @click="emit('edit', 'face')">Edit</button>
+            ><button @click="emit('edit', 'face')">{{ t('Edit') }}</button>
           </div>
           <div>
             <Check class="size-3.5" /><span
-              >Body approved
+              >{{ t('Body approved') }}
               <small
                 >{{ bodyPhotos.length }}
-                {{ bodyPhotos.length === 1 ? 'photo' : 'photos' }}</small
+                {{ bodyPhotos.length === 1 ? t('photo') : t('photos') }}</small
               ></span
-            ><button @click="emit('edit', 'body')">Edit</button>
+            ><button @click="emit('edit', 'body')">{{ t('Edit') }}</button>
           </div>
         </div>
         <p class="sheet-explanation">
-          Your uploaded angles stay together in one reference sheet. Photos are kept as
-          supplied; no new views are generated.
+          {{ character.sheetModel ? t('This sheet was edited with AI and explicitly saved by you. Your original photos are kept.') : t('Your uploaded angles stay together in one reference sheet. Photos are kept as supplied; no new views are generated.') }}
         </p>
         <VButton v-if="!character.sheetUrl" variant="primary" :disabled="busy" @click="build"
           ><LoaderCircle v-if="busy" class="size-4 animate-spin" /><Layers
             v-else
             class="size-4"
-          />{{ busy ? 'Building sheet…' : 'Build reference sheet' }}</VButton
+          />{{ busy ? t('Building sheet…') : t('Build reference sheet') }}</VButton
         >
         <template v-else-if="!character.savedAt"
           ><VButton variant="primary" :disabled="busy" @click="save"
-            >{{ returning && !useBlockedReason ? 'Save & use character' : 'Save character'
+            >{{ editingPublished ? t('Save changes') : returning && !useBlockedReason ? t('Save & use character') : t('Save character')
             }}<ArrowRight class="size-4" /></VButton
           ><button class="rebuild-sheet" :disabled="busy" @click="build">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': busy }" />{{
-              busy ? 'Rebuilding…' : 'Rebuild sheet'
+              busy ? t('Rebuilding…') : t('Rebuild sheet')
             }}
           </button></template
         >
         <template v-else
-          ><div class="saved-character"><Check class="size-4" /> Saved to Characters</div>
-          <VButton variant="primary" :disabled="!!useBlockedReason" @click="returning ? emit('saved') : videoBlocked ? emit('useImage') : emit('useVideo')"
-            >{{ returning ? 'Use in prompt' : videoBlocked ? 'Use in image' : 'Use in a video'
+          ><div class="saved-character"><Check class="size-4" /> {{ t('Saved to Characters') }}</div>
+          <VButton variant="primary" :disabled="!!useBlockedReason || placing" :aria-busy="placing || undefined" @click="returning ? emit('saved') : videoBlocked ? emit('useImage') : emit('useVideo')"
+            >{{ placing ? t('Opening your canvas…') : returning ? t('Use in prompt') : videoBlocked ? t('Use in image') : t('Use in a video')
             }}<ArrowRight class="size-4" /></VButton
         ></template>
-        <p v-if="videoBlocked" class="sheet-explanation">{{ videoBlocked }}</p>
-        <p v-if="error" role="alert" class="character-error">{{ error }}</p>
+        <p v-if="videoBlocked" class="sheet-explanation">{{ t(videoBlocked) }}</p>
+        <p v-if="error" role="alert" class="character-error">{{ t(error) }}</p>
       </aside>
     </div>
-    <VModal v-model:open="previewOpen" :title="`${character.name} · reference sheet`" wide
+    <VModal v-model:open="previewOpen" :title="t('{name} · reference sheet', { name: character.name })" wide
       ><img
         v-if="character.sheetUrl"
         :src="character.sheetUrl"
-        :alt="`${character.name} reference sheet`"
+        :alt="t('{name} reference sheet', { name: character.name })"
         class="w-full rounded-xl"
     /></VModal>
   </div>
@@ -208,7 +212,7 @@ async function save() {
   margin-bottom: 28px;
 }
 .sheet-heading p span {
-  color: #b5cbbb;
+  color: var(--sage-ink, #b5cbbb);
 }
 .sheet-layout {
   display: grid;
@@ -220,7 +224,7 @@ async function save() {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
 }
 .sheet-image {
   display: block;
@@ -291,7 +295,7 @@ async function save() {
   border: 1px solid var(--line);
   padding: 20px;
   border-radius: 16px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
 }
 .sheet-identity {
   display: flex;
@@ -312,7 +316,7 @@ async function save() {
 .sheet-identity span {
   display: block;
   font-size: 12px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   margin-top: 4px;
 }
 .sheet-source {
@@ -329,7 +333,7 @@ async function save() {
   margin-top: 15px;
 }
 .sheet-source svg {
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 .sheet-source span {
   flex: 1;
@@ -367,7 +371,7 @@ async function save() {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   font-size: 12px;
 }
 @media (max-width: 900px) {
@@ -375,4 +379,12 @@ async function save() {
     grid-template-columns: 1fr;
   }
 }
+.sheet-heading p, .sheet-identity { overflow-wrap: anywhere; }
+.sheet-canvas, .sheet-details, .sheet-identity > div { min-width: 0; }
+.sheet-identity img, .sheet-source svg, .sheet-source button { flex-shrink: 0; }
+.sheet-source span { min-width: 0; }
+.sheet-caption { flex-wrap: wrap; gap: 2px 10px; padding-block: 8px; }
+.sheet-caption a { margin-left: auto; flex-shrink: 0; }
+@media (max-width: 900px) { .sheet-layout { grid-template-columns: minmax(0, 1fr); } }
+
 </style>

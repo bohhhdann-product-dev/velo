@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import sharp from 'sharp'
-import { normalizeImage, MAX_UPLOAD_BYTES } from '../../server/services/media'
+import { normalizeImage, MAX_UPLOAD_BYTES, MAX_UPLOAD_IMAGE_SIDE } from '../../server/services/media'
 import { localStorage } from '../../server/services/storage'
 import { editCharacterDocument } from '../../server/services/characters'
 
@@ -55,14 +55,28 @@ test('local storage is private, immutable, and rejects public paths or path trav
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
+test('phone photos are stored upright within the character input limit without enlarging small uploads', async () => {
+  const bytes = await sharp({ create: { width: 4536, height: 8064, channels: 3, background: '#557766' } })
+    .jpeg().withMetadata({ orientation: 6 }).toBuffer()
+  const image = await normalizeImage(bytes, 'image/jpeg')
+  assert.equal(image.width, MAX_UPLOAD_IMAGE_SIDE)
+  assert.equal(image.height, 2304)
+  assert.deepEqual(await sharp(image.source).metadata().then(({ width, height, orientation, exif }) => ({ width, height, orientation, exif })),
+    { width: 4096, height: 2304, orientation: undefined, exif: undefined })
+  assert.equal((await sharp(image.preview).metadata()).width, 1024)
+  const small = await normalizeImage(await sharp({ create: { width: 64, height: 32, channels: 3, background: '#112233' } }).png().toBuffer())
+  assert.equal(small.width, 64)
+  assert.equal(small.height, 32)
+})
+
 test('untrusted approval/sheet fields are ignored and input changes invalidate dependent approvals', () => {
   const photoId = randomUUID()
   const current = { name: 'Mira', handle: 'mira', revision: 3,
     face: { photos: { front: { assetId: photoId } }, notes: '', approved: true },
     body: { photos: { front: { assetId: photoId } }, notes: '', approved: true },
     sheetAssetId: randomUUID(), characterVersionId: randomUUID(), savedAt: 123 }
-  const forged = { ...structuredClone(current), sheetAssetId: 'forged', revision: 900, sheetUrl: 'https://evil.example/photo' }
-  assert.deepEqual(editCharacterDocument(current, forged), current)
+  const forged = { ...structuredClone(current), sheetAssetId: 'forged', publishedVersionId: randomUUID(), sheetModel: 'forged-model', sheetSourceTakeId: randomUUID(), revision: 900, sheetUrl: 'https://evil.example/photo' }
+  assert.deepEqual(editCharacterDocument(current, forged), { ...current, publishedVersionId: current.characterVersionId })
   forged.face.notes = 'changed'
   const faceEdit = editCharacterDocument(current, forged)
   assert.equal(faceEdit.face.approved, false)
@@ -70,6 +84,9 @@ test('untrusted approval/sheet fields are ignored and input changes invalidate d
   assert.equal(faceEdit.sheetAssetId, null)
   assert.equal(faceEdit.characterVersionId, null)
   assert.equal(faceEdit.savedAt, null)
+  assert.equal(faceEdit.publishedVersionId, current.characterVersionId, 'Input edits preserve the real saved pin, never the browser-supplied ID')
+  assert.equal(faceEdit.sheetModel, null)
+  assert.equal(faceEdit.sheetSourceTakeId, null)
   assert.equal(faceEdit.revision, 4)
   const bodyInput = structuredClone(current)
   bodyInput.body.notes = 'changed'

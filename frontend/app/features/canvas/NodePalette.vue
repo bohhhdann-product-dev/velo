@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Image, Clapperboard, Paperclip, Search, ArrowUpRight } from 'lucide-vue-next'
 import type { Mode } from '~/entities/studio/types'
-const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode }>(), {
+const props = withDefaults(defineProps<{ continuation?: boolean; sourceMode?: Mode; sourceKind?: 'still' | 'video' | 'character'; unavailableReason?: string }>(), {
   sourceMode: 'image',
 })
 const emit = defineEmits<{ insert: [kind: Mode | 'reference']; close: [] }>()
@@ -24,7 +27,11 @@ const items = computed(() => {
       icon: Clapperboard,
     },
   ]
-  if (props.continuation) return props.sourceMode === 'video' ? generators.reverse() : generators
+  if (props.continuation) {
+    if (props.sourceKind === 'video') return generators.filter(item => item.kind === 'video')
+    if (props.sourceKind === 'character') return generators.map(item => ({ ...item, description: locale.value === 'uk' ? 'Створити з цим персонажем' : 'Create with this character' }))
+    return props.sourceMode === 'video' ? generators.reverse() : generators
+  }
   return [
     {
       kind: 'reference' as const,
@@ -36,13 +43,14 @@ const items = computed(() => {
   ]
 })
 const matches = computed(() =>
-  items.value.filter((i) => i.label.toLowerCase().includes(query.value.trim().toLowerCase())),
+  items.value.filter((i) => `${t(i.label)} ${i.label}`.toLowerCase().includes(query.value.trim().toLowerCase())),
 )
 watch(query, () => {
   active.value = 0
 })
 onMounted(() => {
-  if (props.continuation) root.value?.querySelector('button')?.focus()
+  if (props.unavailableReason) root.value?.focus()
+  else if (props.continuation) root.value?.querySelector('button')?.focus()
   else search.value?.focus()
 })
 function key(event: KeyboardEvent) {
@@ -58,7 +66,7 @@ function key(event: KeyboardEvent) {
       Math.max(1, matches.value.length)
     if (props.continuation) root.value?.querySelectorAll('button')[active.value]?.focus()
   }
-  if (event.key === 'Enter' && matches.value[active.value]) {
+  if (event.key === 'Enter' && matches.value[active.value] && !props.unavailableReason) {
     event.preventDefault()
     emit('insert', matches.value[active.value]!.kind)
   }
@@ -67,40 +75,48 @@ function key(event: KeyboardEvent) {
 <template>
   <div
     ref="root"
+    tabindex="-1"
     data-canvas-popover
     class="node-palette"
     :role="continuation ? 'menu' : 'dialog'"
-    :aria-label="continuation ? 'Continue from this image' : 'Add a node'"
+    :aria-label="continuation ? sourceKind === 'video' ? (locale === 'uk' ? 'Продовжити з цим відео' : 'Continue with this video') : sourceKind === 'character' ? (locale === 'uk' ? 'Продовжити з цим персонажем' : 'Continue with this character') : t('Continue from this image') : t('Add a node')"
     @pointerdown.stop
     @wheel.stop
     @keydown.stop="key"
   >
     <div v-if="continuation" class="palette-title">
-      <ArrowUpRight class="size-3.5" /> Continue with
+      <ArrowUpRight class="size-3.5" /> {{ t('Continue with') }}
     </div>
     <label v-else class="palette-search"
       ><Search class="size-3.5" /><input
         ref="search"
         v-model="query"
-        aria-label="Search nodes"
-        placeholder="Search nodes…"
+        :aria-label="t('Search nodes')"
+        :placeholder="t('Search nodes…')"
     /></label>
+    <p v-if="unavailableReason" class="palette-reason">{{ t(unavailableReason) }}</p>
     <div class="palette-items">
       <button
         v-for="(item, index) in matches"
         :key="item.kind"
+        :disabled="!!unavailableReason"
         :role="continuation ? 'menuitem' : undefined"
         :class="{ active: active === index }"
         @pointerenter="active = index"
         @click="emit('insert', item.kind)"
       >
         <component :is="item.icon" class="size-4" /><span
-          ><strong>{{ item.label }}</strong
-          ><small>{{ item.description }}</small></span
+          ><strong>{{ t(item.label) }}</strong
+          ><small>{{ t(item.description) }}</small></span
         >
       </button>
-      <p v-if="!matches.length" class="palette-empty">No matching nodes</p>
+      <p v-if="!matches.length" class="palette-empty">{{ t('No matching nodes') }}</p>
     </div>
-    <footer v-if="!continuation">↑↓ Navigate <span>↵ Add</span><span>Esc Close</span></footer>
+    <footer v-if="!continuation">{{ t('↑↓ Navigate') }} <span>{{ t('↵ Add') }}</span><span>{{ t('Esc Close') }}</span></footer>
   </div>
 </template>
+
+<style scoped>
+.palette-reason { margin: 0; padding: 0 12px 10px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.palette-items button:disabled { opacity: .45; cursor: not-allowed; background: transparent; }
+</style>

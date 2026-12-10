@@ -15,6 +15,8 @@ No Encore or separate microservices are required.
 
 The generation adapters and worker are implemented. See [ModelArk setup](docs/modelark-setup.md) and [Voplica / MiniMax setup](docs/voplica-setup.md) for activation, supported models and recovery. Character-video requirements differ by provider.
 
+ModelArk supports Seedream 5 Pro and Seedance 2.5, 2.5 Flash, 2.0, 2.0 Fast and 2.0 Mini with separate model routing and limits. From `frontend/`, `pnpm modelark:check` checks key/catalog access without generating or charging; it does not certify account activation or paid inference.
+
 Tokens are non-transferable Vela usage units: 1 token represents $0.001 of retail usage, with 500 welcome tokens granted once per account. Server-side quotes include output count and applicable image-reference costs. Generation reserves tokens, successful delivery spends them, and confirmed failure or cancellation returns the hold. Real payment processing is not connected; Voplica generation remains blocked pending a verified tariff.
 
 ## Local setup
@@ -53,10 +55,18 @@ Secrets belong in the ignored `.env` file or the deployment's secret store. Neve
 
 ## Checks
 
+The [integration roadmap](docs/integrations/README.md) covers the local developer API/MCP foundation, offline Figma prototype and stock licensing research. These are separate from live generation: the developer API is disabled by default and cannot dispatch paid jobs, and the Figma demo has no network connection.
+
+Open `/help` in the running app for the public help center: local setup, API authentication and endpoint reference, MCP configuration, and troubleshooting. It is linked from the landing footer and workspace sidebar and does not require sign-in. The guides describe the current development preview; they do not enable the API or create credentials.
+
+The workspace sidebar also has **API & MCP** at `/integrations`. With migrations applied and `VELA_DEVELOPER_API_ENABLED=true` in the local server environment, signed-in users can create scoped expiring keys, revoke them, and prepare a private MCP configuration for their desktop client. Configuration values are filled in automatically; the user still adds the configuration to their client. Hosted OAuth and paid API dispatch are not available.
+
 ```sh
 cd frontend
 pnpm test:studio
 pnpm test:live
+pnpm test:help
+pnpm test:developer
 pnpm test:server
 pnpm typecheck
 pnpm build

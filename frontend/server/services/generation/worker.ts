@@ -1,3 +1,5 @@
+import { generationPromptTooLong } from './prompt-limit'
+import { assertGenerationIdentity, inheritRealCharacterProvenance } from '../character-identity'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import type postgres from 'postgres'
@@ -8,6 +10,8 @@ import { prepareGeneratedMedia, persistGeneratedMedia } from '../generated-media
 import { generationConfig } from './config'
 import { modelArkProvider } from './modelark'
 import { voplicaProvider } from './voplica'
+import { videoReferenceUrl } from './video-delivery'
+import { signedAudioReferenceUrls } from '../audio/voices'
 import { voplicaConfig } from './voplica-config'
 import { ProviderFailure, type GenerationManifest, type GenerationProvider, type ProviderOutput, type ProviderState } from './provider'
 import { assertProviderSpendingAllowed, settleTakeTokens } from '../billing'
@@ -53,6 +57,10 @@ async function referenceData(claim: Claim) {
   let encodedBytes = 0
   for (const reference of claim.manifest.references) {
     const asset = await ownedAsset(getDb(), claim.owner_id, reference.assetId)
+    if (reference.role === 'reference_video') {
+      if (claim.manifest.provider === 'voplica' || claim.manifest.draft.mode !== 'video') fail(400, 'unsupported_video_reference', 'This model does not support video references.')
+      result.push(await videoReferenceUrl(claim.owner_id, reference.assetId)); continue
+    }
     const poster = asset.kind === 'generated_video'
     const key = poster ? asset.preview_key : asset.source_key
     if (!key) fail(400, 'missing_poster', 'This video has no reference frame. Use an image instead.')
@@ -89,7 +97,7 @@ async function updateClaim(claim: Claim, status: string, errorCode: string | nul
 }
 async function ingest(claim: Claim, output: ProviderOutput) {
   // Only immutable server manifests select the downloader's provider policy.
-  if ((output.provider ?? 'modelark') !== (claim.manifest.provider ?? 'modelark'))
+  if (output.mode !== claim.manifest.draft.mode || (output.provider ?? 'modelark') !== (claim.manifest.provider ?? 'modelark'))
     throw new ProviderFailure('transient', 'output_provider_mismatch')
   const prepared = await prepareGeneratedMedia(output, claim.manifest.provider ?? 'modelark')
   const written: string[] = []
@@ -101,6 +109,7 @@ async function ingest(claim: Claim, output: ProviderOutput) {
       // Consume this job's reservation in the same transaction as its real bytes.
       await tx`UPDATE generation_takes SET reserved_bytes = 0 WHERE id = ${claim.id}`
       const asset = await persistGeneratedMedia(tx, claim.owner_id, `Generated ${output.mode}`, prepared, written)
+      await inheritRealCharacterProvenance(tx, claim.owner_id, asset.id, claim.manifest.references.map(ref => ref.assetId))
       await tx`UPDATE generation_takes SET status = 'done', output_asset_id = ${asset.id}, provider_response = NULL,
         lease_token = NULL, lease_until = NULL, error_code = NULL, error_message = NULL, updated_at = now() WHERE id = ${claim.id}`
       await settleTakeTokens(tx, claim.owner_id, claim.id, 'spend')
@@ -135,7 +144,10 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
     let output = claim.provider_response
     if (claim.status === 'queued') {
       await assertGenerationPolicy(getDb(), claim.owner_id, claim.manifest.draft.modelId)
+      await assertGenerationIdentity(getDb(), claim.owner_id, claim.manifest)
+      if (generationPromptTooLong(claim.manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
       let references = await referenceData(claim)
+      const audioReferences = claim.manifest.provider === 'voplica' ? [] : await signedAudioReferenceUrls(claim.owner_id, claim.manifest.voiceReferences ?? [])
       if (provider.prepare) {
         if (Date.now() - new Date(claim.preparation_started_at!).getTime() > 3600_000)
           throw new ProviderFailure('rejected', 'reference_preparation_expired')
@@ -148,6 +160,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
         const [current] = await tx`SELECT id FROM generation_takes WHERE id = ${claim.id} AND lease_token = ${claim.lease_token} AND status = 'preparing' FOR UPDATE`
         if (!current) return false
         await assertGenerationPolicy(tx, claim.owner_id, claim.manifest.draft.modelId)
+        await assertGenerationIdentity(tx, claim.owner_id, claim.manifest)
         await assertProviderSpendingAllowed(tx, claim.owner_id)
         await assertMediaQuota(tx, claim.owner_id, 0, 0)
         await tx`UPDATE generation_takes SET status = 'submitting', submitted_at = now(), lease_until = now() + interval '5 minutes', updated_at = now() WHERE id = ${claim.id}`
@@ -156,8 +169,10 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       if (!marked) return true // The project was deleted while references were being prepared.
       submitted = true
       stage = 'submitting'
-      if (claim.manifest.draft.mode === 'video') {
-        const taskId = await provider.video(claim.manifest, references, claim.id)
+      if (claim.manifest.draft.mode === 'video' || provider.startImage) {
+        const taskId = claim.manifest.draft.mode === 'video'
+          ? await provider.video(claim.manifest, references, claim.id, audioReferences)
+          : await provider.startImage!(claim.manifest, references, claim.id)
         await getDb()`UPDATE generation_takes SET provider_task_id = ${taskId}, status = 'running',
           lease_token = NULL, lease_until = NULL, next_attempt_at = now() + interval '5 seconds', updated_at = now()
           WHERE id = ${claim.id} AND lease_token = ${claim.lease_token}`
@@ -166,7 +181,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       output = await provider.image(claim.manifest, references)
     } else if (claim.status === 'running') {
       if (!claim.provider_task_id) { await updateClaim(claim, 'unknown', 'submission_unknown', UNKNOWN); return true }
-      const result = await provider.poll(claim.provider_task_id)
+      const result = await provider.poll(claim.provider_task_id, claim.manifest)
       if (result.usage) await getDb()`UPDATE generation_takes SET provider_usage = ${getDb().json(result.usage as unknown as postgres.JSONValue)}
         WHERE id = ${claim.id} AND lease_token = ${claim.lease_token}`
       if (result.status === 'queued' || result.status === 'running') { await updateClaim(claim, 'running', null, null, 5); return true }
@@ -174,7 +189,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
       output = result.output
     } else if (claim.status === 'ingesting' && claim.manifest.provider === 'voplica' && claim.provider_task_id) {
       // File links expire. Refresh only the existing result, never execute a second run.
-      const refreshed = await provider.poll(claim.provider_task_id)
+      const refreshed = await provider.poll(claim.provider_task_id, claim.manifest)
       if (refreshed.status !== 'succeeded') throw new ProviderFailure('transient', 'output_unavailable')
       output = refreshed.output
     }

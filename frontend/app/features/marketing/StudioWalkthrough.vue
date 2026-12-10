@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import VelaBrand from '~/shared/ui/VelaBrand.vue'
 import { ArrowRight, ImageIcon, Link2, Check } from 'lucide-vue-next'
 const active = shallowRef(0)
@@ -20,11 +23,11 @@ const steps = [
 <template>
   <section id="studio" class="walkthrough public-wrap" aria-labelledby="studio-heading">
     <div class="walkthrough-heading">
-      <h2 id="studio-heading">References for the content you want to make.</h2>
-      <p>Explore different looks for the same creator. Keep each style reference beside the scene, from an everyday lifestyle clip to a trend-inspired idea.</p>
+      <h2 id="studio-heading">{{ t('References for the content you want to make.') }}</h2>
+      <p>{{ t('Explore different looks for the same creator. Keep each style reference beside the scene, from an everyday lifestyle clip to a trend-inspired idea.') }}</p>
     </div>
     <div class="walkthrough-layout">
-      <div class="walkthrough-steps" aria-label="Explore the studio workflow">
+      <div class="walkthrough-steps" :aria-label="t('Explore the studio workflow')">
         <button
           v-for="(step, index) in steps"
           :key="step.title"
@@ -34,8 +37,8 @@ const steps = [
           @click="active = index"
         >
           <span class="step-copy"
-            ><strong>{{ step.title }}</strong
-            ><span>{{ step.text }}</span></span
+            ><strong>{{ t(step.title) }}</strong
+            ><span>{{ t(step.text) }}</span></span
           ><ArrowRight class="step-arrow" aria-hidden="true" />
         </button>
       </div>
@@ -43,32 +46,32 @@ const steps = [
         id="walkthrough-stage"
         class="studio-study"
         role="region"
-        aria-label="Illustrated studio walkthrough"
+        :aria-label="t('Illustrated studio walkthrough')"
       >
         <div class="study-header">
-          <VelaBrand mark-only /><span>Coastal lifestyle Reel</span>
+          <VelaBrand mark-only /><span>{{ t('Coastal lifestyle Reel') }}</span>
         </div>
         <div class="study-content">
           <div v-if="active === 0" class="reference-study" key="references">
             <figure class="study-reference portrait-ref">
-              <figcaption><ImageIcon aria-hidden="true" /> Mara</figcaption>
+              <figcaption><ImageIcon aria-hidden="true" /> {{ t('Mara') }}</figcaption>
               <img
                 src="/landing/portrait-560.webp"
-                alt="Portrait reference of Mara, a fictional woman with a short dark bob"
+                :alt="t('Portrait reference of Mara, a fictional woman with a short dark bob')"
                 width="560"
                 height="700"
                 loading="lazy"
-              /><span class="reference-handle" translate="no">@mara</span>
+              /><span class="reference-handle" translate="no">{{ t('@mara') }}</span>
             </figure>
             <figure class="study-reference place-ref">
-              <figcaption><ImageIcon aria-hidden="true" /> Somewhere by the sea</figcaption>
+              <figcaption><ImageIcon aria-hidden="true" /> {{ t('Somewhere by the sea') }}</figcaption>
               <img
                 src="/landing/wide-800.webp"
-                alt="A sunlit chalk coast and turquoise sea"
+                :alt="t('A sunlit chalk coast and turquoise sea')"
                 width="800"
                 height="450"
                 loading="lazy"
-              /><span class="reference-handle" translate="no">@coast</span>
+              /><span class="reference-handle" translate="no">{{ t('@coast') }}</span>
             </figure>
           </div>
           <div v-else-if="active === 1" class="prompt-study" key="prompt">
@@ -85,16 +88,15 @@ const steps = [
                 width="90"
                 height="64"
                 loading="lazy"
-              /><span>References in this scene</span>
+              /><span>{{ t('References in this scene') }}</span>
             </div>
             <div class="study-prompt">
-              <span class="prompt-label">Prompt</span>
+              <span class="prompt-label">{{ t('Prompt') }}</span>
               <p>
-                <mark translate="no">@mara</mark> at <mark translate="no">@coast</mark>, walking by the sea with yellow silk in the
-                breeze. Afternoon light.
+                <mark translate="no">{{ t('@mara') }}</mark> {{ t('at') }} <mark translate="no">{{ t('@coast') }}</mark>{{ t(', walking by the sea with yellow silk in the breeze. Afternoon light.') }}
               </p>
               <div class="prompt-bottom">
-                <span><Link2 aria-hidden="true" /> References connected</span
+                <span><Link2 aria-hidden="true" /> {{ t('References connected') }}</span
                 ><span>9:16</span>
               </div>
             </div>
@@ -103,37 +105,37 @@ const steps = [
             <div class="connection-source">
               <img
                 src="/landing/portrait-560.webp"
-                alt="Mara character reference"
+                :alt="t('Mara character reference')"
                 width="100"
                 height="125"
                 loading="lazy"
-              /><span translate="no">@mara</span>
+              /><span translate="no">{{ t('@mara') }}</span>
             </div>
             <div class="connection-line" aria-hidden="true" />
             <div class="connection-story">
               <img
                 src="/landing/scene-800.webp"
-                alt="Concept frame: Mara holding yellow silk at the shore"
+                :alt="t('Concept frame: Mara holding yellow silk at the shore')"
                 width="800"
                 height="450"
                 loading="lazy"
               /><img
                 src="/landing/wide-800.webp"
-                alt="Concept frame: Mara walking along the coast"
+                :alt="t('Concept frame: Mara walking along the coast')"
                 width="800"
                 height="450"
                 loading="lazy"
               />
             </div>
             <span class="connection-label"
-              ><Check aria-hidden="true" /> References connected</span
+              ><Check aria-hidden="true" /> {{ t('References connected') }}</span
             >
           </div>
         </div>
         <div class="study-footer">
           <span aria-live="polite"
-            >{{ ['References', 'Prompt', 'Canvas'][active] }}</span
-          ><span>Canvas example</span>
+            >{{ t(['References', 'Prompt', 'Canvas'][active] ?? '') }}</span
+          ><span>{{ t('Canvas example') }}</span>
         </div>
       </div>
     </div>
@@ -146,7 +148,7 @@ const steps = [
 .walkthrough-heading,
 .walkthrough-layout {
   display: grid;
-  grid-template-columns: 1fr 1.5fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   gap: 60px;
 }
 .walkthrough-heading {
@@ -188,6 +190,8 @@ const steps = [
 }
 .step-copy {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .step-copy strong {
   display: block;
@@ -212,6 +216,7 @@ const steps = [
   color: var(--accent);
 }
 .studio-study {
+  min-width: 0;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line-strong);
@@ -227,15 +232,17 @@ const steps = [
   border-bottom: 1px solid var(--line);
 }
 .study-content {
-  height: 350px;
-  background-image: radial-gradient(#ffffff12 1px, transparent 1px);
+  display: grid;
+  align-items: center;
+  min-height: 350px;
+  background-image: radial-gradient(var(--board-dot, #ffffff12) 1px, transparent 1px);
   background-size: 18px 18px;
   padding: 28px;
 }
 .reference-study,
 .prompt-study,
 .connection-study {
-  height: 100%;
+  min-width: 0;
   position: relative;
 }
 .reference-study {
@@ -259,6 +266,7 @@ const steps = [
 .study-reference figcaption svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
 }
 .study-reference img {
   width: 100%;
@@ -301,11 +309,13 @@ const steps = [
 }
 .prompt-refs {
   display: flex;
+  flex-wrap: wrap;
   gap: 9px;
   align-items: center;
   margin-bottom: 18px;
 }
 .prompt-refs img {
+  flex-shrink: 0;
   height: 56px;
   width: auto;
   object-fit: cover;
@@ -340,6 +350,8 @@ const steps = [
 }
 .prompt-bottom {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   font-size: 10px;
   color: var(--ink-2);
@@ -354,6 +366,7 @@ const steps = [
 .prompt-bottom svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
 }
 .connection-study {
   display: flex;
@@ -432,14 +445,14 @@ const steps = [
 }
 @media (min-width: 1600px) {
   .study-content {
-    height: 400px;
+    min-height: 400px;
   }
 }
 @media (max-width: 1000px) {
   .walkthrough-layout,
   .walkthrough-heading {
     gap: 32px;
-    grid-template-columns: 1fr 1.3fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   }
   .study-content {
     padding: 22px;
@@ -485,7 +498,7 @@ const steps = [
     width: 100%;
   }
   .study-content {
-    height: 330px;
+    min-height: 330px;
   }
   .portrait-ref {
     max-width: 140px;
@@ -497,7 +510,7 @@ const steps = [
 @media (max-width: 380px) {
   .study-content {
     padding: 18px;
-    height: 310px;
+    min-height: 310px;
   }
   .study-header {
     padding: 14px;

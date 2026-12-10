@@ -11,22 +11,37 @@
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
-    "test:studio": "node scripts/test-studio.mjs",
+    "test:studio": "node scripts/test-studio.mjs && node scripts/test-canvas-viewport.mjs && node scripts/test-canvas-controls.mjs && node scripts/test-studio-crop.mjs && node scripts/test-character-placement.mjs && node scripts/test-character-voice.mjs && node scripts/test-character-title.mjs && node scripts/test-take-audio.mjs && node scripts/test-progressive-image.mjs && node scripts/test-identity.mjs",
+    "test:auth-locale": "node --import tsx scripts/test-auth-locale.mjs",
+    "test:onboarding": "node --import tsx scripts/test-onboarding-ui.mjs",
     "test:server": "tsx --test tests/server/*.test.ts",
     "media:cleanup": "node --env-file-if-exists=.env --import tsx scripts/cleanup-media.ts",
     "generation:worker": "node --env-file-if-exists=.env --import tsx scripts/generation-worker.ts",
     "test:live": "node scripts/test-live.mjs",
+    "test:legal": "node --import tsx --test tests/legal*.test.ts",
+    "test:help": "node --import tsx --test tests/help.test.ts",
+    "test:developer": "node --import tsx --test tests/developer-*.test.ts && node --import tsx scripts/test-developer-ui.mjs",
+    "legal:export": "node --import tsx scripts/export-legal.mjs",
     "test:admin": "node scripts/test-admin-client.mjs",
-    "voplica:check": "node --env-file-if-exists=.env --import tsx scripts/voplica-check.ts"
+    "voplica:check": "node --env-file-if-exists=.env --import tsx scripts/voplica-check.ts",
+    "modelark:check": "node --env-file-if-exists=.env --import tsx scripts/modelark-check.ts",
+    "modelark:check-account": "node --env-file-if-exists=.env --import tsx scripts/modelark-account-check.ts",
+    "test:preferences": "node --import tsx --test tests/preferences.test.ts",
+    "test:locale": "node scripts/test-locale-ui.mjs",
+    "test:audio": "tsx --test tests/server/audio*.test.ts && node scripts/test-take-audio.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",
     "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "@clerk/backend": "^3.31.4",
+    "@clerk/localizations": "4.26.3",
     "@clerk/nuxt": "^3.1.30",
+    "@clerk/vue": "2.5.27",
+    "@ffprobe-installer/ffprobe": "^2.1.2",
     "@pinia/nuxt": "^0.11.2",
     "@vueuse/core": "^15.0.0",
     "@vueuse/nuxt": "^15.0.0",
+    "ffmpeg-static": "^5.3.0",
     "h3": "^1.15.11",
     "lucide-vue-next": "^0.462.0",
     "nuxt": "^4.6.2",
@@ -46,5 +61,20 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.0",
     "vue-tsc": "^3.3.14"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "ffmpeg-static",
+      "esbuild",
+      "sharp",
+      "@ffprobe-installer/darwin-arm64",
+      "@ffprobe-installer/darwin-x64",
+      "@ffprobe-installer/linux-arm",
+      "@ffprobe-installer/linux-arm64",
+      "@ffprobe-installer/linux-ia32",
+      "@ffprobe-installer/linux-x64",
+      "@ffprobe-installer/win32-ia32",
+      "@ffprobe-installer/win32-x64"
+    ]
   }
 }

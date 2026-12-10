@@ -1,16 +1,21 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { Plus, UserRound, ArrowRight, Video, Image as ImageIcon, Trash2, Search, ScanFace } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import VButton from '~/shared/ui/VButton.vue'
 import { useCharactersStore } from '~/stores/characters'
+import { useIdentityStore } from '~/stores/identity'
 import { useStudioStore } from '~/stores/studio'
 import { ApiError } from '~/shared/api/workspace'
 import { useCharacterPlacement } from '~/features/characters/useCharacterPlacement'
-import { characterStep } from '~/entities/character/types'
+import { characterStep, publishedCharacter, type Character } from '~/entities/character/types'
 import { characterVideoBlocked } from '~/entities/studio/generation'
 import '~/assets/css/characters.css'
 const characters = useCharactersStore()
 const studio = useStudioStore()
+const identity = useIdentityStore()
 const videoBlocked = computed(() => studio.live ? characterVideoBlocked(studio.generationCapabilities) : '')
 const route = useRoute()
 const search = shallowRef('')
@@ -18,23 +23,29 @@ const filter = shallowRef<'all' | 'saved' | 'draft'>('all')
 const shown = computed(() =>
   characters.items.filter(
     (c) =>
-      (filter.value === 'all' || (filter.value === 'saved' ? c.savedAt : !c.savedAt)) &&
+      (filter.value === 'all' || (filter.value === 'saved' ? publishedCharacter(c) : !c.savedAt)) &&
       `${c.name} ${c.handle}`.toLowerCase().includes(search.value.toLowerCase()),
   ),
 )
 const { useInVideo, useInImage } = useCharacterPlacement()
+async function useCharacter(character: Character) {
+  if (character.kind !== 'ai' && !identity.canCreateReal) {
+    await navigateTo({ path: `/characters/${character.id}`, query: route.query })
+    return
+  }
+  return videoBlocked.value ? useInImage(character) : useInVideo(character)
+}
 const pending = shallowRef(false)
 async function create() {
   if (pending.value) return
   pending.value = true
   try {
-    const character = await characters.createAsync()
     await navigateTo({
-      path: `/characters/${character.id}`,
+      path: '/characters/new',
       query: route.query,
     })
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : 'Could not create character.')
+    toast.error(t(cause instanceof Error ? cause.message : 'Could not create character.'))
   } finally {
     pending.value = false
   }
@@ -47,21 +58,21 @@ async function remove(id: string) {
   try {
     await characters.removeAsync(id)
     toast(
-      'Character removed',
+      t('Character removed'),
       characters.live
         ? {}
         : {
             action: {
-              label: 'Undo',
+              label: t('Undo'),
               onClick: () => characters.restore(snapshot),
             },
           },
     )
   } catch (cause) {
     toast.error(
-      cause instanceof Error ? cause.message : 'Could not remove character.',
+      t(cause instanceof Error ? cause.message : 'Could not remove character.'),
       cause instanceof ApiError && cause.status === 410
-        ? { duration: Infinity, action: { label: 'Reload workspace', onClick: () => window.location.reload() } }
+        ? { duration: Infinity, action: { label: t('Reload workspace'), onClick: () => window.location.reload() } }
         : undefined,
     )
   } finally {
@@ -73,14 +84,14 @@ async function remove(id: string) {
   <div class="character-page character-library">
     <header class="characters-heading">
       <div>
-        <p class="collection-eyebrow">Your workspace</p>
+        <p class="collection-eyebrow">{{ t('Your workspace') }}</p>
         <h1>
-          Characters<span v-if="characters.items.length">{{ characters.items.length }}</span>
+          {{ t('Characters') }}<span v-if="characters.items.length">{{ characters.items.length }}</span>
         </h1>
-        <p>{{ studio.live ? 'Reviewed references for image generation. Video needs separate identity authorization.' : 'Your face. Your presence. Ready for your next scene.' }}</p>
+        <p>{{ t('AI-created characters or your own verified identity. Keep your references together.') }}</p>
       </div>
       <VButton variant="primary" :disabled="pending" @click="create"
-        ><Plus class="size-4" /> Create character</VButton
+        ><Plus class="size-4" /> {{ t('Create character') }}</VButton
       >
     </header>
     <template v-if="characters.items.length"
@@ -96,14 +107,14 @@ async function remove(id: string) {
             :aria-pressed="filter === tab.id"
             @click="filter = tab.id"
           >
-            {{ tab.label }}
+            {{ t(tab.label) }}
           </button>
         </div>
         <label class="character-search"
           ><Search class="size-3.5" /><input
             v-model="search"
-            aria-label="Search characters"
-            placeholder="Search characters"
+            :aria-label="t('Search characters')"
+            :placeholder="t('Search characters')"
         /></label>
       </div>
       <div class="characters-grid">
@@ -115,27 +126,27 @@ async function remove(id: string) {
               <img
                 v-if="character.face.photos.front"
                 :src="character.face.photos.front.url"
-                :alt="character.name || 'Character portrait'"
+                :alt="character.name || t('Character portrait')"
               /><UserRound v-else class="empty-character-icon" /><span
                 class="character-card-status"
-                :class="{ ready: character.savedAt }"
-                >{{ character.savedAt ? 'Saved' : 'Draft' }}</span
+                :class="{ ready: !!publishedCharacter(character) }"
+                >{{ character.savedAt ? t('Saved') : publishedCharacter(character) ? t('Editing') : t('Draft') }}</span
               >
             </div>
             <div class="character-card-name">
-              <strong>{{ character.name || 'Untitled character' }}</strong
+              <strong>{{ character.name || t('Untitled character') }}</strong
               ><span>{{
-                character.handle ? `@${character.handle}` : 'Add your identity'
+                character.handle ? `@${character.handle}` : t('Add your identity')
               }}</span>
             </div></NuxtLink
           >
           <div class="character-card-actions">
-            <button v-if="character.savedAt" @click="videoBlocked ? useInImage(character) : useInVideo(character)">
-              <component :is="videoBlocked ? ImageIcon : Video" class="size-3.5" /> {{ videoBlocked ? 'Use in image' : 'Use in video' }}</button
+            <button v-if="publishedCharacter(character)" @click="useCharacter(publishedCharacter(character)!)">
+              <component :is="videoBlocked ? ImageIcon : Video" class="size-3.5" /> {{ videoBlocked ? t('Use in image') : t('Use in video') }}</button
             ><NuxtLink v-else :to="{ path: `/characters/${character.id}`, query: route.query }"
-              >Continue {{ characterStep(character) }}<ArrowRight class="size-3.5" /></NuxtLink
+              >{{ t('Continue') }} {{ t(characterStep(character)) }}<ArrowRight class="size-3.5" /></NuxtLink
             ><button
-              :aria-label="`Remove ${character.name || 'untitled character'}`"
+              :aria-label="t('Remove {name}', { name: character.name || t('untitled character') })"
               :disabled="pending"
               @click="remove(character.id)"
             >
@@ -146,7 +157,7 @@ async function remove(id: string) {
       </div>
       <div v-if="!shown.length" class="characters-no-results">
         <Search class="size-6" />
-        <p>No characters match this view.</p>
+        <p>{{ t('No characters match this view.') }}</p>
       </div>
     </template>
     <section v-else class="characters-empty">
@@ -155,18 +166,17 @@ async function remove(id: string) {
         <div><ScanFace /></div>
         <div />
       </div>
-      <p class="character-empty-eyebrow">Made from your own photos</p>
-      <h2>You belong in the story.</h2>
+      <p class="character-empty-eyebrow">{{ t('Made for your next scene') }}</p>
+      <h2>{{ t('Create a character. Keep the details.') }}</h2>
       <p>
-        Bring a portrait and a full-body photo.<br />Build your character once, then use it in
-        any prompt with @.
+        {{ t('Choose an AI character or create one from your own photos.') }}<br />{{ t('Build your character once, then use it in any prompt with @.') }}
       </p>
       <VButton variant="primary" :disabled="pending" @click="create"
-        >Create your first character<ArrowRight class="size-4" /></VButton
+        >{{ t('Create your first character') }}<ArrowRight class="size-4" /></VButton
       ><small>{{
         characters.live
-          ? 'Your references are saved in your private workspace.'
-          : 'Photos stay in this browser session.'
+          ? t('Your references are saved in your private workspace.')
+          : t('Photos stay in this browser session.')
       }}</small>
     </section>
   </div>
@@ -244,7 +254,7 @@ async function remove(id: string) {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: #191b1c;
+  background: var(--panel-bg, #191b1c);
   transition: border-color 0.16s;
 }
 .character-card:hover {
@@ -255,7 +265,7 @@ async function remove(id: string) {
   aspect-ratio: 4/4.2;
   display: grid;
   place-items: center;
-  background: #202522;
+  background: var(--reference-placeholder-bg, #202522);
 }
 .character-cover > img {
   width: 100%;
@@ -266,7 +276,7 @@ async function remove(id: string) {
   width: 64px;
   height: 64px;
   stroke-width: 0.8;
-  color: #5f7265;
+  color: var(--reference-placeholder-ink, #5f7265);
 }
 .character-card-status {
   position: absolute;
@@ -294,7 +304,7 @@ async function remove(id: string) {
 }
 .character-card-name span {
   display: block;
-  color: #91a596;
+  color: var(--sage-ink, #91a596);
   font-size: 11px;
   margin-top: 4px;
 }
@@ -336,9 +346,9 @@ async function remove(id: string) {
   position: absolute;
   width: 102px;
   height: 132px;
-  border: 1px solid #a7c4b024;
+  border: 1px solid var(--decorative-line, #a7c4b024);
   border-radius: 17px;
-  background: linear-gradient(150deg, #2b362e, #181c1a);
+  background: linear-gradient(150deg, var(--decorative-bg-start, #2b362e), var(--decorative-bg-end, #181c1a));
 }
 .empty-identity-art > div:first-child {
   transform: rotate(-14deg);
@@ -362,10 +372,10 @@ async function remove(id: string) {
   width: 52px;
   height: 52px;
   stroke-width: 0.8;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
 }
 .character-empty-eyebrow {
-  color: #99b5a2;
+  color: var(--sage-ink, #99b5a2);
   font-size: 11px;
   margin-bottom: 12px;
 }
@@ -381,7 +391,7 @@ async function remove(id: string) {
   margin: 14px 0 26px;
 }
 .characters-empty > small {
-  color: #616d65;
+  color: var(--muted-ink, #616d65);
   font-size: 10px;
   margin-top: 18px;
 }
@@ -407,4 +417,16 @@ async function remove(id: string) {
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
   }
 }
+.characters-heading > div, .characters-toolbar, .character-search { min-width: 0; }
+.characters-toolbar > div { flex-wrap: wrap; }
+.character-search { max-width: 100%; }
+.character-search input { min-width: 0; max-width: 100%; }
+.character-search > svg { flex-shrink: 0; }
+.character-card-name span { overflow-wrap: anywhere; }
+.character-card-actions > :first-child { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.character-card-actions > :last-child, .character-card-actions svg { flex-shrink: 0; }
+.empty-identity-art { max-width: 100%; }
+.empty-identity-art > div:nth-child(2) { left: calc(50% - 51px); }
+@media (max-width: 700px) { .characters-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); } }
+
 </style>

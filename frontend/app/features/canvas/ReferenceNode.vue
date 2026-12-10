@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { Image as ImageIcon, UserRound } from 'lucide-vue-next'
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
+import { Image as ImageIcon, UserRound, Clapperboard } from 'lucide-vue-next'
+import HoverVideo from '~/shared/media/HoverVideo.vue'
 import NodeFrame from './NodeFrame.vue'
 import type { ReferenceNode } from '~/entities/studio/types'
 import { referenceHandle } from '~/entities/studio/mentions'
@@ -13,7 +17,7 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
 <template>
   <NodeFrame
     :title="node.title ?? node.name"
-    :icon="node.assetKind === 'character' ? UserRound : ImageIcon"
+    :icon="node.assetKind === 'character' ? UserRound : node.assetKind === 'video' ? Clapperboard : ImageIcon"
     :selected="selected"
     :width="REFERENCE_W * clampScale(node.scale ?? 1)"
     @remove="$emit('remove')"
@@ -24,7 +28,8 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
       class="reference-media"
       :style="{ height: `${REFERENCE_W * clampScale(node.scale ?? 1)}px` }"
     >
-      <img
+      <HoverVideo v-if="node.assetKind === 'video'" :src="node.url" :poster="node.posterUrl" :label="node.name" controls />
+      <img v-else
         :class="{ 'character-sheet-reference': node.assetKind === 'character' }"
         :src="node.url"
         :alt="node.name"
@@ -32,7 +37,7 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
       />
     </div>
     <div class="media-caption">
-      <span class="reference-handle" title="Use this tag in your prompt"
+      <span class="reference-handle" :title="t('Use this tag in your prompt')"
         >@{{ referenceHandle(node) }}</span
       >
     </div>
@@ -42,9 +47,9 @@ defineEmits<{ remove: []; rename: [title: string]; resizeStep: [delta: number]; 
         style="top: 28px"
         data-port="out"
         :data-node-id="node.id"
-        aria-label="Continue from reference"
+        :aria-label="t('Continue from reference')"
         aria-haspopup="menu"
-        title="Click to continue · drag to connect"
+        :title="t('Click to continue · drag to connect')"
         @click.stop="$event.detail === 0 && $emit('continue')"
         @keydown.stop
       />

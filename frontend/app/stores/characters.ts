@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRaw, watch } from 'vue'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { createSaveQueue, type SaveState } from '~/shared/persistence/saveQueue'
 import { createDraftRecovery } from '~/shared/persistence/recovery'
@@ -11,6 +11,7 @@ import type {
   PhotoAngle,
   PhotoStage,
 } from '~/entities/character/types'
+import { publishedCharacter } from '~/entities/character/types'
 import { uniqueHandle } from '~/entities/studio/mentions'
 
 let sequence = 0
@@ -21,10 +22,11 @@ export const useCharactersStore = defineStore('characters', () => {
   const items = ref<Character[]>([])
   const saveStates = ref<Record<string, SaveState>>({})
   const busy = ref<Record<string, boolean>>({})
+  const pendingCreates = ref<Record<string, 'ai' | 'real'>>({})
   const recoveryCopies = new Map<string, string>()
   const pendingActions = new Map<
     string,
-    { operation: 'approve' | 'sheet' | 'publish'; stage?: PhotoStage; sent: string }
+    { operation: 'approve' | 'sheet' | 'publish' | 'discard' | 'apply-sheet'; stage?: PhotoStage; takeId?: string; sent: string }
   >()
   let queue:
     | ReturnType<typeof createSaveQueue<ReturnType<typeof characterPayload>, Character>>
@@ -50,6 +52,7 @@ export const useCharactersStore = defineStore('characters', () => {
     items.value = []
     saveStates.value = {}
     busy.value = {}
+    pendingCreates.value = {}
   }
   function hydrateLive(loaded: Character[]) {
     resetPrivate()
@@ -85,23 +88,32 @@ export const useCharactersStore = defineStore('characters', () => {
     })
     loaded.forEach(register)
   }
-  async function createAsync(mutationKey = 'character:create') {
-    if (!workspace.live) return create()
+  function pendingCreateKind(key = 'character:create') { return pendingCreates.value[key] }
+  async function createAsync(mutationKey = 'character:create', options: { kind?: 'ai' | 'real'; aiDeclarationAccepted?: boolean } = {}) {
+    const kind = options.kind ?? 'real'
+    if (kind === 'ai' && !options.aiDeclarationAccepted) throw new Error('Confirm that this character and its references are AI-created.')
+    if (!workspace.live) return create(kind)
+    if (pendingCreates.value[mutationKey] && pendingCreates.value[mutationKey] !== kind && workspace.hasPendingMutation(mutationKey))
+      throw new Error('Retry the previous character creation before choosing a different type.')
     const session = workspace.sessionVersion
-    const { character } = await workspace.mutate<{ character: Character }>(
-      mutationKey,
-      '/api/characters',
-      {
-        method: 'POST',
-        body: { id: crypto.randomUUID(), clientMutationId: crypto.randomUUID() },
-      },
-    )
-    workspace.assertSession(session)
-    register(character)
-    const existing = find(character.id)
-    if (existing) return existing
-    items.value.unshift(character)
-    return character
+    pendingCreates.value[mutationKey] = kind
+    try {
+      const { character } = await workspace.mutate<{ character: Character }>(
+        mutationKey, '/api/characters', {
+          method: 'POST',
+          body: { id: crypto.randomUUID(), clientMutationId: crypto.randomUUID(), kind,
+            ...(kind === 'ai' ? { aiDeclarationAccepted: true } : {}) },
+        },
+      )
+      workspace.assertSession(session)
+      register(character)
+      const existing = find(character.id)
+      if (existing) return existing
+      items.value.unshift(character)
+      return character
+    } finally {
+      if (session === workspace.sessionVersion && !workspace.hasPendingMutation(mutationKey)) delete pendingCreates.value[mutationKey]
+    }
   }
   async function restoreCopy(payload: unknown, recoveryId: string) {
     const source = payload as ReturnType<typeof characterPayload>
@@ -115,7 +127,7 @@ export const useCharactersStore = defineStore('characters', () => {
     const previousCopy = recoveryCopies.get(recoveryId)
     const created =
       (previousCopy ? find(previousCopy) : undefined) ??
-      (await createAsync(`character:recover:${recoveryId}`))
+      (await createAsync(`character:recover:${recoveryId}`, { kind: source.kind ?? 'real', aiDeclarationAccepted: source.kind === 'ai' }))
     recoveryCopies.set(recoveryId, created.id)
     const local = find(created.id)!
     local.name = `${source.name || 'Character'} (recovered)`.slice(0, 60)
@@ -147,13 +159,14 @@ export const useCharactersStore = defineStore('characters', () => {
   }
   async function action(
     id: string,
-    operation: 'approve' | 'sheet' | 'publish',
+    operation: 'approve' | 'sheet' | 'publish' | 'discard' | 'apply-sheet',
     stage?: PhotoStage,
+    takeId?: string,
   ) {
     const session = workspace.sessionVersion
     if (busy.value[id]) throw new Error('Please wait for the current action.')
     const prior = pendingActions.get(id)
-    if (prior && (prior.operation !== operation || prior.stage !== stage))
+    if (prior && (prior.operation !== operation || prior.stage !== stage || prior.takeId !== takeId))
       throw new Error('Retry the previous action before continuing.')
     busy.value[id] = true
     const key = `character:action:${id}`
@@ -167,6 +180,7 @@ export const useCharactersStore = defineStore('characters', () => {
       const pending = prior ?? {
         operation,
         stage,
+        takeId,
         sent: JSON.stringify(characterPayload(local)),
       }
       pendingActions.set(id, pending)
@@ -181,6 +195,7 @@ export const useCharactersStore = defineStore('characters', () => {
             expectedRevision: local.storageRevision,
             clientMutationId: crypto.randomUUID(),
             ...(stage ? { stage } : {}),
+            ...(takeId ? { takeId } : {}),
           },
         },
       )
@@ -219,7 +234,7 @@ export const useCharactersStore = defineStore('characters', () => {
   }
   async function retrySave(id: string) {
     const pending = pendingActions.get(id)
-    if (pending) return action(id, pending.operation, pending.stage)
+    if (pending) return action(id, pending.operation, pending.stage, pending.takeId)
     return queue?.retry(id)
   }
   async function approveAsync(id: string, stage: PhotoStage) {
@@ -275,11 +290,22 @@ export const useCharactersStore = defineStore('characters', () => {
     const index = items.value.findIndex((c) => c.id === id)
     if (index !== -1) items.value[index] = character
   }
-  const saved = computed(() => items.value.filter((c) => c.savedAt && c.sheetUrl))
+  const saved = computed(() => items.value.map(publishedCharacter).filter((c): c is Character => !!c))
+  async function applySheet(id: string, takeId: string) {
+    if (!workspace.live) throw new Error('Use a saved generation to update a character sheet.')
+    return action(id, 'apply-sheet', undefined, takeId)
+  }
+  async function discardDraft(id: string) {
+    if (workspace.live) return action(id, 'discard')
+    const local = find(id)
+    if (!local?.published) return
+    Object.assign(local, structuredClone(toRaw(local.published)))
+  }
   const find = (id: string) => items.value.find((c) => c.id === id)
-  function create() {
+  function create(kind: 'ai' | 'real' = 'real') {
     if (workspace.live) throw new Error('Use createAsync in the live workspace.')
     const character: Character = {
+      kind, provenance: kind === 'ai' ? 'declared_ai' : 'real_person',
       id: `character_${Date.now().toString(36)}_${++sequence}`,
       name: '',
       handle: '',
@@ -384,6 +410,8 @@ export const useCharactersStore = defineStore('characters', () => {
       return 'Approve your face and body, then build the reference sheet.'
     c.name = c.name.trim()
     c.savedAt = Date.now()
+    const { published: _published, ...snapshot } = c
+    c.published = JSON.parse(JSON.stringify(snapshot))
     return ''
   }
   function remove(id: string) {
@@ -399,11 +427,14 @@ export const useCharactersStore = defineStore('characters', () => {
     items.value.unshift(character)
   }
   return {
+    applySheet,
+    discardDraft,
     restoreCopy,
     live,
     hydrateLive,
     resetPrivate,
     createAsync,
+    pendingCreateKind,
     flush,
     approveAsync,
     buildSheet,

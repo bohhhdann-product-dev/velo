@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 18px; font: 12px/1.5 Inter, system-ui, sans-serif; color: var(--figma-color-text, #252236); background: var(--figma-color-bg, white); }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { margin: 8px 0; }
+    .notice { background: #fff3cc; color: #493600; padding: 10px; border-radius: 6px; }
+    button { display: block; width: 100%; padding: 9px; margin: 10px 0; border: 1px solid #8c85a1; border-radius: 6px; color: inherit; background: var(--figma-color-bg, white); cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    button.primary { color: white; background: #6044d5; border-color: #6044d5; }
+    label { display: flex; gap: 8px; align-items: flex-start; }
+    input { margin-top: 3px; }
+    img { display: block; max-width: 100%; max-height: 120px; margin: 8px auto; }
+    [hidden] { display: none !important; }
+    #status { min-height: 36px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Vela · offline demo</h1>
+  <p class="notice">DEMO ONLY. No Vela connection, AI generation, external uploads, or credits. The result is a synthetic checkerboard and does not use your reference.</p>
+  <button id="inspect">1. Inspect current selection</button>
+  <p id="selection">Optional: select one frame or image-filled rectangle.</p>
+  <label><input id="consent" type="checkbox" disabled><span>Allow a local PNG export of this selected layer and its contents for this preview. Nothing is uploaded.</span></label>
+  <button id="export" disabled>2. Export local reference</button>
+  <img id="reference" alt="Locally exported selection preview" hidden>
+  <button id="with-reference" disabled>3. Preview synthetic demo beside reference</button>
+  <button id="standalone">Preview synthetic demo without a reference</button>
+  <img id="demo" alt="Synthetic checkerboard demo, not an AI result" hidden>
+  <button id="import" class="primary" disabled>Import DEMO as a new image fill</button>
+  <p>Import adds a new rectangle beside the reference, or at the view center. Figma saves this document change normally. The source and selection stay unchanged. Raster pixels are not editable vector paths.</p>
+  <p id="status" role="status" aria-live="polite">Ready. No document pixels have been exported.</p>
+  <!-- SCRIPT -->
+</body>
+</html>

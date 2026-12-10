@@ -8,26 +8,29 @@ import { compactMutationReplies, replayReceipt } from './mutation-receipts'
 
 export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 export const MAX_IMAGE_PIXELS = 40_000_000
+export const MAX_UPLOAD_IMAGE_SIDE = 4096
 export const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export type Db = postgres.Sql | postgres.TransactionSql
 export interface AssetRow extends Record<string, unknown> {
-  id: string; owner_id: string; name: string; kind: 'upload' | 'sheet' | 'generated_image' | 'generated_video'; mime_type: string
-  width: number | null; height: number | null; size_bytes: string | number; source_key: string; preview_key: string | null
-  preview_mime_type: string | null
+  id: string; owner_id: string; name: string; kind: 'upload' | 'sheet' | 'generated_image' | 'generated_video' | 'character_voice'; mime_type: string
+  duration_ms?: number | null; width: number | null; height: number | null; size_bytes: string | number; source_key: string; preview_key: string | null
+  preview_mime_type: string | null; view_key?: string | null
+  character_provenance?: 'declared_ai' | 'real_person' | null
   favorite: boolean; created_at: Date; deleted_at: Date | null; purged_at: Date | null
 }
 export interface NormalizedImage { source: Buffer; preview: Buffer; width: number; height: number }
 export function fail(statusCode: number, code: string, message: string): never {
   throw createError({ statusCode, statusMessage: message, data: { code } })
 }
-export function assetUrl(id: string, variant: 'source' | 'preview' = 'preview') {
+export function assetUrl(id: string, variant: 'source' | 'preview' | 'view' = 'preview') {
   return `/api/assets/${id}/file?variant=${variant}`
 }
 export function assetDto(asset: AssetRow) {
   const video = asset.mime_type === 'video/mp4'
   return { id: asset.id, name: asset.name, url: assetUrl(asset.id, video ? 'source' : 'preview'),
-    sourceUrl: assetUrl(asset.id, 'source'), posterUrl: video && asset.preview_key ? assetUrl(asset.id) : null,
-    mediaType: video ? 'video' as const : 'image' as const, createdAt: new Date(asset.created_at).getTime(),
+    sourceUrl: assetUrl(asset.id, 'source'), viewUrl: asset.view_key ? assetUrl(asset.id, 'view') : null,
+    posterUrl: video && asset.preview_key ? assetUrl(asset.id) : null,
+    mediaType: video ? 'video' as const : 'image' as const, ...(asset.duration_ms ? { durationS: asset.duration_ms / 1000 } : {}), createdAt: new Date(asset.created_at).getTime(),
     width: asset.width, height: asset.height, sizeBytes: Number(asset.size_bytes), mimeType: asset.mime_type,
     favorite: asset.favorite }
 }
@@ -59,7 +62,9 @@ export async function normalizeImage(input: Buffer, declaredMime?: string): Prom
     if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_IMAGE_PIXELS)
       fail(413, 'invalid_image', 'Images must be at most 40 megapixels')
     // rotate() applies orientation; Sharp drops EXIF/GPS and other input metadata by default.
-    const result = await sharp(input, options).rotate().webp({ quality: 90 }).toBuffer({ resolveWithObject: true })
+    const result = await sharp(input, options).rotate()
+      .resize(MAX_UPLOAD_IMAGE_SIDE, MAX_UPLOAD_IMAGE_SIDE, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 90 }).toBuffer({ resolveWithObject: true })
     const preview = await sharp(result.data, options).resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82 }).toBuffer()
     return { source: result.data, preview, width: result.info.width, height: result.info.height }
@@ -124,6 +129,9 @@ export async function assertMediaQuota(tx: postgres.TransactionSql, ownerId: str
   const [reserved] = await tx`SELECT coalesce(sum(t.reserved_bytes), 0)::text AS bytes,
     count(*) FILTER (WHERE t.reserved_bytes > 0)::int AS slots
     FROM generation_takes t JOIN generations g ON g.id = t.generation_id WHERE g.owner_id = ${ownerId}`
+  const [audioReserved] = await tx`SELECT coalesce(sum(reserved_bytes),0)::text AS bytes, count(*) FILTER (WHERE reserved_bytes > 0)::int AS slots FROM take_audio_fixes WHERE owner_id = ${ownerId}`
+  reserved!.bytes = String(Number(reserved!.bytes) + Number(audioReserved!.bytes))
+  reserved!.slots = Number(reserved!.slots) + Number(audioReserved!.slots)
   if (Number(usage!.count) + Number(reserved!.slots) + slots > positiveLimit('VELA_MAX_ASSETS', 500)
     || Number(usage!.bytes) + Number(reserved!.bytes) + size > positiveLimit('VELA_MAX_STORAGE_BYTES', 1024 * 1024 * 1024))
     fail(413, 'quota_exceeded', 'Your media storage limit has been reached')
@@ -159,7 +167,7 @@ export async function rollbackFiles(ownerId: string, keys: string[]) {
   await getDb().begin(async (tx) => {
     await lockOwner(tx, ownerId)
     for (const key of keys) {
-      const [known] = await tx`SELECT id FROM assets WHERE source_key = ${key} OR preview_key = ${key}`
+      const [known] = await tx`SELECT id FROM assets WHERE source_key = ${key} OR preview_key = ${key} OR view_key = ${key}`
       if (!known) await getStorage().remove(key)
     }
   }).catch(() => {})
@@ -195,9 +203,17 @@ export async function receiveImageUpload(ownerId: string, event: H3Event) {
     return storeUpload(ownerId, file.bytes, file.mime, file.name, file.clientMutationId)
   })
 }
-export async function listAssets(ownerId: string) {
+export async function listAssets(ownerId: string, filter: { mediaType?: unknown; search?: unknown } = {}) {
+  const mediaType = filter.mediaType ?? null
+  if (mediaType !== null && mediaType !== 'image' && mediaType !== 'video') fail(400, 'invalid_media_type', 'Choose images or videos')
+  if (filter.search !== undefined && (typeof filter.search !== 'string' || filter.search.length > 120))
+    fail(400, 'invalid_search', 'Search must be at most 120 characters')
+  const search = typeof filter.search === 'string' ? filter.search.trim().toLowerCase() : ''
   const assets = await getDb()<AssetRow[]>`SELECT * FROM assets
-    WHERE owner_id = ${ownerId} AND deleted_at IS NULL AND kind = 'upload' ORDER BY created_at DESC LIMIT 500`
+    WHERE owner_id = ${ownerId} AND deleted_at IS NULL AND kind = 'upload'
+      AND (${mediaType}::text IS NULL OR (${mediaType} = 'video' AND mime_type = 'video/mp4') OR (${mediaType} = 'image' AND mime_type LIKE 'image/%'))
+      AND (${search} = '' OR position(${search} in lower(name)) > 0)
+    ORDER BY created_at DESC, id DESC LIMIT 500`
   return assets.map(assetDto)
 }
 export async function setAssetFavorite(ownerId: string, id: string, favorite: unknown) {
@@ -222,6 +238,17 @@ export async function assetIsUsed(tx: postgres.TransactionSql, ownerId: string, 
       v.sheet_asset_id::text = ${id}
       OR EXISTS (SELECT 1 FROM jsonb_each(v.document#>'{face,photos}') p WHERE p.value->>'assetId' = ${id})
       OR EXISTS (SELECT 1 FROM jsonb_each(v.document#>'{body,photos}') p WHERE p.value->>'assetId' = ${id})))
+    OR EXISTS (SELECT 1 FROM studio_reference_reports r WHERE r.owner_id = ${ownerId} AND r.asset_id::text = ${id} AND r.status = 'open')
+    OR EXISTS (SELECT 1 FROM character_voices v JOIN characters c ON c.id = v.character_id
+      WHERE v.owner_id = ${ownerId} AND v.asset_id::text = ${id} AND c.deleted_at IS NULL)
+    OR EXISTS (SELECT 1 FROM generations g, jsonb_array_elements(coalesce(g.manifest->'voiceReferences','[]'::jsonb)) v
+      WHERE g.owner_id = ${ownerId} AND v->>'assetId' = ${id} AND g.deleted_at IS NULL)
+    OR EXISTS (SELECT 1 FROM take_audio_sources s JOIN generation_takes t ON t.id = s.take_id JOIN generations g ON g.id = t.generation_id
+      WHERE g.owner_id = ${ownerId} AND g.deleted_at IS NULL AND s.original_asset_id::text = ${id})
+    OR EXISTS (SELECT 1 FROM take_audio_fixes f JOIN generation_takes t ON t.id = f.take_id JOIN generations g ON g.id = t.generation_id
+      WHERE f.owner_id = ${ownerId} AND (g.deleted_at IS NULL OR f.status IN ('queued','preparing','submitting','ingesting','unknown'))
+      AND (f.output_asset_id::text = ${id} OR f.source_asset_id::text = ${id}
+        OR EXISTS (SELECT 1 FROM jsonb_array_elements(f.voice_references) v WHERE v->>'assetId' = ${id})))
     OR EXISTS (SELECT 1 FROM generations g, jsonb_array_elements(g.manifest->'references') r
       WHERE g.owner_id = ${ownerId} AND r->>'assetId' = ${id}
       AND EXISTS (SELECT 1 FROM generation_takes t WHERE t.generation_id = g.id
@@ -230,7 +257,9 @@ export async function assetIsUsed(tx: postgres.TransactionSql, ownerId: string, 
       WHERE g.owner_id = ${ownerId} AND t.output_asset_id::text = ${id} AND (g.deleted_at IS NULL
         OR EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.board->'nodes') n
           WHERE p.owner_id = ${ownerId} AND p.deleted_at IS NULL AND n->>'type' = 'take'
-            AND n->>'takeId' = t.id::text AND n->>'generationId' = g.id::text))) AS used`
+            AND ((n->>'takeId' = t.id::text AND n->>'generationId' = g.id::text)
+              OR EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(n->'takes', '[]'::jsonb)) held
+                WHERE held->>'takeId' = t.id::text AND held->>'generationId' = g.id::text))))) AS used`
   return Boolean(result!.used)
 }
 async function unusedVersions(db: Db, ownerId: string | null, limit: number) {
@@ -238,7 +267,7 @@ async function unusedVersions(db: Db, ownerId: string | null, limit: number) {
     FROM character_versions v WHERE v.retired_at IS NULL
       AND (${ownerId}::text IS NULL OR v.owner_id = ${ownerId})
       AND NOT EXISTS (SELECT 1 FROM characters c WHERE c.owner_id = v.owner_id AND c.deleted_at IS NULL
-        AND c.document->>'characterVersionId' = v.id::text)
+        AND (c.document->>'characterVersionId' = v.id::text OR c.document->>'publishedVersionId' = v.id::text))
       AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.board->'nodes') n
         WHERE p.owner_id = v.owner_id AND p.deleted_at IS NULL AND n->>'characterVersionId' = v.id::text)
       AND NOT EXISTS (SELECT 1 FROM generations g, jsonb_array_elements(g.manifest->'references') r
@@ -287,6 +316,14 @@ export async function cleanupMedia({ dryRun = true, limit = 100 }: { dryRun?: bo
       return retireUnusedVersions(tx, ownerId, remaining)
     }))
   }
+  const retiredAudio = await db<AssetRow[]>`SELECT a.* FROM assets a WHERE a.deleted_at IS NULL AND
+    (a.kind = 'character_voice' OR EXISTS (SELECT 1 FROM take_audio_fixes f WHERE f.output_asset_id = a.id)
+      OR EXISTS (SELECT 1 FROM take_audio_sources s WHERE s.original_asset_id = a.id)) ORDER BY a.created_at LIMIT ${limit}`
+  for (const asset of retiredAudio) await db.begin(async tx => {
+    await lockOwner(tx, asset.owner_id)
+    if (!dryRun && !await assetIsUsed(tx, asset.owner_id, asset.id))
+      await tx`UPDATE assets SET deleted_at = now() WHERE id = ${asset.id} AND owner_id = ${asset.owner_id} AND deleted_at IS NULL`
+  })
   const candidates = await db<AssetRow[]>`SELECT * FROM assets
     WHERE deleted_at < now() - interval '7 days' AND purged_at IS NULL ORDER BY deleted_at LIMIT ${Math.min(Math.max(limit, 1), 1000)}`
   for (const asset of candidates) {
@@ -297,6 +334,7 @@ export async function cleanupMedia({ dryRun = true, limit = 100 }: { dryRun?: bo
       if (!dryRun) {
         await getStorage().remove(asset.source_key)
         if (asset.preview_key) await getStorage().remove(asset.preview_key)
+        if (asset.view_key) await getStorage().remove(asset.view_key)
         await tx`UPDATE assets SET purged_at = now() WHERE id = ${asset.id} AND deleted_at IS NOT NULL`
       }
     })
@@ -304,7 +342,7 @@ export async function cleanupMedia({ dryRun = true, limit = 100 }: { dryRun?: bo
   for await (const object of getStorage().list()) {
     if (result.orphanKeys.length >= limit) break
     if (Date.now() - object.modifiedAt.getTime() < 24 * 60 * 60 * 1000) continue
-    const [known] = await db`SELECT id FROM assets WHERE source_key = ${object.key} OR preview_key = ${object.key}`
+    const [known] = await db`SELECT id FROM assets WHERE source_key = ${object.key} OR preview_key = ${object.key} OR view_key = ${object.key}`
     if (known) continue
     result.orphanKeys.push(object.key)
     if (!dryRun) await getStorage().remove(object.key)

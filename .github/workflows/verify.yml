@@ -45,7 +45,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:studio
       - run: pnpm test:live
+      - run: pnpm test:onboarding
+      - run: pnpm test:preferences
+      - run: pnpm test:locale
+      - run: pnpm test:auth-locale
       - run: pnpm test:admin
+      - run: pnpm test:legal
+      - run: pnpm test:help
+      - run: pnpm test:developer
+      - run: pnpm legal:export --check
       - run: pnpm test:server
       - run: pnpm typecheck
       - run: pnpm build
+
+  integrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+        working-directory: integrations/vela-mcp
+      - run: npm test
+        working-directory: integrations/vela-mcp
+      - run: npm ci --ignore-scripts
+        working-directory: plugins/figma
+      - run: npm run check
+        working-directory: plugins/figma

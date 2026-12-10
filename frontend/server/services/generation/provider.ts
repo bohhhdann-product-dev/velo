@@ -1,21 +1,24 @@
-import type { Draft } from '../../../app/entities/studio/types'
+import type { Draft, GenerationInput } from '../../../app/entities/studio/types'
 
 export type ProviderId = 'modelark' | 'voplica'
 export interface GenerationReference {
   nodeId: string
   assetId: string
   characterVersionId?: string
-  role: 'reference_image' | 'first_frame' | 'last_frame'
+  role: 'reference_image' | 'reference_video' | 'first_frame' | 'last_frame'
+  durationS?: number
   name?: string
   identitySheet?: boolean
 }
 export interface GenerationManifest {
+  canvasInputs?: GenerationInput[]
   draft: Draft
   prompt: string
   provider?: ProviderId // Pre-Voplica manifests belong to ModelArk.
   providerModel: string
   providerWorkflow?: string
   references: GenerationReference[]
+  voiceReferences?: { assetId: string; characterId: string; name: string; durationMs: number }[]
 }
 export interface ProviderUsage {
   reservedMilli?: string
@@ -51,9 +54,11 @@ export interface PreparationContext {
 export interface GenerationProvider {
   prepare?(manifest: GenerationManifest, references: string[], context: PreparationContext): Promise<{ ready: boolean; references: string[] }>
   cleanup?(state: ProviderState, save: PreparationContext['save']): Promise<void>
+  /** Async image backends use the same durable task lifecycle as video. */
+  startImage?(manifest: GenerationManifest, references: string[], takeId: string): Promise<string>
   image(manifest: GenerationManifest, references: string[]): Promise<ProviderOutput>
-  video(manifest: GenerationManifest, references: string[], takeId?: string): Promise<string>
-  poll(taskId: string): Promise<VideoResult>
+  video(manifest: GenerationManifest, references: string[], takeId?: string, audioReferences?: string[]): Promise<string>
+  poll(taskId: string, manifest?: GenerationManifest): Promise<VideoResult>
 }
 export class ProviderFailure extends Error {
   constructor(public outcome: 'rejected' | 'unknown' | 'transient', public code: string) { super(code) }

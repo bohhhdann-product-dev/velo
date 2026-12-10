@@ -1,3 +1,4 @@
+import { cancelQueuedAudio } from '../audio/service'
 import type postgres from 'postgres'
 import { assetIsUsed, retireUnusedVersions } from '../media'
 import { settleTakeTokens } from '../billing'
@@ -11,6 +12,7 @@ export async function cancelUnsubmittedForAccount(tx: postgres.TransactionSql, o
       AND t.status IN ('queued', 'preparing')
       AND (${reason} = 'account_blocked' OR g.manifest->'draft'->>'modelId' = 'h3-eros-max') RETURNING t.id`
   for (const take of cancelled) await settleTakeTokens(tx, ownerId, take.id, 'release')
+  await cancelQueuedAudio(tx, ownerId, reason)
   await retireUnusedVersions(tx, ownerId)
 }
 
@@ -19,7 +21,7 @@ export async function retireUnusedGenerations(tx: postgres.TransactionSql, owner
   const retired = await tx`UPDATE generations g SET deleted_at = now() WHERE g.owner_id = ${ownerId} AND g.deleted_at IS NULL
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.deleted_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.board->'nodes') n
-      WHERE p.owner_id = ${ownerId} AND p.deleted_at IS NULL AND n->>'generationId' = g.id::text)
+      WHERE p.owner_id = ${ownerId} AND p.deleted_at IS NULL AND (n->>'generationId' = g.id::text OR EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(n->'takes', '[]'::jsonb)) held WHERE held->>'generationId' = g.id::text)))
     RETURNING g.id`
   for (const generation of retired) {
     const cancelled = await tx`UPDATE generation_takes SET status = 'failed', reserved_bytes = 0, error_code = 'project_deleted', error_message = 'The project was deleted.', lease_token = NULL, lease_until = NULL
@@ -29,5 +31,6 @@ export async function retireUnusedGenerations(tx: postgres.TransactionSql, owner
     for (const output of outputs) if (!await assetIsUsed(tx, ownerId, output.output_asset_id))
       await tx`UPDATE assets SET deleted_at = coalesce(deleted_at, now()) WHERE id = ${output.output_asset_id} AND owner_id = ${ownerId}`
   }
+  await cancelQueuedAudio(tx, ownerId, 'project_deleted')
   await retireUnusedVersions(tx, ownerId)
 }

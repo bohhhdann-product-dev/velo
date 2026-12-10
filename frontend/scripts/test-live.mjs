@@ -920,6 +920,28 @@ uploadEditor.store.renameProject('p', 'x'.repeat(200))
 assert.equal(uploadEditor.store.project('p').title.length, 160, 'project rename stays within API validation bounds')
 uploadEditor.reset()
 
+// Storage outages are actionable server failures, not instructions to sign in again.
+const unavailableUpload = liveEditor('project')
+const unavailableRequests = []
+globalThis.fetch = async (_path, options) => {
+  unavailableRequests.push(options.body.get('clientMutationId'))
+  if (unavailableRequests.length === 1) return Response.json({
+    data: { code: 'storage_unavailable', message: 'Image storage is temporarily unavailable. Please try again shortly.' },
+  }, { status: 503 })
+  return Response.json({ asset: { id: 'recovered-upload', name: 'Reference', url: '/api/assets/recovered/file', createdAt: 1 } }, { status: 201 })
+}
+await assert.rejects(unavailableUpload.store.uploadLibraryItem(uploadFile()), (error) => {
+  assert.ok(error instanceof ApiError)
+  assert.equal(error.code, 'storage_unavailable')
+  assert.equal(error.message, 'Image storage is temporarily unavailable. Please try again shortly.')
+  return true
+})
+assert.equal(unavailableUpload.store.library.length, 0)
+await unavailableUpload.store.uploadLibraryItem(uploadFile())
+assert.equal(unavailableRequests[0], unavailableRequests[1], 'storage recovery retries the same upload identity')
+assert.equal(unavailableUpload.store.library.length, 1)
+unavailableUpload.reset()
+
 // Identical concurrent selection joins the same request and inserts only one library card.
 const concurrentUpload = liveEditor('project')
 const uploadStarted = deferred(), finishUpload = deferred()
@@ -1102,6 +1124,10 @@ capabilityDraft.modelId = 'seedream-5-pro'
 capabilityDraft.count = 4
 assert.match(capabilitiesStudio.generationBlocked('job-project', 'generator'), /output count/)
 capabilityDraft.count = 1
+for (const modelId of ['seedream-5-pro', 'seedream-5-5', 'seedream-5-flash']) {
+  capabilityDraft.modelId = modelId
+  assert.equal(capabilitiesStudio.generationBlocked('job-project', 'generator'), '', `${modelId} admits through live model validation`)
+}
 capabilityDraft.mode = 'video'
 capabilityDraft.modelId = 'seedance-2-5'
 capabilityDraft.durationS = 5
@@ -1202,7 +1228,11 @@ console.log('PASS: offline errors are actionable and retain the exact original m
 const { capabilitiesForModel, preferredVideoModel, normalizeModelDraft, characterVideoBlocked } = await import('../app/entities/studio/generation.ts')
 const { LIVE_VIDEO_MODELS } = await import('../app/entities/studio/catalog.ts')
 assert.deepEqual(LIVE_VIDEO_MODELS.map(({ value, label }) => [value, label]), [
-  ['seedance-2-5', 'Seedance 2.5'], ['minimax-h3', 'MiniMax H3'], ['h3-eros-max', 'H3 Eros Max · Beta7'],
+  ['seedance-2-5', 'Seedance 2.5'], ['seedance-2-5-flash', 'Seedance 2.5 Flash'],
+  ['seedance-2-0', 'Seedance 2.0'], ['seedance-2-0-fast', 'Seedance 2.0 Fast'], ['seedance-2-0-mini', 'Seedance 2.0 Mini'],
+  ['minimax-h3', 'MiniMax H3'], ['h3-eros-max', 'H3 Eros Max · Beta7'],
+  ['voplica-ltx-2-5', 'LTX 2.5'], ['voplica-wan-3-0', 'WAN 3.0'],
+  ['voplica-wan-3-0-prime', 'WAN 3.0 Prime'], ['voplica-seedance-2-5', 'Seedance 2.5 · Voplica'],
 ])
 assert.equal(LIVE_VIDEO_MODELS.some((model) => 'rates' in model), false)
 const multiModelCaps = {
@@ -1260,7 +1290,9 @@ useBillingStore().wallet = structuredClone(fundedWallet)
 assert.match(modelsStudio.generationBlocked('job-project', 'generator'), /Pricing is being confirmed/)
 assert.match(modelsStudio.connectionError('job-project', 'ref-9', 'generator'), /up to 9 references/)
 assert.match(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'extra-asset', kind: 'image', name: 'Extra', handle: 'extra', url: '/api/assets/extra/file' }).disabled, /up to 9 references/)
-assert.equal(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', kind: 'character', name: 'Person', handle: 'person', url: '/api/assets/asset-0/file' }).disabled, '')
+assert.equal(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', characterVersionId: 'pinned-version', kind: 'character', name: 'Person', handle: 'person', url: '/api/assets/asset-0/file' }).disabled, '')
+assert.match(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', characterVersionId: 'another-version', kind: 'character', name: 'Person', handle: 'person', url: '/api/assets/asset-0/file' }).disabled, /up to 9 references/, 'another published version cannot silently reuse a pinned card')
+assert.match(modelsStudio.assetMentionOption('job-project', 'generator', { id: 'asset-0', kind: 'image', name: 'Sheet', handle: 'sheet', url: '/api/assets/asset-0/file' }).disabled, /up to 9 references/, 'a plain image cannot borrow a connected character identity')
 selectedDraft.durationS = 6
 assert.match(modelsStudio.generationBlocked('job-project', 'generator'), /supported duration/)
 selectedDraft.durationS = 10
@@ -1377,3 +1409,125 @@ assert.equal(tokenWallet.error, '')
 assert.equal(tokenWallet.loading, false)
 globalThis.fetch = originalFetch
 console.log('PASS: token checkout lost-response idempotence, server-only credits, stale-wallet protection, repeated confirmation and account-switch isolation')
+
+// Editing one canvas must not serialize other projects. Keep the synchronous
+// save/recovery contract and rebind tracking when a project is reloaded.
+setActivePinia(createPinia())
+const isolatedWorkspace = useWorkspaceStore(), isolatedStudio = useStudioStore()
+isolatedWorkspace.live = true
+let inactiveReads = 0, activeReads = 0
+const activeCanvas = { ...structuredClone(project), get title() { activeReads++; return 'Active canvas' } }
+const inactiveCanvas = { ...structuredClone(project), id: 'inactive',
+  get title() { inactiveReads++; return 'Inactive canvas' },
+}
+isolatedStudio.hydrateLive([activeCanvas, inactiveCanvas], [])
+inactiveReads = 0
+activeReads = 0
+isolatedStudio.moveNode('p', 'ref', 42, 24)
+assert.equal(inactiveReads, 0, 'dragging serializes only the changed project')
+assert.equal(activeReads, 1, 'both axes produce one synchronous recovery snapshot')
+const positions = isolatedStudio.project('p').nodes.map(node => ({ id: node.id, x: node.x + 10, y: node.y + 15 }))
+activeReads = 0
+isolatedStudio.moveNodes('p', positions)
+assert.equal(activeReads, 1, 'a group move produces one complete recovery snapshot')
+assert.equal(inactiveReads, 0)
+for (const position of positions) {
+  const moved = isolatedStudio.project('p').nodes.find(node => node.id === position.id)
+  assert.equal(moved.x, position.x)
+  assert.equal(moved.y, position.y)
+}
+activeReads = 0
+isolatedStudio.moveNodes('p', positions)
+assert.equal(activeReads, 0, 'no-op movement does not serialize or trigger autosave')
+const isolatedWrites = []
+isolatedWorkspace.request = async (path, options) => {
+  if (path === '/api/generations') return { generations: [] }
+  if (path === '/api/billing') return paidWallet
+  assert.equal(path, '/api/projects/p')
+  if (!options) return { project: { ...structuredClone(project), title: 'Reloaded', revision: 5 } }
+  isolatedWrites.push(structuredClone(options.body))
+  return { project: { ...structuredClone(project), ...options.body, revision: options.body.expectedRevision + 1 } }
+}
+await isolatedStudio.retryProjectSave('p')
+assert.equal(isolatedWrites.at(-1).nodes[0].x, 52, 'immediate flush sees the latest complete group position')
+assert.equal(isolatedWrites.at(-1).nodes[0].y, 39)
+const retiredCanvas = isolatedStudio.project('p')
+await isolatedStudio.reloadProject('p')
+inactiveReads = 0
+isolatedStudio.renameProject('p', 'Edited replacement')
+await isolatedStudio.retryProjectSave('p')
+assert.equal(isolatedWrites.at(-1).title, 'Edited replacement', 'reloaded project keeps autosave tracking')
+assert.equal(inactiveReads, 0, 'reload and acknowledgement do not serialize unrelated projects')
+retiredCanvas.nodes[0].x = -999
+assert.equal(isolatedStudio.saveStates.p.status, 'saved', 'replaced object no longer triggers saves')
+isolatedStudio.resetPrivate()
+isolatedStudio.$dispose()
+console.log('PASS: per-project persistence isolation, synchronous drag flush and reload subscription replacement')
+
+// Clip input prices come from the owner-validated server quote, never an image-input estimate.
+setActivePinia(createPinia())
+const clipOwner = useWorkspaceStore(), clipStudio = useStudioStore(), clipBilling = useBillingStore()
+clipOwner.live = true
+clipBilling.wallet = structuredClone(fundedWallet)
+const clipProject = { ...structuredClone(jobProject), id: 'clip-project', nodes: [
+  { ...structuredClone(jobProject.nodes[0]), draft: { ...defaultDraft(), mode: 'video', modelId: 'seedance-2-5', prompt: 'A forest', count: 1 } },
+  { id: 'clip-ref', type: 'reference', assetId: 'clip-asset', assetKind: 'video', durationS: 5, name: 'Forest', url: '/owned.mp4', x: 0, y: 0 },
+], edges: [{ id: 'clip-edge', from: 'clip-ref', to: 'generator' }] }
+clipStudio.hydrateLive([clipProject], [], [], { ...GENERATION_UNCONFIGURED, enabled: true, reason: null })
+let clipPrice = 420, clipQuoteCalls = 0, clipWrites = 0
+let quoteGate = null
+const serverQuote = () => ({ version: 'verified-video-rate', totalTokens: clipPrice, perTakeTokens: clipPrice,
+  providerCostUsd: .24, retailUsd: clipPrice / 1000, referenceSurchargeTokens: 0, estimated: true })
+clipOwner.request = async (path, options) => {
+  if (path === '/api/generations') return { generations: [] }
+  if (path === '/api/billing') return fundedWallet
+  if (path.endsWith('/generation-quote')) {
+    clipQuoteCalls++
+    const revision = options.body.expectedRevision, quote = serverQuote()
+    if (quoteGate) { const gate = quoteGate; quoteGate = null; await gate.promise }
+    return { revision, quote }
+  }
+  assert.equal(path, '/api/projects/clip-project')
+  clipWrites++
+  return { project: { ...clipProject, ...options.body, revision: options.body.expectedRevision + 1 } }
+}
+assert.equal(clipStudio.generationQuote('clip-project', 'generator'), null, 'unquoted clips never show cheaper image-only price')
+const firstQuoteGate = deferred();quoteGate = firstQuoteGate
+const quotePending = clipStudio.refreshVideoQuote('clip-project', 'generator')
+await Promise.resolve();await Promise.resolve()
+assert.equal(clipStudio.videoQuoteStates.generator.status, 'loading')
+assert.equal(clipStudio.generationQuote('clip-project', 'generator'), null)
+firstQuoteGate.resolve();await quotePending
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 420)
+await clipStudio.refreshVideoQuote('clip-project', 'generator')
+assert.equal(clipQuoteCalls, 1, 'unchanged saved settings reuse the authoritative quote')
+const staleQuoteGate = deferred();quoteGate = staleQuoteGate
+clipBilling.wallet = { ...fundedWallet, discountPercent: 5 }
+const staleQuote = clipStudio.refreshVideoQuote('clip-project', 'generator')
+await Promise.resolve();await Promise.resolve()
+clipPrice = 560
+clipStudio.updateDraft('clip-project', 'generator', { durationS: 9 })
+assert.equal(clipStudio.generationQuote('clip-project', 'generator'), null, 'changing settings invalidates the price immediately')
+staleQuoteGate.resolve();await staleQuote
+for(let attempt = 0; attempt < 100 && !clipStudio.generationQuote('clip-project', 'generator');attempt++) await Promise.resolve()
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 560, 'late quote never replaces changed settings; refresh uses saved revision')
+assert.ok(clipWrites > 0, 'quote flushes current canvas before admission')
+let clipSubmissions = 0
+clipOwner.mutate = async () => { clipSubmissions++; throw new Error('Should not submit changed price') }
+clipStudio.moveNode('clip-project', 'generator', 60, 80)
+clipPrice = 700
+await assert.rejects(clipStudio.generateFromNodeAsync('clip-project', 'generator'), /price changed/)
+assert.equal(clipSubmissions, 0, 'a changed quote after save requires another explicit Generate click')
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 700)
+clipPrice = 710
+await assert.rejects(clipStudio.generateFromNodeAsync('clip-project', 'generator'), /price changed/)
+assert.equal(clipSubmissions, 0, 'tariff changes are rechecked even without a draft edit')
+assert.equal(clipStudio.generationQuote('clip-project', 'generator').totalTokens, 710)
+const signedOutGate = deferred();quoteGate = signedOutGate
+clipBilling.wallet = { ...fundedWallet, discountPercent: 10 }
+const signedOutQuote = clipStudio.refreshVideoQuote('clip-project', 'generator')
+await Promise.resolve();await Promise.resolve()
+clipOwner.disconnect();clipStudio.resetPrivate();signedOutGate.resolve();await signedOutQuote
+assert.deepEqual(clipStudio.videoQuoteStates, {}, 'late quote cannot restore another account’s prices')
+clipStudio.$dispose()
+console.log('PASS: authoritative clip quotes, pending/invalidation/cache, stale responses, save revision, changed-price confirmation and account isolation')

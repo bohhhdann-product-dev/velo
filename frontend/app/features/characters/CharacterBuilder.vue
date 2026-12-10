@@ -1,12 +1,19 @@
 <script setup lang="ts">
+import { useLocale } from '~/shared/i18n/useLocale'
+const { t, locale } = useLocale()
+
 import { ArrowLeft, ArrowRight, Check, ScanFace, PersonStanding, Layers } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import CharacterPhotoStage from './CharacterPhotoStage.vue'
 import CharacterSheet from './CharacterSheet.vue'
+import CharacterNameTitle from './CharacterNameTitle.vue'
+import CharacterOutputs from './CharacterOutputs.vue'
+import CharacterVoiceField from './CharacterVoiceField.vue'
+import CharacterSheetEdit from './CharacterSheetEdit.vue'
 import { characterAsset, useCharacterPlacement } from './useCharacterPlacement'
 import VButton from '~/shared/ui/VButton.vue'
-import { CHARACTER_STEPS, characterStep, type CharacterStep } from '~/entities/character/types'
+import { CHARACTER_STEPS, characterStep, publishedCharacter, type CharacterStep } from '~/entities/character/types'
 import { mentionAt } from '~/entities/studio/mentions'
 import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
@@ -17,13 +24,16 @@ const characters = useCharactersStore()
 const studio = useStudioStore()
 const route = useRoute()
 const character = computed(() => characters.find(props.id))
+const isAi = computed(() => character.value?.kind === 'ai')
+const published = computed(() => character.value ? publishedCharacter(character.value) : null)
+const editingPublished = computed(() => !!published.value && !character.value?.savedAt)
 const step = shallowRef<CharacterStep>(
   character.value ? characterStep(character.value) : 'identity',
 )
 const error = shallowRef('')
 const page = useTemplateRef<HTMLElement>('page')
 const heading = useTemplateRef<HTMLElement>('heading')
-const { useInVideo, useInImage } = useCharacterPlacement()
+const { useInVideo, useInImage, placing } = useCharacterPlacement()
 const furthest = computed(() =>
   character.value
     ? CHARACTER_STEPS.findIndex((s) => s.id === characterStep(character.value!))
@@ -62,11 +72,27 @@ const draftStatus = computed(() => {
 function waitForUpload(event?: Event) {
   if (!uploading.value) return true
   event?.preventDefault()
-  toast('Wait for your photos to finish uploading before leaving this step.')
+  toast(t('Wait for your photos to finish uploading before leaving this step.'))
   return false
 }
 onBeforeRouteLeave(() => waitForUpload())
 onBeforeRouteUpdate(() => waitForUpload())
+async function discardDraft() {
+  if (pending.value || uploading.value) return
+  pending.value = true
+  error.value = ''
+  try { await characters.discardDraft(props.id); step.value = 'sheet' }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Could not discard the draft.' }
+  finally { pending.value = false }
+}
+async function rename(name: string) {
+  const id = props.id
+  const current = characters.find(id)
+  if (!current || characters.busy[id]) throw new Error('Please wait for the current action.')
+  if (current.name !== name) characters.updateIdentity(id, { name })
+  if (characters.saveStates[id]?.status === 'error') await characters.retrySave(id)
+  else await characters.flush(id)
+}
 async function nextIdentity() {
   error.value = characters.identityError(props.id)
   if (error.value || pending.value) return
@@ -124,7 +150,7 @@ function saved() {
     range ? point : { start: text.length, end: text.length },
   )
   if (!result.ok) {
-    toast.error(result.error)
+    toast.error(t(result.error))
     return
   }
   navigateTo(`/p/${project.id}`)
@@ -136,37 +162,42 @@ function saved() {
       <header class="character-header">
         <NuxtLink :to="{ path: '/characters', query: route.query }" class="character-back"
           :aria-disabled="uploading || undefined" @click="waitForUpload"
-          ><ArrowLeft class="size-3.5" /> Characters</NuxtLink
+          ><ArrowLeft class="size-3.5" /> {{ t('Characters') }}</NuxtLink
         >
         <div class="character-title-row">
           <div>
-            <h1>{{ character.name || 'New character' }}</h1>
+            <CharacterNameTitle :key="character.id" :name="character.name" :editable="!published"
+              :blocked="pending || characters.busy[id]" :save="rename" />
             <span class="character-status"
               ><i :class="{ saved: character.savedAt }" />{{
                 character.savedAt
-                  ? 'Saved to your library'
-                  : draftStatus
+                  ? t('Saved to your library')
+                  : t(draftStatus)
               }}</span
             >
           </div>
           <NuxtLink v-if="returnProject" :to="`/p/${returnProject.id}`" class="character-back"
             :aria-disabled="uploading || undefined" @click="waitForUpload"
-            >Back to canvas<ArrowRight class="size-3.5"
+            >{{ t('Back to canvas') }}<ArrowRight class="size-3.5"
           /></NuxtLink>
         </div>
       </header>
       <p v-if="saveState?.status === 'conflict'" role="alert" class="character-error">
-        {{ saveState.message || 'Changed in another session. Your edits are still here.' }}
-        <button class="underline" @click="resolveSave(true)">Reload saved character</button>
+        {{ t(saveState.message || t('Changed in another session. Your edits are still here.')) }}
+        <button class="underline" @click="resolveSave(true)">{{ t('Reload saved character') }}</button>
       </p>
       <p v-else-if="saveState?.status === 'error'" role="alert" class="character-error">
-        {{ saveState.message }}
-        <button class="underline" @click="resolveSave()">Retry</button>
+        {{ t(saveState.message ?? '') }}
+        <button class="underline" @click="resolveSave()">{{ t('Retry') }}</button>
       </p>
       <p v-if="error && step !== 'identity'" role="alert" class="character-error">
-        {{ error }}
+        {{ t(error) }}
       </p>
-      <nav class="character-steps" aria-label="Character creation steps">
+      <div v-if="editingPublished" class="published-notice">
+        <div><strong>{{ t('Editing a saved character') }}</strong><p>{{ t('Your saved version stays available in prompts until you save these changes.') }}</p></div>
+        <VButton :disabled="pending || uploading || characters.busy[id]" @click="discardDraft">{{ t('Discard changes') }}</VButton>
+      </div>
+      <nav class="character-steps" :aria-label="t('Character creation steps')">
         <button
           v-for="(item, index) in CHARACTER_STEPS"
           :key="item.id"
@@ -178,7 +209,7 @@ function saved() {
             ><Check v-if="index < furthest" class="size-3.5" /><template v-else>{{
               index + 1
             }}</template></span
-          >{{ item.label }}
+          >{{ t(item.label) }}
         </button>
       </nav>
       <fieldset :disabled="pending || characters.busy[id]" class="border-0 min-w-0 p-0">
@@ -186,22 +217,22 @@ function saved() {
           ref="heading"
           tabindex="-1"
           class="character-step-content"
-          :aria-label="`${step} step`"
+          :aria-label="t('{name} step', { name: t(step) })"
         >
           <div v-if="step === 'identity'" class="identity-layout">
             <section class="identity-form">
-              <p class="character-eyebrow">Made from you</p>
-              <h2>Your character starts<br />with your own photos.</h2>
+              <p class="character-eyebrow">{{ isAi ? t('AI character') : t('Made from you') }}</p>
+              <h2>{{ isAi ? t('Keep your fictional character consistent.') : t('Your character starts') }}<br v-if="!isAi" /><template v-if="!isAi">{{ t('with your own photos.') }}</template></h2>
               <p class="identity-description">
-                {{ studio.live ? 'Keep your reviewed references together for image generation with @mentions. Video requires separate identity authorization, which is not available here yet.' : 'Keep your face, proportions and details together. Save once, then bring yourself into any scene with a single @mention.' }}
+                {{ isAi ? t('Upload AI-created portrait and body references, then save them as one reusable character. Real-person photos belong in the verified flow.') : studio.live ? t('Keep your reviewed references together for image generation with @mentions. Video requires separate identity authorization, which is not available here yet.') : t('Keep your face, proportions and details together. Save once, then bring yourself into any scene with a single @mention.') }}
               </p>
               <form @submit.prevent="nextIdentity">
                 <label class="character-field"
-                  ><span>Name</span
+                  ><span>{{ t('Name') }}</span
                   ><input
                     :value="character.name"
                     maxlength="60"
-                    placeholder="What should we call you?"
+                    :placeholder="t('What should we call you?')"
                     autocomplete="off"
                     @input="
                       characters.updateIdentity(id, {
@@ -209,13 +240,13 @@ function saved() {
                       })
                     " /></label
                 ><label class="character-field"
-                  ><span>Prompt handle</span>
+                  ><span>{{ t('Prompt handle') }}</span>
                   <div class="handle-input">
                     <span>@</span
                     ><input
                       :value="character.handle"
                       maxlength="48"
-                      placeholder="your-name"
+                      :placeholder="t('your-name')"
                       spellcheck="false"
                       autocomplete="off"
                       @input="
@@ -226,45 +257,45 @@ function saved() {
                     /></div
                 ></label>
                 <p v-if="error" role="alert" class="character-error">
-                  {{ error }}
+                  {{ t(error) }}
                 </p>
                 <VButton type="submit" variant="primary" :disabled="!character.name.trim()"
-                  >Continue to face<ArrowRight class="size-4"
+                  >{{ t('Continue to face') }}<ArrowRight class="size-4"
                 /></VButton>
               </form>
             </section>
             <aside class="identity-outline">
               <div class="identity-symbol"><ScanFace /></div>
-              <h3>Recognizably you.</h3>
-              <p>One face. One body. One reusable identity.</p>
+              <h3>{{ t('Recognizably you.') }}</h3>
+              <p>{{ t('One face. One body. One reusable identity.') }}</p>
               <div class="identity-outline-step">
                 <ScanFace />
                 <div>
-                  <strong>Face references</strong
-                  ><span>A front portrait, plus optional profiles</span>
+                  <strong>{{ t('Face references') }}</strong
+                  ><span>{{ t('A front portrait, plus optional profiles') }}</span>
                 </div>
                 <span>01</span>
               </div>
               <div class="identity-outline-step">
                 <PersonStanding />
                 <div>
-                  <strong>Body references</strong
-                  ><span>A full-length photo and extra angles</span>
+                  <strong>{{ t('Body references') }}</strong
+                  ><span>{{ t('A full-length photo and extra angles') }}</span>
                 </div>
                 <span>02</span>
               </div>
               <div class="identity-outline-step">
                 <Layers />
                 <div>
-                  <strong>Character sheet</strong
-                  ><span>All your approved photos, together</span>
+                  <strong>{{ t('Character sheet') }}</strong
+                  ><span>{{ t('All your approved photos, together') }}</span>
                 </div>
                 <span>03</span>
               </div>
               <small>{{
                 characters.live
-                  ? 'Your references are saved in your private workspace.'
-                  : 'Photos stay in this browser session.'
+                  ? t('Your references are saved in your private workspace.')
+                  : t('Photos stay in this browser session.')
               }}</small>
             </aside>
           </div>
@@ -283,6 +314,7 @@ function saved() {
             :character="character"
             :returning="!!returnGenerator"
             :use-blocked-reason="characterUseBlocked"
+            :placing="placing"
             @saved="saved"
             @use-video="useInVideo(character)"
             @use-image="useInImage(character)"
@@ -290,15 +322,21 @@ function saved() {
           />
         </div>
       </fieldset>
+      <CharacterSheetEdit v-if="step === 'sheet' && character.savedAt" :character="character" />
+      <CharacterVoiceField v-if="characters.live && published" :character-id="id" />
+      <CharacterOutputs v-if="published" :character="published" />
     </div>
     <div v-else class="collection-empty">
-      <h2>This character isn’t here</h2>
-      <p>Start a new character in your library.</p>
-      <NuxtLink to="/characters" class="character-back">Back to Characters</NuxtLink>
+      <h2>{{ t('This character isn’t here') }}</h2>
+      <p>{{ t('Start a new character in your library.') }}</p>
+      <NuxtLink to="/characters" class="character-back">{{ t('Back to Characters') }}</NuxtLink>
     </div>
   </div>
 </template>
 <style scoped>
+.published-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.published-notice strong { font-size: 12px; font-weight: 550; }
+.published-notice p { margin-top: 4px; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
 .character-builder {
   max-width: 1080px;
   margin: 0 auto;
@@ -340,11 +378,11 @@ function saved() {
 .character-status i {
   width: 5px;
   height: 5px;
-  background: #7d8189;
+  background: var(--muted-ink, #7d8189);
   border-radius: 50%;
 }
 .character-status i.saved {
-  background: #9ab6a1;
+  background: var(--status-ready, #9ab6a1);
 }
 .character-steps {
   display: flex;
@@ -372,12 +410,12 @@ function saved() {
   font-size: 10px;
 }
 .character-steps button[aria-current] {
-  color: #dae7de;
-  border-color: #a7c4b0;
+  color: var(--selected-ink, #dae7de);
+  border-color: var(--sage-ink, #a7c4b0);
 }
 .character-steps button[aria-current] > span {
-  color: #18251d;
-  background: #bed4c3;
+  color: var(--sage-button-ink, #18251d);
+  background: var(--sage-button-bg, #bed4c3);
 }
 .character-steps button:disabled {
   opacity: 0.4;
@@ -393,7 +431,7 @@ function saved() {
   padding-top: 12px;
 }
 .character-eyebrow {
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   font-size: 11px;
   margin-bottom: 16px;
 }
@@ -423,16 +461,16 @@ function saved() {
   padding: 30px;
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: linear-gradient(150deg, #222922, #181b1a 60%);
+  background: linear-gradient(150deg, var(--decorative-bg-start, #222922), var(--decorative-bg-end, #181b1a) 60%);
 }
 .identity-symbol {
   width: 70px;
   height: 70px;
   display: grid;
   place-items: center;
-  border: 1px solid #adc7b325;
+  border: 1px solid var(--decorative-line, #adc7b325);
   border-radius: 20px;
-  color: #a7c4b0;
+  color: var(--sage-ink, #a7c4b0);
   margin-bottom: 28px;
 }
 .identity-symbol svg {
@@ -461,7 +499,7 @@ function saved() {
   width: 20px;
   height: 20px;
   stroke-width: 1.3;
-  color: #a7b7aa;
+  color: var(--sage-ink, #a7b7aa);
 }
 .identity-outline-step div {
   flex: 1;
@@ -478,13 +516,13 @@ function saved() {
   margin-top: 4px;
 }
 .identity-outline-step > span {
-  color: #657469;
+  color: var(--muted-ink, #657469);
   font-size: 10px;
 }
 .identity-outline > small {
   display: block;
   font-size: 10px;
-  color: #88958a;
+  color: var(--muted-ink, #88958a);
   margin-top: 20px;
 }
 @media (max-width: 1080px) {
@@ -507,4 +545,14 @@ function saved() {
     padding: 24px;
   }
 }
+/* User names and translated step labels must not set the page width. */
+.character-title-row { flex-wrap: wrap; }
+.character-title-row > div, .identity-form, .identity-outline { min-width: 0; }
+.character-title-row h1 { overflow-wrap: anywhere; }
+.character-back > svg, .character-status i, .identity-outline-step > svg { flex-shrink: 0; }
+.character-steps { flex-wrap: wrap; row-gap: 12px; }
+.character-steps button { text-align: left; }
+.character-steps button > span { flex-shrink: 0; }
+.identity-outline-step div { min-width: 0; overflow-wrap: anywhere; }
+
 </style>
