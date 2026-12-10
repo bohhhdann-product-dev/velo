@@ -16,7 +16,7 @@ const error = shallowRef('')
 const input = useTemplateRef<HTMLInputElement>('input')
 const pencil = useTemplateRef<HTMLButtonElement>('pencil')
 let original = ''
-let attempted = false
+const attempted = shallowRef(false)
 let active = true
 onBeforeUnmount(() => { active = false })
 watch(() => props.editable, editable => { if (!editable && !saving.value) editing.value = false })
@@ -25,22 +25,22 @@ async function begin() {
   original = props.name
   draft.value = original
   error.value = ''
-  attempted = false
+  attempted.value = false
   editing.value = true
   await nextTick()
   input.value?.focus()
   input.value?.select()
 }
 async function finish(cancel = false) {
-  if (saving.value || props.blocked) return
+  if (saving.value || (props.blocked && (!cancel || attempted.value))) return
   const name = cancel ? original : draft.value.trim().slice(0, 60)
   saving.value = true
   error.value = ''
   try {
     // A failed request may already have saved. Cancellation restores through the
     // same revision-aware queue, rather than only hiding the unsaved field.
-    if (attempted || (!cancel && name !== props.name)) {
-      attempted = true
+    if (attempted.value || (!cancel && name !== props.name)) {
+      attempted.value = true
       await props.save(name)
     }
     if (!active) return
@@ -48,7 +48,7 @@ async function finish(cancel = false) {
     await nextTick()
     pencil.value?.focus()
   } catch {
-    if (active) error.value = t('Could not save the name. Try again.')
+    if (active) error.value = 'Could not save the name. Try again.'
   } finally {
     if (active) saving.value = false
   }
@@ -72,9 +72,9 @@ function onKeydown(event: KeyboardEvent) {
         <button type="submit" class="name-action" :aria-label="t('Save name')" :disabled="saving || blocked">
           <LoaderCircle v-if="saving" class="size-4 animate-spin" /><Check v-else class="size-4" />
         </button>
-        <button type="button" class="name-action" :aria-label="t('Cancel')" :disabled="saving || blocked" @click="finish(true)"><X class="size-4" /></button>
+        <button type="button" class="name-action" :aria-label="t('Cancel')" :disabled="saving || (blocked && attempted)" @click="finish(true)"><X class="size-4" /></button>
       </div>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error" role="alert">{{ t(error) }}</p>
     </form>
     <div v-else class="name-display">
       <h1>{{ name || t('New character') }}</h1>

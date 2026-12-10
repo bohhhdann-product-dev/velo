@@ -96,7 +96,9 @@ try {
   props.blocked = true; await settle(); const count = calls.length
   await submit(); await settle(); assert.equal(calls.length, count)
   assert.equal(byLabel('Save name').props.disabled, true)
-  props.blocked = false; await settle(); escape(); await settle()
+  assert.equal(byLabel('Cancel').props.disabled, false)
+  escape(); await settle(); assert.equal(field(), undefined, 'Unsubmitted edit can close while another action is busy')
+  props.blocked = false; await settle()
   props.editable = false; await settle()
   assert.equal(byLabel('Rename character'), undefined, 'Saved characters retain published identity')
   console.log('PASS: inline rename, focus, IME, cancel, server refresh, single-flight, failure/retry and uncertain cancellation')
