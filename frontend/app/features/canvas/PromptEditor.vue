@@ -98,18 +98,12 @@ function insert(option: MentionOption, range: { start: number; end: number }) {
 }
 async function createCharacter(range: { start: number; end: number }) {
   emit('commit')
-  let character
-  try {
-    character = await characters.createAsync()
-  } catch (cause) {
-    toast.error(t(cause instanceof Error ? cause.message : 'Could not create character.'))
-    return
-  }
-  navigateTo({
-    path: `/characters/${character.id}`,
+  await navigateTo({
+    path: '/characters/new',
     query: { project: props.projectId, node: props.nodeId, end: range.end },
   })
 }
+
 function close() {
   expanded.value = false
 }

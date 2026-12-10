@@ -24,6 +24,7 @@ const characters = useCharactersStore()
 const studio = useStudioStore()
 const route = useRoute()
 const character = computed(() => characters.find(props.id))
+const isAi = computed(() => character.value?.kind === 'ai')
 const published = computed(() => character.value ? publishedCharacter(character.value) : null)
 const editingPublished = computed(() => !!published.value && !character.value?.savedAt)
 const step = shallowRef<CharacterStep>(
@@ -220,10 +221,10 @@ function saved() {
         >
           <div v-if="step === 'identity'" class="identity-layout">
             <section class="identity-form">
-              <p class="character-eyebrow">{{ t('Made from you') }}</p>
-              <h2>{{ t('Your character starts') }}<br />{{ t('with your own photos.') }}</h2>
+              <p class="character-eyebrow">{{ isAi ? t('AI character') : t('Made from you') }}</p>
+              <h2>{{ isAi ? t('Keep your fictional character consistent.') : t('Your character starts') }}<br v-if="!isAi" /><template v-if="!isAi">{{ t('with your own photos.') }}</template></h2>
               <p class="identity-description">
-                {{ studio.live ? t('Keep your reviewed references together for image generation with @mentions. Video requires separate identity authorization, which is not available here yet.') : t('Keep your face, proportions and details together. Save once, then bring yourself into any scene with a single @mention.') }}
+                {{ isAi ? t('Upload AI-created portrait and body references, then save them as one reusable character. Real-person photos belong in the verified flow.') : studio.live ? t('Keep your reviewed references together for image generation with @mentions. Video requires separate identity authorization, which is not available here yet.') : t('Keep your face, proportions and details together. Save once, then bring yourself into any scene with a single @mention.') }}
               </p>
               <form @submit.prevent="nextIdentity">
                 <label class="character-field"

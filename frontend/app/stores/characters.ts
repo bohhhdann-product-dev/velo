@@ -22,6 +22,7 @@ export const useCharactersStore = defineStore('characters', () => {
   const items = ref<Character[]>([])
   const saveStates = ref<Record<string, SaveState>>({})
   const busy = ref<Record<string, boolean>>({})
+  const pendingCreates = ref<Record<string, 'ai' | 'real'>>({})
   const recoveryCopies = new Map<string, string>()
   const pendingActions = new Map<
     string,
@@ -51,6 +52,7 @@ export const useCharactersStore = defineStore('characters', () => {
     items.value = []
     saveStates.value = {}
     busy.value = {}
+    pendingCreates.value = {}
   }
   function hydrateLive(loaded: Character[]) {
     resetPrivate()
@@ -86,23 +88,32 @@ export const useCharactersStore = defineStore('characters', () => {
     })
     loaded.forEach(register)
   }
-  async function createAsync(mutationKey = 'character:create') {
-    if (!workspace.live) return create()
+  function pendingCreateKind(key = 'character:create') { return pendingCreates.value[key] }
+  async function createAsync(mutationKey = 'character:create', options: { kind?: 'ai' | 'real'; aiDeclarationAccepted?: boolean } = {}) {
+    const kind = options.kind ?? 'real'
+    if (kind === 'ai' && !options.aiDeclarationAccepted) throw new Error('Confirm that this character and its references are AI-created.')
+    if (!workspace.live) return create(kind)
+    if (pendingCreates.value[mutationKey] && pendingCreates.value[mutationKey] !== kind && workspace.hasPendingMutation(mutationKey))
+      throw new Error('Retry the previous character creation before choosing a different type.')
     const session = workspace.sessionVersion
-    const { character } = await workspace.mutate<{ character: Character }>(
-      mutationKey,
-      '/api/characters',
-      {
-        method: 'POST',
-        body: { id: crypto.randomUUID(), clientMutationId: crypto.randomUUID() },
-      },
-    )
-    workspace.assertSession(session)
-    register(character)
-    const existing = find(character.id)
-    if (existing) return existing
-    items.value.unshift(character)
-    return character
+    pendingCreates.value[mutationKey] = kind
+    try {
+      const { character } = await workspace.mutate<{ character: Character }>(
+        mutationKey, '/api/characters', {
+          method: 'POST',
+          body: { id: crypto.randomUUID(), clientMutationId: crypto.randomUUID(), kind,
+            ...(kind === 'ai' ? { aiDeclarationAccepted: true } : {}) },
+        },
+      )
+      workspace.assertSession(session)
+      register(character)
+      const existing = find(character.id)
+      if (existing) return existing
+      items.value.unshift(character)
+      return character
+    } finally {
+      if (session === workspace.sessionVersion && !workspace.hasPendingMutation(mutationKey)) delete pendingCreates.value[mutationKey]
+    }
   }
   async function restoreCopy(payload: unknown, recoveryId: string) {
     const source = payload as ReturnType<typeof characterPayload>
@@ -116,7 +127,7 @@ export const useCharactersStore = defineStore('characters', () => {
     const previousCopy = recoveryCopies.get(recoveryId)
     const created =
       (previousCopy ? find(previousCopy) : undefined) ??
-      (await createAsync(`character:recover:${recoveryId}`))
+      (await createAsync(`character:recover:${recoveryId}`, { kind: source.kind ?? 'real', aiDeclarationAccepted: source.kind === 'ai' }))
     recoveryCopies.set(recoveryId, created.id)
     const local = find(created.id)!
     local.name = `${source.name || 'Character'} (recovered)`.slice(0, 60)
@@ -291,9 +302,10 @@ export const useCharactersStore = defineStore('characters', () => {
     Object.assign(local, structuredClone(toRaw(local.published)))
   }
   const find = (id: string) => items.value.find((c) => c.id === id)
-  function create() {
+  function create(kind: 'ai' | 'real' = 'real') {
     if (workspace.live) throw new Error('Use createAsync in the live workspace.')
     const character: Character = {
+      kind, provenance: kind === 'ai' ? 'declared_ai' : 'real_person',
       id: `character_${Date.now().toString(36)}_${++sequence}`,
       name: '',
       handle: '',
@@ -422,6 +434,7 @@ export const useCharactersStore = defineStore('characters', () => {
     hydrateLive,
     resetPrivate,
     createAsync,
+    pendingCreateKind,
     flush,
     approveAsync,
     buildSheet,

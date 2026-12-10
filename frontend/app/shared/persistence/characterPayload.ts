@@ -17,6 +17,7 @@ export function characterPayload(character: Character) {
     ),
   })
   return {
+    kind: character.kind ?? 'real',
     name: character.name,
     handle: character.handle,
     face: stage(character.face),

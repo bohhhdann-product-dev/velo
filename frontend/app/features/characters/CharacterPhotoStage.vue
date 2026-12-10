@@ -19,6 +19,7 @@ const emit = defineEmits<{
   approve: []
   busy: [value: boolean]
 }>()
+const isAi = computed(() => props.character.kind === 'ai')
 const isFace = computed(() => props.stage === 'face')
 const current = computed(() => props.character[props.stage])
 const front = computed(() => current.value.photos.front)
@@ -31,10 +32,10 @@ onBeforeUnmount(() => emit('busy', false))
   <div class="character-stage-grid">
     <section class="photo-workspace">
       <div class="stage-heading">
-        <h2>{{ isFace ? t('Start with your face') : t('Keep the whole picture') }}</h2>
+        <h2>{{ isAi ? (isFace ? t('Add the character’s face') : t('Add the character’s body')) : isFace ? t('Start with your face') : t('Keep the whole picture') }}</h2>
         <p>
           {{
-            isFace
+            isAi ? t('Use AI-created images of the same fictional identity. Keep the face, proportions and styling consistent across views.') : isFace
               ? t('Add a clear front portrait. More angles help keep your identity consistent.')
               : t('Add a full-length photo in your everyday clothes. Your approved face stays the identity reference.')
           }}
@@ -62,7 +63,7 @@ onBeforeUnmount(() => emit('busy', false))
           maxlength="1000"
           :placeholder="
             isFace
-              ? t('Glasses, freckles, hairstyle — anything that makes you, you.')
+              ? (isAi ? t('Hairstyle, face shape or other fictional details to keep.') : t('Glasses, freckles, hairstyle — anything that makes you, you.'))
               : t('Natural proportions, posture, clothing or other details to preserve.')
           "
           @input="emit('notes', ($event.target as HTMLTextAreaElement).value)"
@@ -83,7 +84,7 @@ onBeforeUnmount(() => emit('busy', false))
     <aside class="character-preview">
       <div class="preview-heading">
         <span>{{ isFace ? t('Face reference') : t('Body reference') }}</span
-        ><span class="preview-badge">{{ front ? t('Your photo') : t('Preview') }}</span>
+        ><span class="preview-badge">{{ front ? (isAi ? t('AI reference') : t('Your photo')) : t('Preview') }}</span>
       </div>
       <div class="portrait-preview" :class="{ 'body-preview': !isFace }">
         <img

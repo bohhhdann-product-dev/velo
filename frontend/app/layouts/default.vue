@@ -51,8 +51,7 @@ async function newCharacter() {
   if (pending.value) return
   pending.value = true
   try {
-    const character = await characters.createAsync()
-    await navigateTo(`/characters/${character.id}`)
+    await navigateTo({ path: '/characters/new', query: route.query })
   } catch (cause) {
     toast.error(t(cause instanceof Error ? cause.message : 'Could not create character.'))
   } finally {

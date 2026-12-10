@@ -1,6 +1,7 @@
 // Product UI copy. Keys remain the English source; unknown messages fall back to English.
 import { helpUk } from './help.uk'
 import { charactersUk } from './characters.uk'
+import { identityUk } from './identity.uk'
 import { VOPLICA_CATALOG } from '../../entities/studio/voplicaCatalog'
 
 // Exact, catalog-owned status messages; never pattern-match or rewrite user text.
@@ -10,6 +11,7 @@ const modelStatusCopy = Object.fromEntries(VOPLICA_CATALOG.flatMap(({ name }) =>
 ]))
 export const uk: Record<string, string> = {
   ...charactersUk,
+  ...identityUk,
   'On canvas': 'На полотні',
   'The prompt and reference guidance exceed 12,000 characters. Shorten the prompt before generating.': 'Промпт разом із вказівками для референсів перевищує 12 000 символів. Скоротіть промпт перед генерацією.',
   'This reference cannot be connected to this generator.': 'Цей референс не можна підключити до цього генератора.',

@@ -6,14 +6,16 @@ import { Plus, UserRound, ArrowRight, Video, Image as ImageIcon, Trash2, Search,
 import { toast } from 'vue-sonner'
 import VButton from '~/shared/ui/VButton.vue'
 import { useCharactersStore } from '~/stores/characters'
+import { useIdentityStore } from '~/stores/identity'
 import { useStudioStore } from '~/stores/studio'
 import { ApiError } from '~/shared/api/workspace'
 import { useCharacterPlacement } from '~/features/characters/useCharacterPlacement'
-import { characterStep, publishedCharacter } from '~/entities/character/types'
+import { characterStep, publishedCharacter, type Character } from '~/entities/character/types'
 import { characterVideoBlocked } from '~/entities/studio/generation'
 import '~/assets/css/characters.css'
 const characters = useCharactersStore()
 const studio = useStudioStore()
+const identity = useIdentityStore()
 const videoBlocked = computed(() => studio.live ? characterVideoBlocked(studio.generationCapabilities) : '')
 const route = useRoute()
 const search = shallowRef('')
@@ -26,14 +28,20 @@ const shown = computed(() =>
   ),
 )
 const { useInVideo, useInImage } = useCharacterPlacement()
+async function useCharacter(character: Character) {
+  if (character.kind !== 'ai' && !identity.canCreateReal) {
+    await navigateTo({ path: `/characters/${character.id}`, query: route.query })
+    return
+  }
+  return videoBlocked.value ? useInImage(character) : useInVideo(character)
+}
 const pending = shallowRef(false)
 async function create() {
   if (pending.value) return
   pending.value = true
   try {
-    const character = await characters.createAsync()
     await navigateTo({
-      path: `/characters/${character.id}`,
+      path: '/characters/new',
       query: route.query,
     })
   } catch (cause) {
@@ -80,7 +88,7 @@ async function remove(id: string) {
         <h1>
           {{ t('Characters') }}<span v-if="characters.items.length">{{ characters.items.length }}</span>
         </h1>
-        <p>{{ studio.live ? t('Reviewed references for image generation. Video needs separate identity authorization.') : t('Your face. Your presence. Ready for your next scene.') }}</p>
+        <p>{{ t('AI-created characters or your own verified identity. Keep your references together.') }}</p>
       </div>
       <VButton variant="primary" :disabled="pending" @click="create"
         ><Plus class="size-4" /> {{ t('Create character') }}</VButton
@@ -133,7 +141,7 @@ async function remove(id: string) {
             </div></NuxtLink
           >
           <div class="character-card-actions">
-            <button v-if="publishedCharacter(character)" @click="videoBlocked ? useInImage(publishedCharacter(character)!) : useInVideo(publishedCharacter(character)!)">
+            <button v-if="publishedCharacter(character)" @click="useCharacter(publishedCharacter(character)!)">
               <component :is="videoBlocked ? ImageIcon : Video" class="size-3.5" /> {{ videoBlocked ? t('Use in image') : t('Use in video') }}</button
             ><NuxtLink v-else :to="{ path: `/characters/${character.id}`, query: route.query }"
               >{{ t('Continue') }} {{ t(characterStep(character)) }}<ArrowRight class="size-3.5" /></NuxtLink
@@ -158,10 +166,10 @@ async function remove(id: string) {
         <div><ScanFace /></div>
         <div />
       </div>
-      <p class="character-empty-eyebrow">{{ t('Made from your own photos') }}</p>
-      <h2>{{ t('You belong in the story.') }}</h2>
+      <p class="character-empty-eyebrow">{{ t('Made for your next scene') }}</p>
+      <h2>{{ t('Create a character. Keep the details.') }}</h2>
       <p>
-        {{ t('Bring a portrait and a full-body photo.') }}<br />{{ t('Build your character once, then use it in any prompt with @.') }}
+        {{ t('Choose an AI character or create one from your own photos.') }}<br />{{ t('Build your character once, then use it in any prompt with @.') }}
       </p>
       <VButton variant="primary" :disabled="pending" @click="create"
         >{{ t('Create your first character') }}<ArrowRight class="size-4" /></VButton
