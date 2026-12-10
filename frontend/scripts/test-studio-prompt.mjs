@@ -21,7 +21,7 @@ registerHooks({
         : new URL(specifier, context.parentURL).href
       return { url, shortCircuit: true }
     }
-    if (specifier === 'reka-ui' && context.parentURL?.endsWith('PromptField.vue'))
+    if (specifier === 'reka-ui' && /(PromptField|ReferenceChips)\.vue$/.test(context.parentURL ?? ''))
       return { url: new URL('./test-popover.stub.js', import.meta.url).href, shortCircuit: true }
     return next(specifier, context)
   },
@@ -29,11 +29,11 @@ registerHooks({
     if (url.endsWith('/test-popover.stub.js')) return { format: 'module', shortCircuit: true, source: `
       import { h } from 'vue';
       const Shell = { render() { return h('div', this.$slots.default?.()) } };
-      export const PopoverRoot = Shell, PopoverAnchor = Shell, PopoverContent = Shell;
+      export const PopoverRoot = Shell, PopoverAnchor = Shell, PopoverContent = Shell, PopoverTrigger = Shell;
       export const PopoverPortal = { render() { return null } };
     ` }
     if (!url.endsWith('.vue')) return next(url, context)
-    if (!/\/(GeneratorNode|PromptEditor|PromptField)\.vue$/.test(url)) return {
+    if (!/\/(GeneratorNode|PromptEditor|PromptField|ReferenceChips)\.vue$/.test(url)) return {
       format: 'module', shortCircuit: true, source: `import { h } from 'vue';
       export default { props: ['open'], render() {
         return this.open === false ? null : h('div', [this.$slots.default?.(), this.$slots.ports?.()])

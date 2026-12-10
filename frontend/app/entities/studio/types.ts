@@ -40,7 +40,18 @@ export interface Take {
   refusal?: 'reference' | 'moderation' | 'sound' | null
 }
 
+export interface GenerationInput {
+  scene?: boolean
+  nodeId: string
+  assetId: string
+  takeId?: string
+  characterVersionId?: string
+  slot?: 'start' | 'end'
+  handle?: string
+}
+
 export interface Generation {
+  referenceInputs?: GenerationInput[]
   id: string
   projectId: string
   createdAt: number
@@ -87,6 +98,8 @@ export interface TakePointer { takeId: string; generationId: string }
 
 /** A result card keeps the shown take and, for new cards, all its generator’s takes. */
 export interface TakeNode extends CanvasNodeBase {
+  /** Stable names belong to individual takes, not the currently selected result. */
+  mentionHandles?: { takeId: string; handle: string }[]
   type: 'take'
   takeId: string
   generationId: string

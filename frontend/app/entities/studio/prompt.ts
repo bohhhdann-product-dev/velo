@@ -10,6 +10,8 @@ export interface MentionAsset {
   durationS?: number
 }
 export interface MentionOption {
+  nodeId?: string
+  takeId?: string
   id: string
   kind: 'canvas' | 'character' | 'image' | 'video'
   name: string

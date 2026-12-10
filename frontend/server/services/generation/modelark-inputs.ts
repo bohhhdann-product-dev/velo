@@ -1,11 +1,23 @@
 import { createError } from 'h3'
 import { videoInputPlan } from '../../../app/entities/studio/videoInputs'
+import { normalizeHandle } from '../../../app/entities/studio/mentions'
 import type { GenerationReference } from './provider'
 
 /** Number mentions after ordering/deduplication so every handle names the image
  * actually sent. Frame guidance in omni mode is approximate, never an exact role.
  */
-export function modelArkInputs(prompt: string, sources: Array<GenerationReference & { handle?: string }>, video: boolean) {
+export type ReferenceInput = GenerationReference & { handle?: string; generatedStill?: boolean }
+
+export function stillGuidance(sources: ReferenceInput[], label: (source: ReferenceInput) => string) {
+  const seen = new Set<string>()
+  return sources.flatMap(source => {
+    if (!source.generatedStill || seen.has(source.assetId)) return []
+    seen.add(source.assetId)
+    return [`${label(source)} is an earlier generated image. Preserve the people, their appearance and clothing, and the setting shown unless the prompt asks to change them.`]
+  })
+}
+
+export function modelArkInputs(prompt: string, sources: ReferenceInput[], video: boolean) {
   const plan = videoInputPlan(sources.map(source => ({ ...source, key: `${source.assetId}:${source.role === 'reference_video' ? 'video' : 'image'}`,
     slot: source.role === 'first_frame' ? 'start' as const : source.role === 'last_frame' ? 'end' as const : undefined })))
   const ordered = video ? plan.inputs : sources
@@ -26,11 +38,11 @@ export function modelArkInputs(prompt: string, sources: Array<GenerationReferenc
   const labelFor = (source: GenerationReference) => {
     const kind = source.role === 'reference_video' ? 'video' : 'image'
     const sameKind = ordered.filter(item => (item.role === 'reference_video') === (source.role === 'reference_video'))
-    return `${kind} ${sameKind.findIndex(item => video ? item.assetId === source.assetId : item.nodeId === source.nodeId) + 1}`
+    return `${kind} ${sameKind.findIndex(item => video && (plan.approximate || !sources.some(input => input.role === 'first_frame')) ? item.assetId === source.assetId : item.nodeId === source.nodeId && item.assetId === source.assetId && item.role === source.role) + 1}`
   }
-  const indices = new Map(sources.filter(source => source.handle).map(source => [source.handle!, labelFor(source)]))
-  const text = prompt.replace(/(^|[^\p{L}\p{N}_@-])@([\p{L}\p{N}_-]+)/gu,
-    (match, boundary: string, handle: string) => indices.has(handle) ? `${boundary}${indices.get(handle)}` : match).trim()
+  const indices = new Map(sources.filter(source => source.handle).map(source => [normalizeHandle(source.handle!), labelFor(source)]))
+  const text = prompt.replace(/(^|[^\p{L}\p{M}\p{N}_@-])@([\p{L}\p{M}\p{N}_-]+)/gu,
+    (match, boundary: string, handle: string) => indices.has(normalizeHandle(handle)) ? `${boundary}${indices.get(normalizeHandle(handle))}` : match).trim()
   const guidance = video && plan.approximate ? [
     plan.startIndex ? `${labelFor(ordered[plan.startIndex - 1]!)} is the first frame.`.replace(/^image/, 'Image') : '',
     plan.endIndex ? `${labelFor(ordered[plan.endIndex - 1]!)} is the last frame.`.replace(/^image/, 'Image') : '',
@@ -42,5 +54,5 @@ export function modelArkInputs(prompt: string, sources: Array<GenerationReferenc
       ...(source.durationS ? { durationS: source.durationS } : {}),
       role: video && plan.approximate && source.role !== 'reference_video' ? 'reference_image' : source.role }
   })
-  return { references, prompt: [...guidance, text].filter(Boolean).join('\n') }
+  return { references, prompt: [...guidance, ...stillGuidance(sources, labelFor), text].filter(Boolean).join('\n') }
 }

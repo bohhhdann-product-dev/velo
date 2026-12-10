@@ -136,3 +136,26 @@ test('Voplica never silently drops a sound choice or mixed-frame request', () =>
   for (const sound of [false, true]) assert.throws(() => voplicaVideoRequest({ ...value, draft: { ...value.draft, sound } }, [], 'take'), /unsupported_voplica_parameters/)
   assert.throws(() => voplicaVideoRequest({ ...value, references: [reference('start', 'one', 'first_frame'), reference('ref', 'two')] }, ['file1', 'file2'], 'take'), /unsupported_voplica_parameters/)
 })
+
+
+test('generated still aliases preserve people, Unicode and distinct takes on the same card', () => {
+  const refs = [
+    { ...reference('card', 'take-one'), handle: 'міла', generatedStill: true },
+    { ...reference('card', 'take-two'), handle: 'міла-take-2', generatedStill: true },
+  ]
+  const prepared = modelArkInputs('@Міла beside @міла-take-2 says @unconnected. Email hi@example.com.', refs, false)
+  assert.match(prepared.prompt, /image 1 beside image 2 says @unconnected/)
+  assert.match(prepared.prompt, /hi@example.com/)
+  assert.match(prepared.prompt, /Preserve the people, their appearance and clothing/)
+  assert.equal(prepared.references.length, 2)
+  assert.equal(prepared.references[0]?.assetId, 'take-one')
+  assert.equal(modelArkInputs('@Chloé', [{ ...reference('accent', 'photo'), handle: 'chloé' }], false).prompt, 'image 1')
+})
+
+test('project saves accept per-take names and reject cross-card or orphan aliases', () => {
+  const take = { id: 'result', type: 'take', x: 0, y: 0, takeId: 'take-one', generationId: 'generation', mentionHandles: [{ takeId: 'take-one', handle: 'mila' }] }
+  const document = { title: 'Aliases', nodes: [take], edges: [], viewport: { x: 0, y: 0, scale: 1 }, clientMutationId: 'save' }
+  assert.deepEqual(parseProjectCreate(document).nodes[0], take)
+  assert.throws(() => parseProjectCreate({ ...document, nodes: [{ ...take, mentionHandles: [{ takeId: 'unrelated', handle: 'mila' }] }] }))
+  assert.throws(() => parseProjectCreate({ ...document, nodes: [take, { id: 'photo', type: 'reference', x: 0, y: 0, name: 'Mila', handle: 'MILA', assetId: 'asset', assetKind: 'image' }] }))
+})

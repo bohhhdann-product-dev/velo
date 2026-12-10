@@ -337,9 +337,13 @@ assert.match(
 assert.match(tags.promptReferenceError(tagProject, tagGen.id, 'Use @missing'), /No reference named/)
 const tagBalance = tags.credits
 tags.updateDraft(tagProject, tagGen.id, { prompt: 'Use @missing' })
-assert.equal(tags.generateFromNode(tagProject, tagGen.id).ok, false)
-assert.equal(tags.credits, tagBalance)
-console.log('PASS: missing/disconnected tags block generation without spending mock credits')
+const warningTimer = globalThis.setTimeout
+try {
+  globalThis.setTimeout = () => 0
+  assert.equal(tags.generateFromNode(tagProject, tagGen.id).ok, true)
+  assert.ok(tags.credits < tagBalance)
+} finally { globalThis.setTimeout = warningTimer }
+console.log('PASS: unknown @ warns without blocking literal dialogue or social handles')
 assert.deepEqual(
   tags.pasteNodes(
     tagProject,
@@ -914,3 +918,95 @@ const tooLongScenes = [1,2].map(index => ({ id: `long-clip-${index}`, name: 'Lon
 const beforeLongScene = JSON.stringify(scenesProject)
 assert.match(tags.setSceneReferences(scenesProject.id, scenesGen.id, tooLongScenes), /15 seconds/)
 assert.equal(JSON.stringify(scenesProject), beforeLongScene, 'overlong clip scenes do not add cards or wires')
+
+{
+// Named generated outputs use the original take card, including hidden grouped takes.
+setActivePinia(createPinia())
+const named = useStudioStore(); named.seed()
+const namedProject = named.projects[0]
+const resultNodes = namedProject.nodes.filter(node => node.type === 'take')
+const result = resultNodes[0], secondResult = resultNodes[1]
+result.takes = [{ takeId: result.takeId, generationId: result.generationId }, { takeId: secondResult.takeId, generationId: secondResult.generationId }]
+namedProject.nodes = namedProject.nodes.filter(node => node.id !== secondResult.id)
+namedProject.edges = namedProject.edges.filter(edge => edge.to !== secondResult.id)
+const destination = named.addGeneratorNode(namedProject.id, 1400, 0, 'video')
+named.renameNode(namedProject.id, result.id, 'Міла')
+const options = named.canvasMentionOptions(namedProject.id, destination.id).filter(option => option.nodeId === result.id)
+assert.deepEqual(options.map(option => option.handle), ['міла', 'міла-take-2'])
+const cardsBeforeMention = namedProject.nodes.length
+assert.ok(named.mentionReference(namedProject.id, destination.id, result.id, 'Follow @Міла', options[0].takeId))
+assert.equal(namedProject.nodes.length, cardsBeforeMention, 'Selecting a generated take never creates a second reference card')
+assert.equal(named.promptReferenceError(namedProject.id, destination.id, 'Follow @Міла'), '', 'Case-insensitive Unicode names resolve')
+assert.ok(named.showTake(namedProject.id, result.id, options[1].takeId))
+assert.equal(named.connectedReferences(namedProject.id, destination.id)[0].url, named.findTake(options[0].takeId).take.url, 'Changing the visible take never redirects an inserted mention')
+assert.ok(named.mentionReference(namedProject.id, destination.id, result.id, '@міла beside @міла-take-2', options[1].takeId))
+assert.equal(namedProject.edges.filter(edge => edge.to === destination.id).length, 2)
+assert.equal(named.promptReferenceError(namedProject.id, destination.id, destination.draft.prompt), '')
+named.renameNode(namedProject.id, result.id, 'Alex 47')
+assert.equal(destination.draft.prompt, '@alex-47 beside @alex-47-take-2')
+assert.equal(named.canvasMentionOptions(namedProject.id, destination.id).find(option => option.takeId === options[0].takeId).handle, 'alex-47')
+const collision = named.addReferenceNode(namedProject.id, { id: 'other-alex', url: '/other.jpg', name: 'Alex 47' }, 0, 0)
+assert.equal(collision.handle, 'alex-47-2')
+const copied = named.pasteNodes(namedProject.id, named.copyNodes(namedProject.id, [result.id, destination.id]), { x: 1800, y: 0 })
+const copiedGenerator = copied.find(node => node.type === 'generator')
+assert.equal(named.promptReferenceError(namedProject.id, copiedGenerator.id, copiedGenerator.draft.prompt), '', 'Clipboard rewrites generated aliases to the copied card')
+assert.notEqual(copiedGenerator.draft.prompt, destination.draft.prompt)
+const { canvasMentions } = await import('../app/entities/studio/mentions.ts')
+const aliasesBeforeReload = canvasMentions(namedProject.nodes)
+assert.deepEqual(canvasMentions(JSON.parse(JSON.stringify(namedProject.nodes))), aliasesBeforeReload, 'Saved aliases survive reload')
+assert.equal(new Set(aliasesBeforeReload.map(item => item.handle)).size, aliasesBeforeReload.length)
+named.renameNode(namedProject.id, result.id, 'Chloé')
+assert.equal(named.promptReferenceError(namedProject.id, destination.id, '@Chloé'), '')
+const accentCopy = named.pasteNodes(namedProject.id, named.copyNodes(namedProject.id, [result.id, destination.id]), { x: 2200, y: 0 })
+assert.ok(accentCopy.length)
+assert.equal(named.promptReferenceError(namedProject.id, accentCopy.find(node => node.type === 'generator').id, accentCopy.find(node => node.type === 'generator').draft.prompt), '')
+const lateCard = namedProject.nodes.find(node => node.type === 'take' && node.id !== result.id)
+lateCard.mentionHandles = undefined
+named.showTake(namedProject.id, lateCard.id, options[1].takeId)
+named.renameNode(namedProject.id, lateCard.id, 'Current selection')
+assert.equal(named.canvasMentionOptions(namedProject.id, destination.id).find(option => option.nodeId === lateCard.id && option.takeId === options[1].takeId).handle, 'current-selection', 'A new name refers to the visible take before any alias was pinned')
+const beforeRename = JSON.stringify(namedProject)
+named.renameNode(namedProject.id, result.id, 'Mila again')
+named.travel(namedProject.id, 'past')
+assert.equal(JSON.stringify(named.project(namedProject.id)), beforeRename, 'A rename and every affected prompt undo together')
+console.log('PASS: generated take @ aliases, original-card wiring, grouped takes, stable pins, Unicode, collisions, clipboard, save and atomic rename undo')
+
+// Audio-only refusal recovery is a draft edit, never a retry or a charge.
+const silentProject = named.createProject('Sound recovery')
+const silentGenerator = silentProject.nodes[0]
+silentGenerator.draft = { ...defaultDraft(), mode: 'video', modelId: 'seedance-2-5', prompt: 'Original @subject', sound: true, count: 3 }
+const originalInput = named.addReferenceNode(silentProject.id, { id: 'frozen-sheet', url: '/sheet.png', name: 'Subject', kind: 'character', characterVersionId: 'published-v1' }, 0, 0)
+// addReferenceNode accepts a library asset; assign character identity as the placement flow does.
+originalInput.assetKind = 'character'; originalInput.characterVersionId = 'published-v1'
+const refusedId = 'sound-refused-take'
+named.generations.push({ id: 'sound-refused-generation', projectId: silentProject.id, generatorId: silentGenerator.id, createdAt: 0,
+  draft: { ...silentGenerator.draft }, priceCredits: 90,
+  referenceInputs: [{ nodeId: originalInput.id, assetId: originalInput.assetId, characterVersionId: 'published-v1', handle: 'subject', scene: true }],
+  takes: [{ id: refusedId, generationId: 'sound-refused-generation', status: 'failed', refusal: 'sound', url: null, posterUrl: null, favorite: false }] })
+silentGenerator.draft.prompt = 'An unrelated newer edit'
+const newInput = named.addReferenceNode(silentProject.id, { id: 'new-picture', url: '/new.png', name: 'Different' }, 0, 300)
+named.connect(silentProject.id, newInput.id, silentGenerator.id)
+named.renameNode(silentProject.id, originalInput.id, 'Original hero')
+const beforeSilent = JSON.stringify(silentProject), beforeTokens = named.credits, beforeJobs = named.generations.length
+assert.equal(named.prepareSilentTake(refusedId).ok, true)
+assert.equal(silentGenerator.draft.prompt, 'Original @original-hero')
+assert.equal(silentGenerator.draft.sound, false); assert.equal(silentGenerator.draft.count, 1)
+assert.equal(silentProject.edges.find(edge => edge.to === silentGenerator.id).scene, true)
+assert.deepEqual(silentProject.edges.filter(edge => edge.to === silentGenerator.id).map(edge => edge.from), [originalInput.id])
+assert.equal(named.credits, beforeTokens); assert.equal(named.generations.length, beforeJobs)
+assert.equal(named.findTake(refusedId).take.status, 'failed', 'Frozen paid request remains untouched')
+named.travel(silentProject.id, 'past'); assert.equal(JSON.stringify(named.project(silentProject.id)), beforeSilent)
+const restoredInput = named.project(silentProject.id).nodes.find(node => node.id === originalInput.id)
+restoredInput.characterVersionId = 'published-v2'
+const stale = JSON.stringify(named.project(silentProject.id))
+assert.equal(named.prepareSilentTake(refusedId).ok, false, 'A changed character version cannot replace the frozen one')
+assert.equal(JSON.stringify(named.project(silentProject.id)), stale)
+restoredInput.characterVersionId = 'published-v1'
+named.project(silentProject.id).nodes = named.project(silentProject.id).nodes.filter(node => node.id !== silentGenerator.id)
+assert.equal(named.prepareSilentTake(refusedId).ok, false, 'A removed generator is not silently recreated')
+named.findTake(refusedId).take.refusal = 'moderation'
+assert.equal(named.prepareSilentTake(refusedId).ok, false, 'General moderation has no sound-only retry')
+assert.equal(named.credits, beforeTokens)
+console.log('PASS: sound-only recovery restores frozen prompt, inputs and version, one output, Undo, no charge/dispatch, safe refusal after deletion or stale identity')
+
+}

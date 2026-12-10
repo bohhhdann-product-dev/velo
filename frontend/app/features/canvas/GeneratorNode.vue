@@ -3,7 +3,7 @@ import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
 import { Image as ImageIcon, Clapperboard, Play, Plus, X } from 'lucide-vue-next'
-import HoverVideo from '~/shared/media/HoverVideo.vue'
+import ReferenceChips from './ReferenceChips.vue'
 import NodeFrame from './NodeFrame.vue'
 import SceneReferences from './SceneReferences.vue'
 import FilmSetup from './FilmSetup.vue'
@@ -167,12 +167,6 @@ const blocked = computed(() => {
   if (inputState.value.count > referenceLimit.value)
     return t('Remove extra references (maximum {count})', { count: referenceLimit.value })
   if (!mixedFrames.value && frame('end') && !frame('start')) return 'Add a start image first'
-  const mentionError = studio.promptReferenceError(
-    props.projectId,
-    props.node.id,
-    promptText.value,
-  )
-  if (mentionError) return mentionError
   if (price.value === null) return 'Pricing is being confirmed for this model.'
   if (insufficientTokens.value) return 'Not enough tokens'
   return ''
@@ -194,39 +188,11 @@ const blocked = computed(() => {
     @rename="$emit('rename', $event)"
     @resize-step="$emit('resizeStep', $event)"
   >
-    <section class="generator-references">
-      <div class="field-heading">
-        <span>{{ t('References') }}</span
-        ><span
-          >{{ node.draft.mode === 'video' ? inputState.count : references.length }} /
-          {{ referenceLimit }}{{ node.draft.mode === 'video' ? t(' inputs') : '' }}</span
-        >
-      </div>
-      <div class="reference-strip" @pointerdown.stop @wheel.stop>
-        <div v-for="ref in references" :key="ref.edgeId" class="reference-thumb" :title="ref.name">
-          <HoverVideo v-if="ref.mediaType === 'video'" :src="ref.url" :poster="ref.posterUrl" :label="ref.name" />
-          <img v-else :src="ref.url" :alt="ref.name" draggable="false" />
-          <button
-            :aria-label="t('Disconnect {name}', { name: ref.name })"
-            @click.stop="studio.disconnect(projectId, ref.edgeId)"
-          >
-            <X class="size-2.5" />
-          </button>
-        </div>
-        <button
-          class="add-reference"
-          :disabled="referencePickerDisabled"
-          :title="!supportsReferences ? t('This model does not support reference images.') : !mixedFrames && hasFrames ? t('Disconnect frame inputs to use references') : t('Choose an image')"
-          :aria-label="t('Add a reference')"
-          @click.stop="$emit('pickReference')"
-        >
-          <Plus class="size-4" />
-        </button>
-        <span v-if="!references.length" class="reference-hint"
-          >{{ studio.live && node.draft.mode === 'video' && !capabilities.characterVideo ? t('People need BytePlus-verified assets.') : t('Add an image to guide your result') }}</span
-        >
-      </div>
-    </section>
+    <ReferenceChips :references="references" :count="node.draft.mode === 'video' ? inputState.count : references.length" :limit="referenceLimit"
+      :disabled="referencePickerDisabled"
+      :reason="!supportsReferences ? t('This model does not support reference images.') : !mixedFrames && hasFrames ? t('Disconnect frame inputs to use references') : t('Choose an image')"
+      :hint="studio.live && node.draft.mode === 'video' && !capabilities.characterVideo ? t('People need BytePlus-verified assets.') : t('Add an image to guide your result')"
+      @add="$emit('pickReference')" @disconnect="studio.disconnect(projectId, $event)" />
     <div v-if="supportsFrames || hasFrames" class="frame-inputs">
       <div
         v-for="slot in ['start', 'end'] as const"

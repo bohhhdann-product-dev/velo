@@ -43,8 +43,9 @@ const entries = computed<Entry[]>(() => {
   }
   return [
     ...options
-      .filter((o) => o.connected && o.kind === 'canvas')
-      .map((option) => ({ id: option.id, label: option.name, option, section: 'Connected' })),
+      .filter((o) => o.kind === 'canvas')
+      .slice(0, 5)
+      .map((option) => ({ id: option.id, label: option.name, option, section: option.connected ? 'Connected' : 'On canvas' })),
     { id: 'characters', label: 'Characters', category: 'character', section: 'Library' },
     { id: 'images', label: 'Images', category: 'image', section: 'Library' },
     { id: 'videos', label: 'Videos', category: 'video', section: 'Library' },

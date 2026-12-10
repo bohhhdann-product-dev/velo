@@ -5,7 +5,7 @@ const { t, locale } = useLocale()
 import { Maximize2 } from 'lucide-vue-next'
 import PromptField from './PromptField.vue'
 import VModal from '~/shared/ui/VModal.vue'
-import { referenceHandle, insertMention, handleFromName } from '~/entities/studio/mentions'
+import { insertMention, handleFromName, mentionAt } from '~/entities/studio/mentions'
 import { useStudioStore } from '~/stores/studio'
 import { useCharactersStore } from '~/stores/characters'
 import { characterAsset } from '~/features/characters/useCharacterPlacement'
@@ -52,30 +52,7 @@ async function travelClear(direction: 'past' | 'future', event: KeyboardEvent) {
   else field.setSelectionRange(0, 0)
 }
 const options = computed<MentionOption[]>(() => {
-  const project = studio.project(props.projectId)
-  const canvas: MentionOption[] = (project?.nodes ?? [])
-    .flatMap((node) => {
-      if (node.type !== 'reference') return []
-      const connected = !!project?.edges.some(
-        (e) => e.from === node.id && e.to === props.nodeId && !e.slot,
-      )
-      return [
-        {
-          id: node.id,
-          kind: 'canvas' as const,
-          name: node.title ?? node.name,
-          handle: referenceHandle(node),
-          url: node.url,
-          mediaType: node.assetKind === 'video' ? 'video' as const : 'image' as const,
-          posterUrl: node.posterUrl,
-          connected,
-          disabled: connected
-            ? ''
-            : (studio.connectionError(props.projectId, node.id, props.nodeId) ?? ''),
-        },
-      ]
-    })
-    .sort((a, b) => Number(b.connected) - Number(a.connected))
+  const canvas = studio.canvasMentionOptions(props.projectId, props.nodeId)
   return [
     ...canvas,
     ...characters.saved.map((character) =>
@@ -93,6 +70,14 @@ const options = computed<MentionOption[]>(() => {
     ),
   ]
 })
+const editingMention = shallowRef<ReturnType<typeof mentionAt>>(null)
+const mentionWarning = computed(() => {
+  const current = editingMention.value
+  const hasMatch = current && options.value.some(option => `${option.name} ${option.handle}`.toLocaleLowerCase().includes(current.query.toLocaleLowerCase()))
+  const text = current && hasMatch ? model.value.slice(0, current.start) + model.value.slice(current.end) : model.value
+  return studio.promptReferenceError(props.projectId, props.nodeId, text)
+})
+const warningHandle = computed(() => mentionWarning.value.match(/@[\p{L}\p{M}\p{N}_-]+/u)?.[0] ?? '@')
 function insert(option: MentionOption, range: { start: number; end: number }) {
   if (option.asset) {
     const result = studio.mentionAsset(
@@ -106,8 +91,9 @@ function insert(option: MentionOption, range: { start: number; end: number }) {
     else toast.error(t(result.error))
   } else {
     const text = insertMention(model.value, range, option.handle).text
-    if (studio.mentionReference(props.projectId, props.nodeId, option.id, text))
+    if (studio.mentionReference(props.projectId, props.nodeId, option.nodeId ?? option.id, text, option.takeId))
       model.value = text
+    else toast.error(t('This reference cannot be connected to this generator.'))
   }
 }
 async function createCharacter(range: { start: number; end: number }) {
@@ -155,8 +141,10 @@ watch(expanded, (open) => {
       @history="travelClear"
       @submit="$emit('submit')"
       @mention="insert"
+      @mention-state="editingMention = $event"
       @create-character="createCharacter"
     />
+    <p v-if="mentionWarning" class="mention-warning" role="status"><strong>{{ warningHandle }}</strong> {{ locale === 'uk' ? 'не підключено. Виберіть референс зі списку @ або з’єднайте його картку.' : 'is not connected. Pick a reference from the @ list or connect its card.' }}</p>
     <VModal
       v-model:open="expanded"
       :title="t('Edit prompt')"
@@ -176,6 +164,7 @@ watch(expanded, (open) => {
         @history="travelClear"
         @submit="$emit('submit')"
         @mention="insert"
+      @mention-state="editingMention = $event"
         @create-character="createCharacter"
       />
       <div class="prompt-dialog-footer">
@@ -187,6 +176,7 @@ watch(expanded, (open) => {
 </template>
 
 <style scoped>
+.mention-warning { margin-top: 8px; color: var(--ink-2); font-size: 11px; line-height: 1.5; }
 .prompt-heading {
   display: flex;
   align-items: center;

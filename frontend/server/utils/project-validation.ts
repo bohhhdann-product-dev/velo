@@ -28,13 +28,14 @@ const draftSchema = z.object({
   referenceId: idSchema.nullable(),
 }).strict()
 
+const handleSchema = z.string().min(1).max(48).regex(/^[\p{L}\p{M}\p{N}_-]+$/u)
 const referenceSchema = z.object({
   ...base,
   type: z.literal('reference'),
   assetId: idSchema,
   assetKind: z.enum(['image', 'character', 'video']).default('image'),
   characterVersionId: idSchema.optional(),
-  handle: z.string().min(1).max(48).regex(/^[\p{L}\p{M}\p{N}_-]+$/u).optional(),
+  handle: handleSchema.optional(),
   name: z.string().min(1).max(240),
 }).strict()
 
@@ -43,7 +44,7 @@ const takePointerSchema = z.object({ takeId: idSchema, generationId: idSchema })
 const nodeSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('generator'), number: z.number().int().min(1).max(100_000).optional(), draft: draftSchema }).strict(),
   referenceSchema,
-  z.object({ ...base, type: z.literal('take'), takeId: idSchema, generationId: idSchema, takes: z.array(takePointerSchema).min(1).max(2000).optional() }).strict(),
+  z.object({ ...base, type: z.literal('take'), takeId: idSchema, generationId: idSchema, takes: z.array(takePointerSchema).min(1).max(2000).optional(), mentionHandles: z.array(z.object({ takeId: idSchema, handle: handleSchema }).strict()).max(2000).optional() }).strict(),
 ])
 const edgeSchema = z.object({
   id: idSchema,
@@ -87,6 +88,16 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
   if (new Set(document.edges.map((edge) => edge.id)).size !== document.edges.length) invalid('Edge IDs must be unique.')
   const handles = new Set<string>()
   for (const node of document.nodes) {
+    if (node.type === 'take' && node.mentionHandles) {
+      const ids = new Set<string>()
+      for (const mention of node.mentionHandles) {
+        if (ids.has(mention.takeId) || !(node.takes ?? [node]).some(take => take.takeId === mention.takeId)) invalid('Result names must belong to unique takes on this card.')
+        ids.add(mention.takeId)
+        const normalized = mention.handle.normalize('NFKC').toLocaleLowerCase('en-US')
+        if (handles.has(normalized)) invalid('Reference handles must be unique.')
+        handles.add(normalized)
+      }
+    }
     if (node.type === 'take' && node.takes) {
       if (new Set(node.takes.map((take) => take.takeId)).size !== node.takes.length) invalid('Result takes must be unique.')
       if (!node.takes.some((take) => take.takeId === node.takeId && take.generationId === node.generationId)) invalid('The shown take must belong to its result card.')
@@ -95,7 +106,7 @@ function validateGraph(document: ProjectCreate | ProjectUpdate) {
       if (node.assetKind === 'character' && !node.characterVersionId) invalid('Character references must pin a published version.')
       if (node.assetKind !== 'character' && node.characterVersionId) invalid('Image references cannot claim character versions.')
       if (node.handle) {
-        const normalized = node.handle.normalize('NFC').toLocaleLowerCase('en-US')
+        const normalized = node.handle.normalize('NFKC').toLocaleLowerCase('en-US')
         if (handles.has(normalized)) invalid('Reference handles must be unique.')
         handles.add(normalized)
       }

@@ -11,6 +11,7 @@ import type { MentionOption } from '~/entities/studio/prompt'
 const props = defineProps<{ id: string; expanded?: boolean; options: MentionOption[] }>()
 const model = defineModel<string>({ required: true })
 const emit = defineEmits<{
+  mentionState: [range: ReturnType<typeof mentionAt>]
   dismiss: []
   commit: []
   submit: []
@@ -28,7 +29,7 @@ const listId = useId()
 const open = computed({
   get: () => !!mention.value,
   set: (value) => {
-    if (!value) mention.value = null
+    if (!value) { mention.value = null; emit('mentionState', null) }
   },
 })
 function updateMention() {
@@ -36,6 +37,7 @@ function updateMention() {
   if (!el) return
   mention.value = mentionAt(el.value, el.selectionStart, el.selectionEnd)
   search.value = mention.value?.query ?? ''
+  emit('mentionState', mention.value)
 }
 function input(event: Event) {
   emit('edit')
@@ -49,18 +51,21 @@ async function pick(option: MentionOption) {
   emit('edit')
   emit('mention', option, range)
   mention.value = null
+  emit('mentionState', null)
   await nextTick()
   field.value?.focus({ preventScroll: true })
   field.value?.setSelectionRange(inserted.caret, inserted.caret)
 }
 function closeMentions() {
   mention.value = null
+  emit('mentionState', null)
   field.value?.focus({ preventScroll: true })
 }
 function createCharacter() {
   if (!mention.value) return
   emit('createCharacter', mention.value)
   mention.value = null
+  emit('mentionState', null)
 }
 function keydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
@@ -95,6 +100,7 @@ async function clear() {
   emit('commit')
   model.value = ''
   mention.value = null
+  emit('mentionState', null)
   search.value = ''
   emit('commit')
   emit('cleared', selection)
@@ -224,8 +230,9 @@ function interactOutside(event: CustomEvent<{ originalEvent: Event }>) {
   background: var(--surface-3);
   color: var(--ink);
 }
-.expanded .copy-prompt,
-.clear-prompt { top: 8px; right: 8px; }
+.copy-prompt { right: 28px; }
+.expanded .copy-prompt { top: 8px; right: 38px; }
+.expanded .clear-prompt { top: 8px; right: 8px; }
 .prompt-field textarea::placeholder {
   color: var(--placeholder-ink, #747a83);
 }

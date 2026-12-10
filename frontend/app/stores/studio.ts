@@ -27,7 +27,7 @@ import { imageCropMutationKey, type ImageCrop } from '~/entities/studio/imageCro
 import { defaultDraft, priceCredits, imageModel, videoModel } from '~/entities/studio/catalog'
 import { GENERATOR_W, nodeSize, takeBodySize, intersects } from '~/entities/studio/geometry'
 import {
-  referenceHandle,
+  referenceHandle, canvasMentions, mentionKey, normalizeHandle,
   uniqueHandle,
   replaceMentions,
   mentionedHandles,
@@ -218,8 +218,6 @@ export const useStudioStore = defineStore('studio', () => {
     if (!caps.mixedFrames && frames.length && references.some((edge) => !edge.slot)) return 'Use reference images or start/end frames, not both.'
     const limit = draft.mode === 'image' ? caps.maxImageReferences : caps.maxVideoReferences
     if ((draft.mode === 'video' ? generatorInputState(projectId, generatorId).count : references.length) > limit) return `Remove extra references, including frame images (maximum ${limit}).`
-    const referenceError = promptReferenceError(projectId, generatorId, draft.prompt)
-    if (referenceError) return referenceError
     const quote = generationQuote(projectId, generatorId)
     if (!quote) return videoQuoteStates.value[generatorId]?.error ?? 'Pricing is being confirmed for this model.'
     if (!billing.wallet || billing.error) return 'Your token balance is unavailable. Open Tokens to refresh it.'
@@ -605,71 +603,81 @@ export const useStudioStore = defineStore('studio', () => {
     return members.map((n) => n.id)
   }
   function referenceHandles(projectId: string, exceptId?: string) {
-    return (project(projectId)?.nodes ?? []).flatMap((n) =>
-      n.type === 'reference' && n.id !== exceptId ? [referenceHandle(n)] : [],
-    )
+    return canvasMentions(project(projectId)?.nodes ?? []).filter(item => item.nodeId !== exceptId).map(item => item.handle)
+  }
+  function pinTakeMention(projectId: string, nodeId: string, takeId: string, handle?: string) {
+    const target = project(projectId), node = target?.nodes.find(item => item.id === nodeId)
+    if (!target || node?.type !== 'take') return
+    const name = handle ?? canvasMentions(target.nodes).find(item => item.nodeId === nodeId && item.takeId === takeId)?.handle
+    if (!name || node.mentionHandles?.some(item => item.takeId === takeId)) return
+    node.mentionHandles = [...(node.mentionHandles ?? []), { takeId, handle: name }]
   }
   function renameNode(id: string, nodeId: string, title: string) {
-    const target = project(id)
-    const node = target?.nodes.find((n) => n.id === nodeId)
+    const target = project(id), node = target?.nodes.find(n => n.id === nodeId)
     const name = title.trim().slice(0, 80)
-    if (
-      !target ||
-      !node ||
-      !name ||
-      (node.title ?? (node.type === 'reference' ? node.name : '')) === name
-    )
-      return
+    if (!target || !node || !name || (node.title ?? (node.type === 'reference' ? node.name : '')) === name) return
     checkpoint(id)
+    const before = canvasMentions(target.nodes)
+    // Freeze other results before renaming; their unsaved default names must not move.
+    for (const item of before) if (item.takeId && item.nodeId !== node.id) pinTakeMention(id, item.nodeId, item.takeId, item.handle)
+    const reserved = before.filter(item => item.nodeId !== node.id).map(item => item.handle)
     if (node.type === 'reference') {
-      const oldHandle = referenceHandle(node)
-      node.handle = uniqueHandle(name, referenceHandles(id, node.id))
+      node.handle = uniqueHandle(name, reserved)
       node.name = name
-      for (const generator of target.nodes) {
-        if (generator.type === 'generator')
-          generator.draft.prompt = replaceMentions(
-            generator.draft.prompt,
-            new Map([[oldHandle, node.handle]]),
-          )
-      }
+    } else if (node.type === 'take') {
+      const primaryTakeId = node.mentionHandles?.[0]?.takeId ?? node.takeId
+      node.mentionHandles = takePointers(node).map((take, index) => {
+        const handle = uniqueHandle(`${name}${take.takeId === primaryTakeId ? '' : `-take-${index + 1}`}`, reserved)
+        reserved.push(handle)
+        return { takeId: take.takeId, handle }
+      }).sort((a, b) => Number(b.takeId === primaryTakeId) - Number(a.takeId === primaryTakeId))
     }
     node.title = name
+    const after = new Map(canvasMentions(target.nodes).map(item => [mentionKey(item.nodeId, item.takeId), item.handle]))
+    const changes = new Map(before.flatMap(item => {
+      const renamed = after.get(mentionKey(item.nodeId, item.takeId))
+      return renamed && renamed !== item.handle ? [[normalizeHandle(item.handle), renamed] as const] : []
+    }))
+    for (const generator of target.nodes) if (generator.type === 'generator')
+      generator.draft.prompt = replaceMentions(generator.draft.prompt, changes)
   }
   function promptReferenceError(projectId: string, generatorId: string, prompt: string) {
-    const target = project(projectId)
+    const target = project(projectId), aliases = canvasMentions(target?.nodes ?? [])
     for (const handle of mentionedHandles(prompt)) {
-      const reference = target?.nodes.find(
-        (n) => n.type === 'reference' && referenceHandle(n) === handle,
-      )
+      const reference = aliases.find(item => normalizeHandle(item.handle) === normalizeHandle(handle))
       if (!reference) return `No reference named @${handle}`
-      if (
-        !target?.edges.some((e) => e.from === reference.id && e.to === generatorId)
-      )
+      if (!target?.edges.some(edge => edge.from === reference.nodeId && edge.to === generatorId
+        && (!reference.takeId || (edge.takeId ?? target.nodes.find((node): node is TakeNode => node.id === edge.from && node.type === 'take')?.takeId) === reference.takeId)))
         return `Connect @${handle} to use this reference`
     }
     return ''
   }
-  function mentionReference(
-    projectId: string,
-    generatorId: string,
-    referenceId: string,
-    prompt: string,
-  ) {
-    const target = project(projectId)
-    const generator = target?.nodes.find((n) => n.id === generatorId)
-    const reference = target?.nodes.find((n) => n.id === referenceId)
-    if (!target || generator?.type !== 'generator' || reference?.type !== 'reference')
-      return false
-    const connected = target.edges.some(
-      (e) => e.from === referenceId && e.to === generatorId,
-    )
-    if (!connected && !capabilitiesForModel(generationCapabilities.value, generator.draft).mixedFrames
-      && target.edges.some((e) => e.to === generatorId && e.slot)) return false
-    if (!connected && connectionError(projectId, referenceId, generatorId)) return false
+  function mentionReference(projectId: string, generatorId: string, referenceId: string, prompt: string, takeId?: string) {
+    const target = project(projectId), generator = target?.nodes.find(n => n.id === generatorId)
+    const reference = target?.nodes.find(n => n.id === referenceId)
+    if (!target || generator?.type !== 'generator' || !reference || !sourceMedia(projectId, referenceId, takeId)) return false
+    const selectedTake = reference.type === 'take' ? takeId ?? reference.takeId : undefined
+    const connected = target.edges.some(edge => edge.from === referenceId && edge.to === generatorId
+      && (!selectedTake || (edge.takeId ?? (reference.type === 'take' ? reference.takeId : undefined)) === selectedTake))
+    if (!connected && connectionError(projectId, referenceId, generatorId, undefined, selectedTake)) return false
     checkpoint(projectId)
-    if (!connected) connect(projectId, referenceId, generatorId, undefined, false)
+    if (selectedTake) pinTakeMention(projectId, referenceId, selectedTake)
+    if (!connected && !connect(projectId, referenceId, generatorId, undefined, false, selectedTake)) return false
     generator.draft.prompt = prompt
     return true
+  }
+  function canvasMentionOptions(projectId: string, generatorId: string) {
+    const target = project(projectId)
+    return canvasMentions(target?.nodes ?? []).flatMap(alias => {
+      const media = sourceMedia(projectId, alias.nodeId, alias.takeId, alias.handle)
+      if (!media) return []
+      const source = target?.nodes.find(node => node.id === alias.nodeId)
+      const connected = !!target?.edges.some(edge => edge.from === alias.nodeId && edge.to === generatorId
+        && (!alias.takeId || (edge.takeId ?? (source?.type === 'take' ? source.takeId : undefined)) === alias.takeId))
+      return [{ ...media, name: source?.type === 'take' && takePointers(source).length > 1 ? `${media.name} · ${takePointers(source).findIndex(take => take.takeId === alias.takeId) + 1}` : media.name, id: mentionKey(alias.nodeId, alias.takeId), nodeId: alias.nodeId, takeId: alias.takeId,
+        kind: 'canvas' as const, handle: alias.handle, connected,
+        disabled: connected ? '' : connectionError(projectId, alias.nodeId, generatorId, undefined, alias.takeId) ?? '' }]
+    }).sort((a, b) => Number(b.connected) - Number(a.connected))
   }
   function findAssetReference(projectId: string, generatorId: string, asset: Pick<MentionAsset, 'id' | 'kind' | 'characterVersionId'>, slot?: 'start' | 'end') {
     const target = project(projectId)
@@ -776,7 +784,7 @@ export const useStudioStore = defineStore('studio', () => {
     generator.draft.prompt = inserted.text
     return { ok: true as const, ...inserted, nodeId: node.id }
   }
-  function sourceMedia(projectId: string, nodeId: string, pinnedTakeId?: string) {
+  function sourceMedia(projectId: string, nodeId: string, pinnedTakeId?: string, knownHandle?: string) {
     const node = project(projectId)?.nodes.find((n) => n.id === nodeId)
     if (workspace.live && node?.type === 'reference' && !node.assetId) return null
     if (node?.type === 'reference')
@@ -797,6 +805,7 @@ export const useStudioStore = defineStore('studio', () => {
     return url
       ? {
           id: node.id,
+          handle: knownHandle ?? canvasMentions(project(projectId)?.nodes ?? []).find(item => item.nodeId === node.id && item.takeId === selected!.takeId)?.handle,
           url,
           mediaType: 'image' as const,
           posterUrl: null,
@@ -892,6 +901,7 @@ export const useStudioStore = defineStore('studio', () => {
     if (target.edges.some((e) => e.from === fromId && e.to === toId && e.slot === slot && (source?.type === 'take' ? e.takeId ?? source.takeId : undefined) === takeId))
       return false
     if (record) checkpoint(projectId)
+    if (takeId) pinTakeMention(projectId, fromId, takeId)
     target.edges = target.edges.filter(
       (e) =>
         !(
@@ -1058,6 +1068,8 @@ export const useStudioStore = defineStore('studio', () => {
       )
     )
       return []
+    if (copied.nodes.some(node => node.type === 'take' && node.mentionHandles !== undefined && (!Array.isArray(node.mentionHandles)
+      || node.mentionHandles.some(item => !item || typeof item.takeId !== 'string' || typeof item.handle !== 'string' || !/^[\p{L}\p{M}\p{N}_-]{1,48}$/u.test(item.handle))))) return []
     const originalIds = new Set(copied.nodes.map((n) => n.id))
     if (originalIds.size !== copied.nodes.length) return []
     copied.edges = copied.edges.filter(
@@ -1095,7 +1107,17 @@ export const useStudioStore = defineStore('studio', () => {
       return found && node.type === 'reference' ? [[referenceHandle(node), referenceHandle(found)]] : []
     }))
     const reserved = referenceHandles(id)
+    const copiedMentions = canvasMentions(copied.nodes)
     for (const node of nodes) {
+      if (node.type === 'take') {
+        const oldId = copied.nodes.find(item => ids.get(item.id) === node.id)!.id
+        node.mentionHandles = copiedMentions.filter(item => item.nodeId === oldId && item.takeId).map(item => {
+          const handle = uniqueHandle(item.handle, reserved)
+          reserved.push(handle); handles.set(normalizeHandle(item.handle), handle)
+          return { takeId: item.takeId!, handle }
+        })
+        continue
+      }
       if (node.type !== 'reference') continue
       const old = referenceHandle(node)
       node.handle = uniqueHandle(node.title ?? node.name, reserved)
@@ -1376,8 +1398,6 @@ export const useStudioStore = defineStore('studio', () => {
       .map(edge => connectionError(projectId, edge.from, generatorId, edge.slot, edge.takeId, edge.id)).find(Boolean)
     if (invalidInput) return { ok: false, error: invalidInput }
     const prompt = generator.draft.prompt.trim()
-    const mentionError = promptReferenceError(projectId, generatorId, prompt)
-    if (mentionError) return { ok: false, error: mentionError }
     if (!prompt && !target.edges.some((e) => e.to === generatorId))
       return { ok: false, error: 'Add a prompt or an image to get started.' }
     if (activeCount(projectId, generatorId))
@@ -1454,6 +1474,45 @@ export const useStudioStore = defineStore('studio', () => {
 
     simulate(generations.value[0]!)
     return { ok: true }
+  }
+
+  function prepareSilentTake(takeId: string): { ok: true; nodeId: string } | { ok: false; error: string } {
+    const found = findTake(takeId)
+    if (!found || found.take.status !== 'failed' || found.take.refusal !== 'sound' || found.generation.draft.mode !== 'video')
+      return { ok: false, error: 'Only a sound refusal can be prepared without sound.' }
+    const generation = found.generation, target = project(generation.projectId)
+    if (!capabilitiesForModel(generationCapabilities.value, generation.draft).sound)
+      return { ok: false, error: 'This model does not support generation without sound. Choose a supported video model.' }
+    const generator = target?.nodes.find((node): node is GeneratorNode => node.type === 'generator' && node.id === generation.generatorId)
+    if (!target || !generator) return { ok: false, error: 'Restore the original generator before preparing this take.' }
+    if (activeCount(target.id, generator.id) || generations.value.some(job => job.generatorId === generator.id && job.takes.some(take => take.status === 'unknown')) || generationSubmissions.value[generator.id]?.status === 'submitting'
+      || workspace.hasPendingMutation(`generation:${target.id}:${generator.id}`))
+      return { ok: false, error: 'Wait for the current generation before preparing another take.' }
+    const inputs = generation.referenceInputs
+    if (!inputs) return { ok: false, error: 'This older take has no saved reference snapshot. Set up a new generator instead.' }
+    // Never silently substitute today's references for those used by the refused run.
+    for (const input of inputs) {
+      const source = target.nodes.find(node => node.id === input.nodeId)
+      const assetId = source?.type === 'reference' ? source.assetId : source?.type === 'take' && input.takeId ? findTake(input.takeId)?.take.assetId : undefined
+      if (!source || assetId !== input.assetId || !sourceMedia(target.id, input.nodeId, input.takeId)
+        || (source.type === 'reference' && source.characterVersionId !== input.characterVersionId))
+        return { ok: false, error: 'An original reference is no longer available. Restore it before preparing this take.' }
+    }
+    const aliases = canvasMentions(target.nodes), renamed = new Map<string, string>()
+    for (const input of inputs) {
+      const alias = aliases.find(item => item.nodeId === input.nodeId && item.takeId === input.takeId)
+      if (input.handle && alias) renamed.set(normalizeHandle(input.handle), alias.handle)
+    }
+    checkpoint(target.id)
+    generator.draft = { ...generation.draft, prompt: replaceMentions(generation.draft.prompt, renamed), sound: false, count: 1 }
+    target.edges = target.edges.filter(edge => edge.to !== generator.id)
+    target.edges.push(...inputs.map(input => ({ id: makeId('edge'), from: input.nodeId, to: generator.id,
+      ...(input.slot ? { slot: input.slot } : {}), ...(input.scene ? { scene: true } : {}), ...(input.takeId ? { takeId: input.takeId } : {}) })))
+    delete videoQuoteStates.value[generator.id]
+    delete generationSubmissions.value[generator.id]
+    // The price is re-derived from this draft; video-reference prices refresh via
+    // the normal quote watcher. Generate remains a separate explicit user action.
+    return { ok: true, nodeId: generator.id }
   }
 
   function retryTake(takeId: string): boolean {
@@ -1655,6 +1714,7 @@ export const useStudioStore = defineStore('studio', () => {
     groupNodes,
     renameNode,
     mentionReference,
+    canvasMentionOptions,
     assetMentionOption,
     mentionAsset,
     promptReferenceError,
@@ -1686,6 +1746,7 @@ export const useStudioStore = defineStore('studio', () => {
     tokens,
     generateFromNode,
     retryTake,
+    prepareSilentTake,
     toggleFavorite,
     addLibraryItem,
     removeLibraryItem,

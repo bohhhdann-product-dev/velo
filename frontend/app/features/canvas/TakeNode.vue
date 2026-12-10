@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner'
 import { useLocale } from '~/shared/i18n/useLocale'
 const { t, locale } = useLocale()
 
@@ -68,6 +69,12 @@ function pause() {
   }
 }
 const previewUrl = computed(() => (isVideo.value ? take.value?.posterUrl : take.value?.url))
+function prepareSilent() {
+  if (!take.value) return
+  const result = studio.prepareSilentTake(take.value.id)
+  if (result.ok) toast.success(locale.value === 'uk' ? 'Чернетку без звуку відновлено. Перевірте ціну й натисніть «Створити» в генераторі.' : 'Silent draft restored. Review its price and select Generate in the generator.')
+  else toast.error(t(result.error))
+}
 const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeURIComponent(take.value.assetId)}/file?variant=source` : take.value?.url)
 </script>
 
@@ -103,7 +110,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             :class="take.status === 'running' ? 'animate-spin' : 'opacity-40'"
           />
           <span class="text-[11px] font-medium text-ink-2">
-            {{ take.status === 'queued' ? t('Queued') : t('Generating…') }}
+            {{ isVideo ? (take.status === 'queued' ? (locale === 'uk' ? 'Відео в черзі' : 'Video queued') : (locale === 'uk' ? 'Створюємо відео…' : 'Generating video…')) : (take.status === 'queued' ? t('Queued') : t('Generating…')) }}
           </span>
         </div>
 
@@ -113,14 +120,16 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
           class="take-failure absolute inset-0 flex flex-col items-center gap-2.5 p-3 text-center"
           tabindex="0" @pointerdown.stop @keydown.stop @wheel.stop
         >
-          <strong v-if="take.refusal" class="text-xs">{{ take.refusal === 'reference' ? (locale === 'uk' ? 'Референс відхилено' : 'Reference refused') : (locale === 'uk' ? 'Заблоковано модерацією' : 'Blocked by moderation') }}</strong>
-          <p v-if="take.refusal" class="text-[11px] leading-snug text-ink-2">{{ locale === 'uk' ? 'Модель відхилила цей запит. Змініть промпт або референси перед новою спробою.' : 'The model refused this take. Change the prompt or references before trying again.' }}</p>
+          <strong v-if="take.refusal" class="text-xs">{{ take.refusal === 'sound' ? (locale === 'uk' ? 'Звук відхилено' : 'Sound refused') : take.refusal === 'reference' ? (locale === 'uk' ? 'Референс відхилено' : 'Reference refused') : (locale === 'uk' ? 'Заблоковано модерацією' : 'Blocked by moderation') }}</strong>
+          <p v-if="take.refusal === 'sound'" class="text-[11px] leading-snug text-ink-2">{{ locale === 'uk' ? 'Модель відхилила звукову доріжку. Можна підготувати цей запит без звуку, а потім переглянути ціну.' : 'The model refused the audio track. Prepare this take without sound, then review its price.' }}</p>
+          <p v-else-if="take.refusal" class="text-[11px] leading-snug text-ink-2">{{ locale === 'uk' ? 'Модель відхилила цей запит. Змініть промпт або референси перед новою спробою.' : 'The model refused this take. Change the prompt or references before trying again.' }}</p>
           <span v-else class="text-[11px] leading-snug text-ink-2">{{
             t(take.errorMessage ?? (take.status === 'unknown' ? t('Provider outcome unconfirmed. No automatic resubmission.') : t('Generation failed.')))
           }}</span>
-          <button v-if="studio.live && take.refusal" type="button" class="text-xs underline" @click.stop="reportOpen = true">{{ locale === 'uk' ? 'Повідомити про референс' : 'Report reference' }}</button>
+          <button v-if="studio.live && take.refusal && take.refusal !== 'sound'" type="button" class="text-xs underline" @click.stop="reportOpen = true">{{ locale === 'uk' ? 'Повідомити про референс' : 'Report reference' }}</button>
+          <button v-if="take.status === 'failed' && take.refusal === 'sound'" type="button" class="text-xs underline" @click.stop="prepareSilent">{{ locale === 'uk' ? 'Підготувати без звуку' : 'Prepare without sound' }}</button>
           <button
-            v-if="!studio.live && take.status === 'failed'"
+            v-if="!studio.live && take.status === 'failed' && take.refusal !== 'sound'"
             type="button"
             class="inline-flex h-7 items-center gap-1 rounded-full border border-line bg-surface px-3 text-[12px] font-medium transition-colors hover:border-line-strong"
             @pointerdown.stop
@@ -146,6 +155,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             class="size-full object-cover"
             @error="mediaError = true"
           />
+          <span v-if="isVideo && take.url" class="video-badge"><Clapperboard :size="11" />{{ t('Video') }} · {{ generation.draft.durationS }}s</span>
           <span
             v-if="mediaError"
             class="absolute inset-0 flex items-center justify-center bg-surface-2 text-xs text-ink-2"
@@ -248,6 +258,8 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
 </template>
 
 <style scoped>
+.video-badge { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; border-radius: 5px; padding: 3px 6px; background: #0009; color: white; font-size: 10px; pointer-events: none; }
+.group\/take:has(.take-switcher) .video-badge { bottom: 38px; }
 .take-switcher { position: absolute; z-index: 2; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; border-radius: 18px; padding: 3px; color: white; background: rgb(0 0 0 / 65%); font-size: 11px; font-variant-numeric: tabular-nums; }
 .take-switcher button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
 .take-switcher button:hover, .take-switcher button:focus-visible { background: rgb(255 255 255 / 20%); }

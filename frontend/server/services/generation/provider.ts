@@ -1,4 +1,4 @@
-import type { Draft } from '../../../app/entities/studio/types'
+import type { Draft, GenerationInput } from '../../../app/entities/studio/types'
 
 export type ProviderId = 'modelark' | 'voplica'
 export interface GenerationReference {
@@ -11,6 +11,7 @@ export interface GenerationReference {
   identitySheet?: boolean
 }
 export interface GenerationManifest {
+  canvasInputs?: GenerationInput[]
   draft: Draft
   prompt: string
   provider?: ProviderId // Pre-Voplica manifests belong to ModelArk.
