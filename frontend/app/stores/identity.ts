@@ -55,6 +55,9 @@ export const useIdentityStore = defineStore('identity', () => {
           workspace.assertSession(session)
         }
         if (current !== epoch) return false
+        // A current-account read confirms the uncertain Start reached a session.
+        // Do not replay that old receipt when retrying a later rejected attempt.
+        if (workspace.live && operation === 'load' && value.sessionId) workspace.forgetMutation('identity:start')
         verification.value = value
         return true
       } catch (cause) {

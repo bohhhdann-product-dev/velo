@@ -82,15 +82,54 @@ try {
   response = async () => ({ verification: approved() })
   await identity.completeMock(); assert.deepEqual(calls.at(-1), lost)
   assert.equal(identity.canCreateReal, true)
+
+  // Reconcile an uncertain Start through GET, then retry a rejected attempt once.
+  identity.reset(); mutations.clear()
+  let recoveredState = initial(), attempts = 0, lostStartMutation
+  response = async (path, options) => {
+    if (path === '/api/identity/verification') return { verification: recoveredState }
+    if (path.endsWith('/sessions')) {
+      const mutationId = options.body.clientMutationId
+      // Server replay returns the account's latest state for the original mutation.
+      if (mutationId === lostStartMutation) return { verification: recoveredState }
+      attempts++
+      recoveredState = { ...waiting(), sessionId: `recovered-session-${attempts}` }
+      if (attempts === 1) { lostStartMutation = mutationId; throw new Error('Start response lost') }
+      return { verification: recoveredState }
+    }
+    if (path.endsWith('/mock-complete')) {
+      recoveredState = { ...recoveredState, status: 'rejected', canStart: true }
+      return { verification: recoveredState }
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  }
+  await identity.load()
+  assert.equal(await identity.start(), false)
+  assert.equal(identity.error, 'Start response lost')
+  await identity.load(); assert.equal(identity.verification.status, 'pending')
+  await identity.completeMock(); assert.equal(identity.verification.status, 'rejected')
+  await identity.start()
+  assert.equal(identity.verification.status, 'pending', 'The first retry after a recovered rejected attempt starts a new session')
+  assert.equal(identity.verification.sessionId, 'recovered-session-2')
+  assert.equal(attempts, 2)
+  assert.notEqual(calls.at(-1).options.body.clientMutationId, lostStartMutation)
+
   const stale = deferred(); response = () => stale.promise
   const oldLoad = identity.load()
   workspace.sessionVersion++; workspace.userId = 'owner-b'
   assert.equal(identity.canCreateReal, false)
   response = async () => ({ verification: initial() })
-  await identity.load(); stale.resolve({ verification: approved() }); await oldLoad
+  await identity.load()
+  response = async () => { throw new Error('New account Start response lost') }
+  await identity.start()
+  const newAccountStart = calls.at(-1)
+  stale.resolve({ verification: approved() }); await oldLoad
   assert.equal(identity.canCreateReal, false, 'A late response cannot verify another account')
   const beforeInvalidComplete = calls.length
   await identity.completeMock(); assert.equal(calls.length, beforeInvalidComplete)
+  response = async () => ({ verification: waiting() })
+  await identity.start()
+  assert.deepEqual(calls.at(-1), newAccountStart, 'A stale GET cannot discard another account’s pending Start retry')
   characters.hydrateLive([])
   response = async () => { throw new Error('Create response lost') }
   await assert.rejects(characters.createAsync('character:create', { kind: 'real' }))
@@ -105,7 +144,7 @@ try {
   await characters.createAsync('character:create', { kind: 'real' }); assert.deepEqual(calls.at(-1), lostCreate)
   assert.equal(characters.items.length, 1); assert.equal(characters.pendingCreateKind(), undefined)
   await assert.rejects(characters.createAsync('character:create', { kind: 'ai' }), /Confirm/)
-  console.log('PASS: account approval reuse, exact completion retry, duplicate-start guard, stale-session isolation and cross-kind creation retry guard')
+  console.log('PASS: account approval reuse, recovered Start rejection retry, exact completion retry, duplicate-start guard, stale-session isolation and cross-kind creation retry guard')
 
   globalThis.__identityRoute = reactive({ query: { project: 'return-project', node: 'return-node', end: '3' } })
   const navigations = []
