@@ -1,6 +1,8 @@
 export type CharacterStep = 'identity' | 'face' | 'body' | 'sheet'
 export type PhotoStage = 'face' | 'body'
 export type PhotoAngle = 'front' | 'left' | 'right' | 'extra'
+export type CharacterKind = 'ai' | 'real'
+export type CharacterProvenance = 'declared_ai' | 'real_person'
 export interface CharacterPhoto {
   assetId?: string
   id: string
@@ -13,6 +15,9 @@ export interface CharacterPhotos {
   approved: boolean
 }
 export interface Character {
+  /** Missing on pre-KYC documents; treated as real, never inferred from an image. */
+  kind?: CharacterKind
+  provenance?: CharacterProvenance
   published?: PublishedCharacter | null
   publishedVersionId?: string | null
   sheetModel?: string | null
@@ -70,7 +75,7 @@ export interface CharacterOutput {
   createdAt: number
 }
 
-export type PublishedCharacter = Pick<Character, 'name' | 'handle' | 'face' | 'body' | 'sheetAssetId' | 'characterVersionId' | 'sheetUrl' | 'savedAt' | 'revision' | 'sheetModel' | 'sheetSourceTakeId'>
+export type PublishedCharacter = Pick<Character, 'kind' | 'provenance' | 'name' | 'handle' | 'face' | 'body' | 'sheetAssetId' | 'characterVersionId' | 'sheetUrl' | 'savedAt' | 'revision' | 'sheetModel' | 'sheetSourceTakeId'>
 
 export function publishedCharacter(character: Character): Character | null {
   if (character.savedAt && character.sheetUrl) return character
