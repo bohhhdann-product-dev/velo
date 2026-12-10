@@ -155,7 +155,7 @@ const downloadUrl = computed(() => take.value?.assetId ? `/api/assets/${encodeUR
             class="size-full object-cover"
             @error="mediaError = true"
           />
-          <span v-if="isVideo && take.url" class="video-badge"><Clapperboard :size="11" />{{ t('Video') }} · {{ generation.draft.durationS }}s</span>
+          <span v-if="isVideo && take.url" class="video-badge"><Clapperboard :size="11" />{{ t('Video') }} · {{ generation.draft.durationS }}{{ t('s') }}</span>
           <span
             v-if="mediaError"
             class="absolute inset-0 flex items-center justify-center bg-surface-2 text-xs text-ink-2"
