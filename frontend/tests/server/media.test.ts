@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import sharp from 'sharp'
-import { normalizeImage, MAX_UPLOAD_BYTES } from '../../server/services/media'
+import { normalizeImage, MAX_UPLOAD_BYTES, MAX_UPLOAD_IMAGE_SIDE } from '../../server/services/media'
 import { localStorage } from '../../server/services/storage'
 import { editCharacterDocument } from '../../server/services/characters'
 
@@ -53,6 +53,20 @@ test('local storage is private, immutable, and rejects public paths or path trav
     await storage.remove(key)
     await assert.rejects(storage.get(key), { code: 'ENOENT' })
   } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('phone photos are stored upright within the character input limit without enlarging small uploads', async () => {
+  const bytes = await sharp({ create: { width: 4536, height: 8064, channels: 3, background: '#557766' } })
+    .jpeg().withMetadata({ orientation: 6 }).toBuffer()
+  const image = await normalizeImage(bytes, 'image/jpeg')
+  assert.equal(image.width, MAX_UPLOAD_IMAGE_SIDE)
+  assert.equal(image.height, 2304)
+  assert.deepEqual(await sharp(image.source).metadata().then(({ width, height, orientation, exif }) => ({ width, height, orientation, exif })),
+    { width: 4096, height: 2304, orientation: undefined, exif: undefined })
+  assert.equal((await sharp(image.preview).metadata()).width, 1024)
+  const small = await normalizeImage(await sharp({ create: { width: 64, height: 32, channels: 3, background: '#112233' } }).png().toBuffer())
+  assert.equal(small.width, 64)
+  assert.equal(small.height, 32)
 })
 
 test('untrusted approval/sheet fields are ignored and input changes invalidate dependent approvals', () => {

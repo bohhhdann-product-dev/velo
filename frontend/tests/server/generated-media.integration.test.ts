@@ -12,7 +12,7 @@ import fileHandler from '../../server/api/assets/[id]/file.get'
 import { migrate } from '../../scripts/migrate.mjs'
 import { getDb, closeDb } from '../../server/utils/db'
 import { prepareGeneratedMedia, persistGeneratedMedia, generatedMediaReservation } from '../../server/services/generated-media'
-import { assetDto, ownedAsset, assetIsUsed, deleteAsset, lockOwner, uploadImage, normalizeImage, retireUnusedVersions, cleanupMedia } from '../../server/services/media'
+import { assetDto, ownedAsset, assetIsUsed, deleteAsset, lockOwner, uploadImage, normalizeImage, retireUnusedVersions, cleanupMedia, rollbackFiles } from '../../server/services/media'
 import { createCharacter, updateCharacter, approveCharacter, buildCharacterSheet, publishCharacter, deleteCharacter } from '../../server/services/characters'
 import { getStorage } from '../../server/services/storage'
 import { createModelArkMediaFixture } from '../fixtures/modelark-media'
@@ -61,6 +61,8 @@ test('generated originals persist privately with correct MIME, ranges, job depen
     const videoAsset = await persist('Generated video', video)
     const bareVideo = await persist('Video without poster', noPoster)
     assert.deepEqual(await getStorage().get(imageAsset.source_key), jpeg)
+    assert.deepEqual(await getStorage().get(imageAsset.view_key!), image.view)
+    assert.equal(Number(imageAsset.size_bytes), image.source.length + image.preview!.bytes.length + image.view!.length)
     assert.deepEqual(await getStorage().get(videoAsset.source_key), mp4)
     assert.deepEqual(await getStorage().get(videoAsset.preview_key!), png)
     assert.equal(assetDto(bareVideo).posterUrl, null)
@@ -71,7 +73,7 @@ test('generated originals persist privately with correct MIME, ranges, job depen
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
     process.env.VELA_ALLOWED_ORIGINS = base
     const headers = { authorization: `Bearer ${process.env.VELA_LOCAL_AUTH_TOKEN}`, connection: 'close' }
-    const get = (assetId: string, variant: 'source' | 'preview', range?: string) => fetch(`${base}/api/assets/${assetId}/file?variant=${variant}`,
+    const get = (assetId: string, variant: 'source' | 'preview' | 'view', range?: string) => fetch(`${base}/api/assets/${assetId}/file?variant=${variant}`,
       { headers: { ...headers, ...(range ? { range } : {}) } })
     await t.test('HTTP delivery preserves originals and serves exact authenticated byte ranges', async () => {
       const original = await get(imageAsset.id, 'source')
@@ -103,10 +105,62 @@ test('generated originals persist privately with correct MIME, ranges, job depen
         await response.arrayBuffer()
       }
       assert.equal((await get(bareVideo.id, 'preview')).status, 404)
+      assert.equal((await get(videoAsset.id, 'view')).status, 404)
       assert.equal((await fetch(`${base}${assetDto(videoAsset).url}`, { headers: { connection: 'close' } })).status, 401)
       process.env.VELA_LOCAL_USER_ID = 'bob'
       assert.equal((await get(videoAsset.id, 'source', 'bytes=0-7')).status, 404)
       process.env.VELA_LOCAL_USER_ID = 'alice'
+    })
+
+    await t.test('display copies revalidate identity, block and deletion before a cached response', async () => {
+      const display = await get(imageAsset.id, 'view')
+      assert.equal(display.status, 200)
+      assert.equal(display.headers.get('content-type'), 'image/jpeg')
+      assert.equal(display.headers.get('cache-control'), 'private, no-cache')
+      assert.equal(display.headers.get('vary'), 'Cookie, Authorization')
+      const etag = display.headers.get('etag')!
+      assert.deepEqual(Buffer.from(await display.arrayBuffer()), image.view)
+      const cached = () => fetch(`${base}${assetDto(imageAsset).viewUrl}`, { headers: { ...headers, 'if-none-match': etag } })
+      assert.equal((await cached()).status, 304)
+      assert.equal((await fetch(`${base}${assetDto(imageAsset).viewUrl}`, { headers: { 'if-none-match': etag } })).status, 401)
+      process.env.VELA_LOCAL_USER_ID = 'bob'
+      assert.equal((await cached()).status, 404)
+      process.env.VELA_LOCAL_USER_ID = 'alice'
+      await db`UPDATE app_users SET blocked_at = now() WHERE id = 'alice'`
+      assert.equal((await cached()).status, 403)
+      await db`UPDATE app_users SET blocked_at = NULL WHERE id = 'alice'`
+      await db`UPDATE assets SET deleted_at = now() WHERE id = ${imageAsset.id}`
+      assert.equal((await cached()).status, 404)
+      await db`UPDATE assets SET deleted_at = NULL WHERE id = ${imageAsset.id}`
+    })
+
+    await t.test('display files survive committed rollback reconciliation and leave with a deleted image', async () => {
+      const disposable = await persist('Disposable image', image)
+      await rollbackFiles('alice', [disposable.view_key!])
+      assert.deepEqual(await getStorage().get(disposable.view_key!), image.view)
+      await deleteAsset('alice', disposable.id)
+      await db`UPDATE assets SET deleted_at = now() - interval '8 days' WHERE id = ${disposable.id}`
+      await cleanupMedia({ dryRun: false })
+      for (const key of [disposable.source_key, disposable.preview_key, disposable.view_key])
+        await assert.rejects(getStorage().get(key!), { code: 'ENOENT' })
+      const rolledBack: string[] = []
+      await assert.rejects(db.begin(async tx => {
+        await lockOwner(tx, 'alice')
+        await persistGeneratedMedia(tx, 'alice', 'Rolled back', image, rolledBack)
+        throw new Error('rollback fixture')
+      }), /rollback fixture/)
+      assert.equal(rolledBack.length, 3)
+      await rollbackFiles('alice', rolledBack)
+      for (const key of rolledBack) await assert.rejects(getStorage().get(key), { code: 'ENOENT' })
+    })
+
+    await t.test('the full-size display copy counts toward storage admission', async () => {
+      const [usage] = await db`SELECT coalesce(sum(size_bytes), 0)::text AS bytes FROM assets WHERE owner_id = 'alice' AND purged_at IS NULL`
+      process.env.VELA_MAX_STORAGE_BYTES = String(Number(usage!.bytes) + image.source.length + image.preview!.bytes.length)
+      const before = written.length
+      await assert.rejects(persist('Display over quota', image), { data: { code: 'quota_exceeded' } })
+      assert.equal(written.length, before)
+      delete process.env.VELA_MAX_STORAGE_BYTES
     })
 
     await t.test('live generation outputs and copied take nodes both prevent premature media deletion', async () => {

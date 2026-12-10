@@ -29,11 +29,15 @@ export interface Take {
   assetId?: string | null
   /** image URL (image mode) or video URL (video mode), set when done */
   url: string | null
+  /** Small image copy for cards, pickers and the viewer's initial paint. */
+  previewUrl?: string | null
+  /** Lighter full-pixel image for viewing; url remains the original download. */
+  viewUrl?: string | null
   /** poster frame for video takes */
   posterUrl: string | null
   favorite: boolean
   errorMessage?: string
-  refusal?: 'reference' | 'moderation' | null
+  refusal?: 'reference' | 'moderation' | 'sound' | null
 }
 
 export interface Generation {

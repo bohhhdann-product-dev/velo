@@ -10,6 +10,7 @@ import { useCharactersStore } from '~/stores/characters'
 import { IMAGE_MODELS } from '~/entities/studio/catalog'
 import VModal from '~/shared/ui/VModal.vue'
 import VButton from '~/shared/ui/VButton.vue'
+import VProgressiveImage from '~/shared/ui/VProgressiveImage.vue'
 
 const props = defineProps<{ character: Character }>()
 const workspace = useWorkspaceStore()
@@ -64,7 +65,9 @@ const outputs = computed<CharacterOutput[]>(() => {
       return project ? generation.takes.filter(take => take.status === 'done').map(take => ({
         id: take.id, generationId: generation.id, projectId: project.id, projectTitle: project.title,
         mode: generation.draft.mode, aspect: generation.draft.aspect, createdAt: generation.createdAt,
-        previewUrl: generation.draft.mode === 'video' ? take.posterUrl : take.url,
+        previewUrl: generation.draft.mode === 'video' ? take.posterUrl : take.previewUrl ?? take.url,
+        sourceUrl: generation.draft.mode === 'image' ? take.url : null,
+        viewUrl: generation.draft.mode === 'image' ? take.viewUrl : null,
       })) : []
     }).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60)
 })
@@ -93,7 +96,9 @@ const outputs = computed<CharacterOutput[]>(() => {
     </div>
     <VModal v-model:open="reviewOpen" :title="t('Update this character’s reference sheet?')" wide>
       <template v-if="selected">
-        <img v-if="selected.previewUrl" :src="selected.previewUrl" :alt="t('New character reference sheet')" class="sheet-review" />
+        <VProgressiveImage v-if="selected.previewUrl" :src="selected.viewUrl ?? selected.sourceUrl ?? selected.previewUrl"
+          :preview-src="selected.previewUrl" :fallback-src="selected.sourceUrl"
+          :alt="t('New character reference sheet')" class="sheet-review" />
         <p class="review-copy">{{ t('This image becomes the saved character for new prompts. Existing canvas references keep their original version.') }}</p>
         <p v-if="applyError" role="alert" class="character-error">{{ t(applyError) }}</p>
         <div class="review-actions"><VButton :disabled="applying" @click="selected = null">{{ t('Cancel') }}</VButton><VButton variant="primary" :disabled="applying" @click="applySheet">{{ applying ? t('Saving…') : t('Apply reference sheet') }}</VButton></div>
@@ -105,7 +110,7 @@ const outputs = computed<CharacterOutput[]>(() => {
 <style scoped>
 .output-model { display: block; font-size: 10px; color: var(--ink-3); margin-top: 5px; }
 .apply-sheet { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; width: 100%; padding: 6px; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--sage-ink); }
-.sheet-review { display: block; width: 100%; max-height: 55vh; object-fit: contain; border-radius: 12px; background: var(--surface-2); }
+.sheet-review { width: 100%; max-height: 55vh; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
 .review-copy { font-size: 13px; line-height: 1.7; color: var(--ink-2); margin: 16px 0; }
 .review-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .character-outputs { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--line); }

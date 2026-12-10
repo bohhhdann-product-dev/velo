@@ -12,7 +12,7 @@ defineEmits<{ open: []; favorite: []; retry: [] }>()
 
 const ratio = computed(() => aspectRatioCss(props.generation.draft.aspect))
 const isVideo = computed(() => props.generation.draft.mode === 'video')
-const previewUrl = computed(() => (isVideo.value ? props.take.posterUrl : props.take.url))
+const previewUrl = computed(() => (isVideo.value ? props.take.posterUrl : props.take.previewUrl ?? props.take.url))
 </script>
 
 <template>

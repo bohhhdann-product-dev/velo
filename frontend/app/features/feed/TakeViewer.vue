@@ -5,6 +5,7 @@ const { t, locale } = useLocale()
 import { Download, Heart } from 'lucide-vue-next'
 import VButton from '~/shared/ui/VButton.vue'
 import VModal from '~/shared/ui/VModal.vue'
+import VProgressiveImage from '~/shared/ui/VProgressiveImage.vue'
 import type { Generation, Take } from '~/entities/studio/types'
 import { useStudioStore } from '~/stores/studio'
 
@@ -38,9 +39,11 @@ const isVideo = computed(() => props.generation?.draft.mode === 'video')
           autoplay
           class="max-h-[70vh] w-full object-contain"
         />
-        <img
+        <VProgressiveImage
           v-else-if="take.url"
-          :src="take.url"
+          :src="take.viewUrl ?? take.url"
+          :preview-src="take.previewUrl"
+          :fallback-src="take.url"
           :alt="generation.draft.prompt || t('Generated image preview')"
           class="max-h-[70vh] w-full object-contain"
         />

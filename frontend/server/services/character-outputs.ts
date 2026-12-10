@@ -8,7 +8,7 @@ export async function listCharacterOutputs(ownerId: string, characterId: string)
   const [character] = await db`SELECT id, document FROM characters WHERE id = ${characterId} AND owner_id = ${ownerId} AND deleted_at IS NULL`
   if (!character) fail(404, 'not_found', 'Character not found')
   const rows = await db`SELECT t.id, g.id AS generation_id, g.project_id, p.title AS project_title,
-      g.draft, g.manifest, g.created_at, a.id AS asset_id, a.preview_key
+      g.draft, g.manifest, g.created_at, a.id AS asset_id, a.preview_key, a.view_key
     FROM generation_takes t JOIN generations g ON g.id = t.generation_id
       JOIN projects p ON p.id = g.project_id AND p.owner_id = g.owner_id
       JOIN assets a ON a.id = t.output_asset_id AND a.owner_id = g.owner_id
@@ -27,6 +27,8 @@ export async function listCharacterOutputs(ownerId: string, characterId: string)
       && row.manifest.references.some((reference: { characterVersionId?: string }) => reference.characterVersionId === character.document.characterVersionId)
       && character.document.sheetAssetId !== row.asset_id,
     previewUrl: row.preview_key ? assetUrl(row.asset_id) : row.draft.mode === 'image' ? assetUrl(row.asset_id, 'source') : null,
+    sourceUrl: row.draft.mode === 'image' ? assetUrl(row.asset_id, 'source') : null,
+    viewUrl: row.draft.mode === 'image' && row.view_key ? assetUrl(row.asset_id, 'view') : null,
     createdAt: new Date(row.created_at).getTime(),
   }))
 }

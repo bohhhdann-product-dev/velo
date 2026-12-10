@@ -11,7 +11,7 @@
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
-    "test:studio": "node scripts/test-studio.mjs && node scripts/test-canvas-viewport.mjs && node scripts/test-canvas-controls.mjs && node scripts/test-studio-crop.mjs && node scripts/test-character-placement.mjs && node scripts/test-character-voice.mjs && node scripts/test-character-title.mjs && node scripts/test-take-audio.mjs",
+    "test:studio": "node scripts/test-studio.mjs && node scripts/test-canvas-viewport.mjs && node scripts/test-canvas-controls.mjs && node scripts/test-studio-crop.mjs && node scripts/test-character-placement.mjs && node scripts/test-character-voice.mjs && node scripts/test-character-title.mjs && node scripts/test-take-audio.mjs && node scripts/test-progressive-image.mjs",
     "test:auth-locale": "node --import tsx scripts/test-auth-locale.mjs",
     "test:onboarding": "node --import tsx scripts/test-onboarding-ui.mjs",
     "test:server": "tsx --test tests/server/*.test.ts",

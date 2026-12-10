@@ -33,7 +33,7 @@ const ACTIVE = ['queued', 'preparing', 'submitting', 'running', 'ingesting', 'un
 export async function generationDto(db: Db, ownerId: string, id: string) {
   const [generation] = await db`SELECT * FROM generations WHERE id::text = ${id} AND owner_id = ${ownerId}`
   if (!generation) fail(404, 'not_found', 'Generation not found')
-  const takes = await db`SELECT t.*, a.preview_key FROM generation_takes t LEFT JOIN assets a ON a.id = t.output_asset_id
+  const takes = await db`SELECT t.*, a.preview_key, a.view_key FROM generation_takes t LEFT JOIN assets a ON a.id = t.output_asset_id
     WHERE t.generation_id = ${generation.id} ORDER BY t.created_at, t.id`
   return { id: generation.id as string, projectId: generation.project_id as string, generatorId: generation.generator_id as string,
     createdAt: new Date(generation.created_at).getTime(), draft: generation.draft as Draft, priceCredits: null,
@@ -42,6 +42,8 @@ export async function generationDto(db: Db, ownerId: string, id: string) {
       status: ['preparing', 'submitting', 'ingesting'].includes(take.status) ? 'running' : take.status,
       assetId: take.output_asset_id as string | null,
       url: take.output_asset_id ? assetUrl(take.output_asset_id, 'source') : null,
+      previewUrl: take.output_asset_id && generation.draft.mode === 'image' && take.preview_key ? assetUrl(take.output_asset_id) : null,
+      viewUrl: take.output_asset_id && generation.draft.mode === 'image' && take.view_key ? assetUrl(take.output_asset_id, 'view') : null,
       posterUrl: take.output_asset_id && generation.draft.mode === 'video' && take.preview_key ? assetUrl(take.output_asset_id) : null,
       refusal: takeRefusal(take.status, take.error_code), priceTokens: Number(take.price_tokens), favorite: Boolean(take.favorite), ...(take.error_message ? { errorMessage: take.error_message as string } : {}) })) }
 }

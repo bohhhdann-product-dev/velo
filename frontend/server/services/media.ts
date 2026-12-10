@@ -8,25 +8,27 @@ import { compactMutationReplies, replayReceipt } from './mutation-receipts'
 
 export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 export const MAX_IMAGE_PIXELS = 40_000_000
+export const MAX_UPLOAD_IMAGE_SIDE = 4096
 export const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export type Db = postgres.Sql | postgres.TransactionSql
 export interface AssetRow extends Record<string, unknown> {
   id: string; owner_id: string; name: string; kind: 'upload' | 'sheet' | 'generated_image' | 'generated_video' | 'character_voice'; mime_type: string
   duration_ms?: number | null; width: number | null; height: number | null; size_bytes: string | number; source_key: string; preview_key: string | null
-  preview_mime_type: string | null
+  preview_mime_type: string | null; view_key?: string | null
   favorite: boolean; created_at: Date; deleted_at: Date | null; purged_at: Date | null
 }
 export interface NormalizedImage { source: Buffer; preview: Buffer; width: number; height: number }
 export function fail(statusCode: number, code: string, message: string): never {
   throw createError({ statusCode, statusMessage: message, data: { code } })
 }
-export function assetUrl(id: string, variant: 'source' | 'preview' = 'preview') {
+export function assetUrl(id: string, variant: 'source' | 'preview' | 'view' = 'preview') {
   return `/api/assets/${id}/file?variant=${variant}`
 }
 export function assetDto(asset: AssetRow) {
   const video = asset.mime_type === 'video/mp4'
   return { id: asset.id, name: asset.name, url: assetUrl(asset.id, video ? 'source' : 'preview'),
-    sourceUrl: assetUrl(asset.id, 'source'), posterUrl: video && asset.preview_key ? assetUrl(asset.id) : null,
+    sourceUrl: assetUrl(asset.id, 'source'), viewUrl: asset.view_key ? assetUrl(asset.id, 'view') : null,
+    posterUrl: video && asset.preview_key ? assetUrl(asset.id) : null,
     mediaType: video ? 'video' as const : 'image' as const, ...(asset.duration_ms ? { durationS: asset.duration_ms / 1000 } : {}), createdAt: new Date(asset.created_at).getTime(),
     width: asset.width, height: asset.height, sizeBytes: Number(asset.size_bytes), mimeType: asset.mime_type,
     favorite: asset.favorite }
@@ -59,7 +61,9 @@ export async function normalizeImage(input: Buffer, declaredMime?: string): Prom
     if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_IMAGE_PIXELS)
       fail(413, 'invalid_image', 'Images must be at most 40 megapixels')
     // rotate() applies orientation; Sharp drops EXIF/GPS and other input metadata by default.
-    const result = await sharp(input, options).rotate().webp({ quality: 90 }).toBuffer({ resolveWithObject: true })
+    const result = await sharp(input, options).rotate()
+      .resize(MAX_UPLOAD_IMAGE_SIDE, MAX_UPLOAD_IMAGE_SIDE, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 90 }).toBuffer({ resolveWithObject: true })
     const preview = await sharp(result.data, options).resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82 }).toBuffer()
     return { source: result.data, preview, width: result.info.width, height: result.info.height }
@@ -162,7 +166,7 @@ export async function rollbackFiles(ownerId: string, keys: string[]) {
   await getDb().begin(async (tx) => {
     await lockOwner(tx, ownerId)
     for (const key of keys) {
-      const [known] = await tx`SELECT id FROM assets WHERE source_key = ${key} OR preview_key = ${key}`
+      const [known] = await tx`SELECT id FROM assets WHERE source_key = ${key} OR preview_key = ${key} OR view_key = ${key}`
       if (!known) await getStorage().remove(key)
     }
   }).catch(() => {})
@@ -329,6 +333,7 @@ export async function cleanupMedia({ dryRun = true, limit = 100 }: { dryRun?: bo
       if (!dryRun) {
         await getStorage().remove(asset.source_key)
         if (asset.preview_key) await getStorage().remove(asset.preview_key)
+        if (asset.view_key) await getStorage().remove(asset.view_key)
         await tx`UPDATE assets SET purged_at = now() WHERE id = ${asset.id} AND deleted_at IS NOT NULL`
       }
     })
@@ -336,7 +341,7 @@ export async function cleanupMedia({ dryRun = true, limit = 100 }: { dryRun?: bo
   for await (const object of getStorage().list()) {
     if (result.orphanKeys.length >= limit) break
     if (Date.now() - object.modifiedAt.getTime() < 24 * 60 * 60 * 1000) continue
-    const [known] = await db`SELECT id FROM assets WHERE source_key = ${object.key} OR preview_key = ${object.key}`
+    const [known] = await db`SELECT id FROM assets WHERE source_key = ${object.key} OR preview_key = ${object.key} OR view_key = ${object.key}`
     if (known) continue
     result.orphanKeys.push(object.key)
     if (!dryRun) await getStorage().remove(object.key)

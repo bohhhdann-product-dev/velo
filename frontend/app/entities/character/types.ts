@@ -65,6 +65,8 @@ export interface CharacterOutput {
   mode: 'image' | 'video'
   aspect: '1:1' | '16:9' | '9:16'
   previewUrl: string | null
+  sourceUrl?: string | null
+  viewUrl?: string | null
   createdAt: number
 }
 

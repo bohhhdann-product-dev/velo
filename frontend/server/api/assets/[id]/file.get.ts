@@ -10,12 +10,12 @@ export default defineEventHandler(async (event) => {
   const user = await requireUser(event)
   const asset = await ownedAsset(getDb(), user.id, getRouterParam(event, 'id') ?? '')
   const variant = getQuery(event).variant ?? 'preview'
-  if (variant !== 'preview' && variant !== 'source') fail(400, 'invalid_variant', 'Unknown media variant')
-  const key = variant === 'source' ? asset.source_key : asset.preview_key
+  if (variant !== 'preview' && variant !== 'source' && variant !== 'view') fail(400, 'invalid_variant', 'Unknown media variant')
+  const key = variant === 'source' ? asset.source_key : variant === 'view' ? asset.view_key : asset.preview_key
   if (!key) fail(404, 'preview_unavailable', 'No preview is available for this media')
   const storage = getStorage()
   const { size } = await storage.stat(key)
-  const mimeType = variant === 'source' ? asset.mime_type : asset.preview_mime_type ?? 'image/webp'
+  const mimeType = variant === 'source' ? asset.mime_type : variant === 'view' ? 'image/jpeg' : asset.preview_mime_type ?? 'image/webp'
   setHeader(event, 'Content-Type', mimeType)
   setHeader(event, 'Content-Disposition', 'inline')
   // Revalidate every use: a cached file must never bypass account, block or deletion checks.

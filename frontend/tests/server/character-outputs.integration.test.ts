@@ -29,6 +29,7 @@ test('character outputs use immutable pins, owner scope, finished status, newest
       const id = randomUUID()
       await db`INSERT INTO assets(id, owner_id, name, kind, mime_type, size_bytes, width, height, source_key, preview_key, sha256)
         VALUES (${id}, ${owner}, 'Fixture', ${video ? 'generated_video' : 'sheet'}, ${video ? 'video/mp4' : 'image/png'}, 10, 100, 100, ${`source/${id}`}, ${`preview/${id}`}, 'fixture')`
+      if (!video) await db`UPDATE assets SET view_key = ${`media/${id}/view.jpg`} WHERE id = ${id}`
       return id
     }
     const sheet = await asset(), version = randomUUID(), oldVersion = randomUUID(), unrelated = randomUUID()
@@ -58,6 +59,10 @@ test('character outputs use immutable pins, owner scope, finished status, newest
     assert.equal(rows[0]!.mode, 'video')
     assert.equal(rows[0]!.aspect, '16:9')
     assert.match(rows[0]!.previewUrl!, /^\/api\/assets\/.*\/file\?variant=preview$/)
+    assert.equal(rows[0]!.viewUrl, null)
+    assert.equal(rows[0]!.sourceUrl, null, 'The sheet reviewer must not use a video as an image')
+    assert.match(rows[1]!.sourceUrl!, /^\/api\/assets\/.*\/file\?variant=source$/)
+    assert.match(rows[1]!.viewUrl!, /^\/api\/assets\/.*\/file\?variant=view$/)
     await assert.rejects(listCharacterOutputs('bob', 'hero'), { statusCode: 404 })
     await assert.rejects(listCharacterOutputs('alice', 'foreign'), { statusCode: 404 })
     for (let index = 10; index < 71; index++) await output(index)
