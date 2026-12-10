@@ -1,3 +1,4 @@
+import { generationPromptTooLong } from './prompt-limit'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import type postgres from 'postgres'
@@ -141,6 +142,7 @@ export async function runGenerationWorkerOnce(injectedProvider?: GenerationProvi
     let output = claim.provider_response
     if (claim.status === 'queued') {
       await assertGenerationPolicy(getDb(), claim.owner_id, claim.manifest.draft.modelId)
+      if (generationPromptTooLong(claim.manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
       let references = await referenceData(claim)
       const audioReferences = claim.manifest.provider === 'voplica' ? [] : await signedAudioReferenceUrls(claim.owner_id, claim.manifest.voiceReferences ?? [])
       if (provider.prepare) {

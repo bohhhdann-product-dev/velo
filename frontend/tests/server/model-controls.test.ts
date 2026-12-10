@@ -5,8 +5,8 @@ import { capabilitiesForModel, normalizeModelDraft } from '../../app/entities/st
 import { quoteGeneration } from '../../app/entities/studio/pricing'
 import { SEEDANCE_VIDEO_MODELS } from '../../app/entities/studio/videoInputs'
 import { generationCapabilities } from '../../server/services/generation/config'
-import { modelArkInputs } from '../../server/services/generation/modelark-inputs'
-import { videoRequest } from '../../server/services/generation/modelark'
+import { modelArkInputs, stillGuidance } from '../../server/services/generation/modelark-inputs'
+import { videoRequest, imageRequest } from '../../server/services/generation/modelark'
 import { voplicaVideoRequest } from '../../server/services/generation/voplica'
 import { VOPLICA_MODELS, VOPLICA_WORKFLOW } from '../../server/services/generation/voplica-config'
 import type { GenerationManifest, GenerationReference } from '../../server/services/generation/provider'
@@ -158,4 +158,26 @@ test('project saves accept per-take names and reject cross-card or orphan aliase
   assert.deepEqual(parseProjectCreate(document).nodes[0], take)
   assert.throws(() => parseProjectCreate({ ...document, nodes: [{ ...take, mentionHandles: [{ takeId: 'unrelated', handle: 'mila' }] }] }))
   assert.throws(() => parseProjectCreate({ ...document, nodes: [take, { id: 'photo', type: 'reference', x: 0, y: 0, name: 'Mila', handle: 'MILA', assetId: 'asset', assetKind: 'image' }] }))
+})
+
+
+test('final prepared prompts are bounded without truncating user text, including nine stills', () => {
+  const sources = Array.from({ length: 9 }, (_, index) => ({ ...reference(`node-${index}`, `asset-${index}`), generatedStill: true }))
+  const guidance = stillGuidance(sources, source => `image ${sources.indexOf(source as typeof sources[number]) + 1}`).join('\n')
+  assert.equal(guidance.split('\n').length, 1)
+  assert.ok(guidance.length < 400)
+  for (let index = 1; index <= 9; index++) assert.match(guidance, new RegExp(`image ${index}(?:,| )`))
+  const raw = 'x'.repeat(12_000 - guidance.length - 1)
+  const exact = { ...manifest([], '', { mode: 'image' }), ...modelArkInputs(raw, sources, false) }
+  assert.equal(exact.prompt.length, 12_000)
+  assert.ok(exact.prompt.endsWith(raw))
+  assert.equal(imageRequest(exact, []).prompt, exact.prompt, 'Allowed text is sent byte-for-byte without slicing')
+  const overflow = { ...exact, prompt: `${exact.prompt}x` }
+  assert.throws(() => imageRequest(overflow, []), { code: 'prompt_too_long', outcome: 'rejected' })
+  assert.throws(() => videoRequest(overflow, []), { code: 'prompt_too_long', outcome: 'rejected' })
+  const voplica = { ...exact, providerModel: VOPLICA_MODELS['minimax-h3']!.variant, providerWorkflow: VOPLICA_WORKFLOW,
+    draft: { ...draft, modelId: 'minimax-h3', videoQuality: '720p' as const, durationS: 5, sound: undefined } }
+  const request = voplicaVideoRequest(voplica, sources.map((_, index) => `file-${index}`), 'bounded-take')
+  assert.ok(JSON.stringify(request).includes(raw))
+  assert.throws(() => voplicaVideoRequest({ ...voplica, prompt: `${voplica.prompt}x` }, sources.map((_, index) => `file-${index}`), 'bounded-take'), { code: 'prompt_too_long', outcome: 'rejected' })
 })

@@ -1,3 +1,4 @@
+import { generationPromptTooLong } from './prompt-limit'
 import { createHash } from 'node:crypto'
 import { VOPLICA_EROS_MODEL, voplicaModel, VOPLICA_WORKFLOW, voplicaConfig } from './voplica-config'
 import { ProviderFailure, type GenerationManifest, type GenerationProvider, type ProviderState, type ProviderUsage } from './provider'
@@ -24,6 +25,7 @@ export function voplicaTakeKey(takeId: string) {
 }
 
 export function voplicaVideoRequest(manifest: GenerationManifest, fileIds: string[], takeId: string) {
+  if (generationPromptTooLong(manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
   const { draft } = manifest
   const model = voplicaModel(draft.modelId)
   const size = SIZES[draft.aspect]
@@ -59,6 +61,7 @@ export function voplicaVideoRequest(manifest: GenerationManifest, fileIds: strin
 
 /** One image per durable take. The caller's output count never multiplies provider work inside a take. */
 export function voplicaImageRequest(manifest: GenerationManifest, fileIds: string[], takeId: string) {
+  if (generationPromptTooLong(manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
   const { draft } = manifest
   const model = voplicaModel(draft.modelId)
   const dimensions = { '1:1': [1024, 1024], '16:9': [1024, 576], '9:16': [576, 1024] }[draft.aspect]

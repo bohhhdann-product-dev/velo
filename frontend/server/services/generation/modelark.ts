@@ -1,14 +1,17 @@
+import { generationPromptTooLong } from './prompt-limit'
 import { generationConfig, modelArkModelConfig } from './config'
 import { ProviderFailure, type GenerationManifest, type GenerationProvider } from './provider'
 export { ProviderFailure, type GenerationManifest, type GenerationProvider, type GenerationReference, type ProviderOutput, type VideoResult } from './provider'
 const IMAGE_SIZES = { '1k': { '1:1': '1024x1024', '16:9': '1424x800', '9:16': '800x1424' },
   '2k': { '1:1': '2048x2048', '16:9': '2816x1584', '9:16': '1584x2816' } } as const
 export function imageRequest(manifest: GenerationManifest, references: string[]) {
+  if (generationPromptTooLong(manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
   return { model: manifest.providerModel, prompt: manifest.prompt,
     size: IMAGE_SIZES[manifest.draft.imageQuality][manifest.draft.aspect],
     ...(references.length ? { image: references } : {}), output_format: 'png', response_format: 'url', watermark: true }
 }
 export function videoRequest(manifest: GenerationManifest, references: string[], audioReferences: string[] = []) {
+  if (generationPromptTooLong(manifest.prompt)) throw new ProviderFailure('rejected', 'prompt_too_long')
   const frames = manifest.references.some(ref => ref.role === 'first_frame' || ref.role === 'last_frame')
   if (references.length !== manifest.references.length
     || (frames && (audioReferences.length > 0 || manifest.references.some(ref => ref.role === 'reference_image' || ref.role === 'reference_video')))

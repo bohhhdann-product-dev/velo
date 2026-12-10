@@ -10,11 +10,12 @@ export type ReferenceInput = GenerationReference & { handle?: string; generatedS
 
 export function stillGuidance(sources: ReferenceInput[], label: (source: ReferenceInput) => string) {
   const seen = new Set<string>()
-  return sources.flatMap(source => {
+  const labels = sources.flatMap(source => {
     if (!source.generatedStill || seen.has(source.assetId)) return []
     seen.add(source.assetId)
-    return [`${label(source)} is an earlier generated image. Preserve the people, their appearance and clothing, and the setting shown unless the prompt asks to change them.`]
+    return [label(source)]
   })
+  return labels.length ? [`${labels.join(', ')} ${labels.length === 1 ? 'is an earlier generated image' : 'are earlier generated images'}. Preserve the people, their appearance and clothing, and the setting shown unless the prompt asks to change them.`] : []
 }
 
 export function modelArkInputs(prompt: string, sources: ReferenceInput[], video: boolean) {

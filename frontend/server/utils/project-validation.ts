@@ -1,5 +1,6 @@
 import { createError } from 'h3'
 import { z } from 'zod'
+import { GENERATION_PROMPT_MAX_CHARS } from '../services/generation/prompt-limit'
 import { imageModel } from '../../app/entities/studio/catalog'
 import { SEEDANCE_VIDEO_MODELS } from '../../app/entities/studio/videoInputs'
 
@@ -18,7 +19,7 @@ const draftSchema = z.object({
   modelId: idSchema,
   trial: z.boolean(),
   mode: z.enum(['image', 'video']),
-  prompt: z.string().max(12_000),
+  prompt: z.string().max(GENERATION_PROMPT_MAX_CHARS),
   aspect: z.enum(['1:1', '16:9', '9:16']),
   imageQuality: z.enum(['1k', '2k']),
   videoQuality: z.enum(['480p', '720p']),

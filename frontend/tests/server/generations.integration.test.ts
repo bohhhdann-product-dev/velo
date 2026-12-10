@@ -144,9 +144,24 @@ test('durable generations: authorization, atomic canvas placement, safe paid sub
     stack.title = 'Mila'
     stack.mentionHandles = [{ takeId: complete.takes[0]!.id, handle: 'mila' }, { takeId: complete.takes[1]!.id, handle: 'mila-take-2' }]
     const follow = { ...generator, id: 'follow', draft: { ...generator.draft, prompt: 'Move @Mila beside @mila-take-2. Say @social-name.', count: 1 } }
-    const withPin = await updateProject(owner, project.id, parseProjectUpdate({ title: secondRun.project.title,
+    let withPin = await updateProject(owner, project.id, parseProjectUpdate({ title: secondRun.project.title,
       nodes: [...durableNodes(secondRun.project.nodes).map(node => node.id === stack.id ? stack : node), follow], edges: [...secondRun.project.edges, { id: 'pinned', from: stack.id, to: follow.id, takeId: complete.takes[0]!.id }, { id: 'pinned-second', from: stack.id, to: follow.id, takeId: complete.takes[1]!.id }],
       viewport: secondRun.project.viewport, expectedRevision: secondRun.project.revision, clientMutationId: randomUUID() }))
+    const boundedDraft = withPin.nodes.find(node => node.id === follow.id)!
+    assert.ok(boundedDraft.type === 'generator')
+    const shortPrompt = boundedDraft.draft.prompt
+    boundedDraft.draft.prompt = 'x'.repeat(12_000)
+    withPin = await updateProject(owner, project.id, parseProjectUpdate({ title: withPin.title, nodes: durableNodes(withPin.nodes), edges: withPin.edges, viewport: withPin.viewport, expectedRevision: withPin.revision, clientMutationId: randomUUID() }))
+    const beforeLong = await getWallet(owner), beforeLongCalls = imageCalls
+    const [beforeLongJobs] = await db`SELECT count(*)::int AS count FROM generations WHERE owner_id = ${owner}`
+    await assert.rejects(createGeneration(owner, project.id, { generatorId: follow.id, expectedRevision: withPin.revision, clientMutationId: randomUUID() }), { statusCode: 400, data: { code: 'prompt_too_long' } })
+    assert.deepEqual(await getWallet(owner), beforeLong, 'Prepared prompt rejection must precede reservation')
+    assert.equal(imageCalls, beforeLongCalls)
+    const [afterLongJobs] = await db`SELECT count(*)::int AS count FROM generations WHERE owner_id = ${owner}`
+    assert.equal(afterLongJobs!.count, beforeLongJobs!.count)
+    const restoredDraft = withPin.nodes.find(node => node.id === follow.id)!
+    assert.ok(restoredDraft.type === 'generator'); restoredDraft.draft.prompt = shortPrompt
+    withPin = await updateProject(owner, project.id, parseProjectUpdate({ title: withPin.title, nodes: durableNodes(withPin.nodes), edges: withPin.edges, viewport: withPin.viewport, expectedRevision: withPin.revision, clientMutationId: randomUUID() }))
     const followRun = await createGeneration(owner, project.id, { generatorId: follow.id, expectedRevision: withPin.revision, clientMutationId: randomUUID() })
     const [frozenFollow] = await db`SELECT manifest FROM generations WHERE id = ${followRun.generation.id}`
     assert.equal(frozenFollow!.manifest.references[0].assetId, firstAsset.id, 'The edge pins the old take while the card shows the next run')

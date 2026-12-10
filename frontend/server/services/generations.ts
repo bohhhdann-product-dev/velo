@@ -25,6 +25,7 @@ import { quoteManifest, videoReferenceReadiness } from './generation/video-refer
 import { inspectVideoBytes } from './audio/ffmpeg'
 import { pinCharacterVoices } from './audio/voices'
 import { getStorage } from './storage'
+import { generationPromptTooLong, GENERATION_PROMPT_TOO_LONG } from './generation/prompt-limit'
 import { takeRefusal } from './reference-reports'
 
 const requestSchema = z.object({ generatorId: idSchema, expectedRevision: z.number().int().positive(), clientMutationId: idSchema,
@@ -161,6 +162,7 @@ export async function quoteSavedGeneration(ownerId: string, projectId: string, i
     if (!generator) fail(404, 'not_found', 'Generator not found')
     await validateProjectReferences(tx, ownerId, row.board.nodes)
     const manifest = await pinCharacterVoices(tx, ownerId, await manifestFor(tx, ownerId, row.board, generator, true))
+    if (generationPromptTooLong(manifest.prompt)) fail(400, 'prompt_too_long', GENERATION_PROMPT_TOO_LONG)
     const quote = quoteManifest(manifest, (await getAccountPolicy(tx, ownerId)).discountPercent)
     if (!quote) fail(503, 'pricing_unavailable', 'Verified pricing is not available for this model yet.')
     return { quote, revision: row.revision }
@@ -200,6 +202,7 @@ export async function createGeneration(ownerId: string, projectId: string, input
     if (running) fail(409, 'generation_active', 'This generator already has an active or unconfirmed generation.')
     await validateProjectReferences(tx, ownerId, row.board.nodes)
     const manifest = await pinCharacterVoices(tx, ownerId, await manifestFor(tx, ownerId, row.board, generator))
+    if (generationPromptTooLong(manifest.prompt)) fail(400, 'prompt_too_long', GENERATION_PROMPT_TOO_LONG)
     const quote = quoteManifest(manifest, (await getAccountPolicy(tx, ownerId)).discountPercent, priceQuote)
     if (!quote) fail(503, 'pricing_unavailable', 'Verified pricing is not available for this model yet.')
     if ((value.expectedPriceTokens !== undefined && value.expectedPriceTokens !== quote.totalTokens)

@@ -807,7 +807,7 @@ assert.ok(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.i
 for (let index = 1; index < 9; index++)
   assert.ok(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, true, pinnedTakes[index].id))
 assert.deepEqual(pinnedStore.generatorInputState(pinnedProject.id, pinnedGenerator.id).inputs.map(input => input.key),
-  pinnedTakes.slice(0, 9).map(take => take.assetId))
+  pinnedTakes.slice(0, 9).map(take => `${take.assetId}:image`))
 assert.match(pinnedStore.connectionError(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, pinnedTakes[9].id), /up to 9 references/)
 assert.equal(pinnedStore.connect(pinnedProject.id, pinnedCard.id, pinnedGenerator.id, undefined, true, pinnedTakes[9].id), false)
 pinnedStore.showTake(pinnedProject.id, pinnedCard.id, pinnedTakes[5].id)
@@ -1033,4 +1033,31 @@ assert.equal(JSON.stringify(named.history[cycleProject.id]), historyBeforeCycle,
 assert.equal(named.credits, beforeTokens)
 console.log('PASS: frozen sound recovery rejects a newly formed cycle atomically')
 
+}
+
+{
+setActivePinia(createPinia())
+const mixed = useStudioStore(); mixed.seed()
+const project = mixed.projects[0], card = project.nodes.find(node => node.type === 'take')
+const original = mixed.findTake(card.takeId)
+original.generation.draft.mode = 'video'; original.take.assetId = 'shared-video'; original.take.posterUrl = '/still.jpg'
+const clip = mixed.addReferenceNode(project.id, { id: 'shared-video', url: '/clip.mp4', name: 'Whole clip' }, 0, 0)
+clip.assetId = 'shared-video'; clip.assetKind = 'video'; clip.durationS = 5; clip.posterUrl = '/still.jpg'
+const generator = mixed.addGeneratorNode(project.id, 1400, 0, 'video')
+mixed.updateDraft(project.id, generator.id, { modelId: 'seedance-2-0' })
+assert.ok(mixed.connect(project.id, card.id, generator.id, 'start'))
+assert.ok(mixed.connect(project.id, clip.id, generator.id))
+const inputs = mixed.generatorInputState(project.id, generator.id)
+assert.deepEqual(inputs.inputs.map(item => item.key), ['shared-video:image', 'shared-video:video'])
+assert.equal(inputs.count, 2, 'A take still and the full video count as two different media inputs')
+assert.equal(inputs.approximate, true); assert.equal(inputs.startIndex, 1)
+for (let index = 0; index < 7; index++) {
+ const reference = mixed.addReferenceNode(project.id, { id: `extra-${index}`, url: '/reference.jpg', name: `Extra ${index}` }, 0, 0)
+ assert.ok(mixed.connect(project.id, reference.id, generator.id))
+}
+assert.equal(mixed.generatorInputState(project.id, generator.id).count, 9)
+const extra = mixed.addReferenceNode(project.id, { id: 'over-limit', url: '/reference.jpg', name: 'One more' }, 0, 0)
+assert.match(mixed.connectionError(project.id, extra.id, generator.id), /up to 9 references/)
+assert.equal(mixed.connect(project.id, extra.id, generator.id), false, 'The media-kind distinction also applies to connection admission')
+console.log('PASS: a generated video still and explicit full clip preserve separate identity, frame index, reference count and capacity')
 }

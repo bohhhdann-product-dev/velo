@@ -91,7 +91,8 @@ export const useStudioStore = defineStore('studio', () => {
       const selected = source?.type === 'take' ? takePointer(source, edge.takeId) : undefined
       const asset = source?.type === 'reference' ? source.assetId
         : selected ? findTake(selected.takeId)?.take.assetId : undefined
-      return { key: asset ?? (source?.type === 'take' ? `take:${selected?.takeId ?? edge.id}` : edge.from), slot: edge.slot }
+      const kind = source?.type === 'reference' && source.assetKind === 'video' ? 'video' : 'image'
+      return { key: `${asset ?? (source?.type === 'take' ? `take:${selected?.takeId ?? edge.id}` : edge.from)}:${kind}`, slot: edge.slot }
     })
     const generator = target?.nodes.find(node => node.id === generatorId)
     const mixed = generator?.type === 'generator' && generator.draft.mode === 'video'
