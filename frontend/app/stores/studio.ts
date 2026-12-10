@@ -801,7 +801,7 @@ export const useStudioStore = defineStore('studio', () => {
     const selected = takePointer(node, pinnedTakeId)
     const found = selected && findTake(selected.takeId)
     if (!found || found.take.status !== 'done' || (workspace.live && !found.take.assetId)) return null
-    const url = found.generation.draft.mode === 'image' ? found.take.url : found.take.posterUrl
+    const url = found.generation.draft.mode === 'image' ? found.take.previewUrl ?? found.take.url : found.take.posterUrl
     return url
       ? {
           id: node.id,

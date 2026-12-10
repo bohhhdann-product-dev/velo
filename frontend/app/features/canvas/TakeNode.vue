@@ -68,7 +68,7 @@ function pause() {
     video.value.currentTime = 0
   }
 }
-const previewUrl = computed(() => (isVideo.value ? take.value?.posterUrl : take.value?.url))
+const previewUrl = computed(() => (isVideo.value ? take.value?.posterUrl : take.value?.previewUrl ?? take.value?.url))
 function prepareSilent() {
   if (!take.value) return
   const result = studio.prepareSilentTake(take.value.id)
