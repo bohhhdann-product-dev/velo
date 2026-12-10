@@ -7,8 +7,9 @@ import { assertAccountActive } from './account-policy'
 /** A missing response is never evidence of moderation. Keep this allow-list
  * narrow so transport, quota and authentication failures cannot become reports.
  */
-export function takeRefusal(status: string, code: string | null): 'reference' | 'moderation' | null {
+export function takeRefusal(status: string, code: string | null): 'reference' | 'moderation' | 'sound' | null {
   if (status !== 'failed' || !code) return null
+  if (/^OutputAudioSensitiveContentDetected(?:\.[\w]+)*$/.test(code)) return 'sound'
   if (/^Input(?:Image|Video|Audio)SensitiveContentDetected(?:\.[\w]+)*$/.test(code) || code === 'face_rejected') return 'reference'
   if (/^(?:Output(?:Image|Video|Audio)|InputText)SensitiveContentDetected(?:\.[\w]+)*$/.test(code) || code === 'moderated') return 'moderation'
   return null
@@ -26,7 +27,8 @@ export async function referenceReportTargets(ownerId: string, generationId: stri
   const db = getDb()
   const take = await reportTake(db, ownerId, generationId, takeId)
   const refusal = takeRefusal(take.status, take.error_code)
-  if (!refusal) return { eligible: false, targets: [] }
+  // A generated soundtrack refusal says nothing about a reference file.
+  if (!refusal || refusal === 'sound') return { eligible: false, targets: [] }
   const ids = [...new Set<string>((take.manifest.references ?? []).map((r: { assetId: string }) => r.assetId))]
   if (!ids.length) return { eligible: false, targets: [] }
   const rows = await db<(AssetRow & { reported: boolean })[]>`SELECT a.*, EXISTS (
@@ -44,7 +46,8 @@ export async function reportReference(ownerId: string, generationId: string, tak
     await lockOwner(tx, ownerId)
     await assertAccountActive(tx, ownerId)
     const take = await reportTake(tx, ownerId, generationId, takeId)
-    if (!takeRefusal(take.status, take.error_code)) fail(409, 'not_refused', 'This take was not refused by the model.')
+    const refusal = takeRefusal(take.status, take.error_code)
+    if (!refusal || refusal === 'sound') fail(409, 'not_refused', 'This take has no reportable reference refusal.')
     if (!(take.manifest.references ?? []).some((ref: { assetId: string }) => ref.assetId === body.data.assetId))
       fail(400, 'not_a_reference', 'This reference was not used for this take.')
     const [asset] = await tx`SELECT id FROM assets WHERE id = ${body.data.assetId} AND owner_id = ${ownerId} AND deleted_at IS NULL`

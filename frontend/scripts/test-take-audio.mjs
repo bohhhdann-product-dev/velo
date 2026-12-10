@@ -83,5 +83,15 @@ try{
  })
  await settle();await unavailablePrice.button().props.onClick();await settle();assert.equal(unavailablePrice.button().props.disabled,true,'A failed refresh must not re-enable the old quote');unavailablePrice.close()
  const paused=mount(async()=>({...base,enabled:false,reason:'audio_delivery_unavailable'}));await settle();assert.equal(paused.button().props.disabled,true);assert.match(text(paused.root),/приватного сховища відео/);paused.close()
+ const versions=Array.from({length:10},(_,i)=>({id:`version-${10-i}`,status:'done',script:'Rain.',url:`/audio-${10-i}.mp4`,errorCode:null,createdAt:new Date(1000-i).toISOString()}))
+ let selections=0
+ const capped=mount(async(_path,options)=>{if(options?.method==='PUT'){selections++;return {...base,fixes:versions,activeFixId:options.body.audioFixId}}return {...base,fixes:versions}})
+ await settle();assert.equal(capped.button().props.disabled,true);assert.match(text(capped.root),/10 покращених версій/)
+ const older=all(capped.root).find(e=>e.type==='button'&&/Покращений звук 3/.test(text(e)))
+ await older.props.onClick();await settle();assert.equal(selections,1);assert.equal(older.props['aria-pressed'],true,'A full history still lets the user select any saved version');capped.close()
+ const failed=mount(async()=>({...base,fixes:[{id:'bad-script',status:'failed',errorCode:'SpeechContentNotSpecifiedByPrompt'},{id:'blocked-audio',status:'failed',errorCode:'InputAudioSensitiveContentDetected.PolicyViolation'},...versions.slice(0,9)]}))
+ await settle();assert.equal(failed.button().props.disabled,false,'Failed attempts do not consume version slots')
+ assert.match(text(failed.root),/точні репліки в лапках/);assert.match(text(failed.root),/не пройшов модерацію/)
+ const longField=all(failed.root).find(e=>e.type==='textarea');longField.value='x'.repeat(9301);longField.props['onUpdate:modelValue'](longField.value);await settle();assert.equal(failed.button().props.disabled,true,'Provider-added instructions have reserved character space');failed.close()
 }finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument}
 console.log('PASS: audio dialog quotes, singleflight, exact retry, refreshed quote without auto-submit, session isolation and unavailable delivery')

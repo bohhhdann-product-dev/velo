@@ -9,7 +9,7 @@ import { assertProviderSpendingAllowed } from '../billing'
 import { assertGenerationPolicy } from '../generation/account-policy'
 import { ProviderFailure } from '../generation/provider'
 import { audioConfig, seedAudioProvider, type SoundtrackOutput, type SoundtrackProvider } from './provider'
-import { audioVideoUrl } from './delivery'
+import { prepareAudioVideo } from './delivery'
 import { replaceSoundtrack } from './ffmpeg'
 import { signedAudioReferenceUrls, type VoiceReference } from './voices'
 import { ownedAudioTake, settleAudioTokens } from './service'
@@ -46,7 +46,7 @@ async function finishFailure(claim: Claim, status: 'failed' | 'unknown', code: s
 }
 export interface AudioWorkerDependencies {
   provider?: SoundtrackProvider
-  videoUrl?: typeof audioVideoUrl
+  video?: typeof prepareAudioVideo
   download?: typeof downloadProviderOutput
   mix?: typeof replaceSoundtrack
 }
@@ -55,10 +55,11 @@ export async function runAudioWorkerOnce(deps: AudioWorkerDependencies = {}) {
   const claim = await claimAudioWork()
   if (!claim) return false
   let submitted = false
+  let preparedVideo: Awaited<ReturnType<typeof prepareAudioVideo>> | undefined
   try {
     if (claim.status === 'queued') {
       await ownedAudioTake(getDb(), claim.owner_id, claim.take_id)
-      const videoUrl = await (deps.videoUrl ?? audioVideoUrl)(claim.owner_id, claim.source_asset_id)
+      preparedVideo = await (deps.video ?? prepareAudioVideo)(claim.owner_id, claim.source_asset_id)
       const voiceUrls = await signedAudioReferenceUrls(claim.owner_id, claim.voice_references)
       const marked = await getDb().begin(async tx => {
         await lockOwner(tx, claim.owner_id)
@@ -72,7 +73,7 @@ export async function runAudioWorkerOnce(deps: AudioWorkerDependencies = {}) {
       })
       if (!marked) return true
       submitted = true
-      const output = await (deps.provider ?? seedAudioProvider()).create({ model: claim.provider_model, script: claim.script, videoUrl, voiceUrls })
+      const output = await (deps.provider ?? seedAudioProvider()).create({ model: claim.provider_model, script: claim.script, videoUrl: preparedVideo.url, voiceUrls })
       await getDb()`UPDATE take_audio_fixes SET status = 'ingesting', provider_response = ${getDb().json(output as unknown as postgres.JSONValue)},
         lease_token = NULL, lease_until = NULL, updated_at = now() WHERE id = ${claim.id} AND lease_token = ${claim.lease_token}`
       return true
@@ -120,5 +121,6 @@ export async function runAudioWorkerOnce(deps: AudioWorkerDependencies = {}) {
       await finishFailure(claim, 'failed', code ?? 'audio_preparation_failed')
     }
   }
+  finally { await preparedVideo?.dispose() }
   return true
 }

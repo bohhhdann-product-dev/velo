@@ -18,6 +18,11 @@ test('only explicit model refusals are reportable, not infrastructure or unresol
     assert.equal(takeRefusal('failed', code), null)
   assert.equal(takeRefusal('failed', 'InputImageSensitiveContentDetected.PrivacyInformation'), 'reference')
   assert.equal(takeRefusal('failed', 'OutputVideoSensitiveContentDetected'), 'moderation')
+  assert.equal(takeRefusal('failed', 'OutputAudioSensitiveContentDetected'), 'sound')
+  assert.equal(takeRefusal('failed', 'OutputAudioSensitiveContentDetected.PolicyViolation'), 'sound')
+  assert.equal(takeRefusal('failed', 'InputAudioSensitiveContentDetected.PolicyViolation'), 'reference')
+  assert.equal(takeRefusal('unknown', 'OutputAudioSensitiveContentDetected.PolicyViolation'), null)
+  assert.equal(takeRefusal('failed', 'OutputAudioUnexpectedFailure'), null)
   assert.equal(takeRefusal('done', 'moderated'), null)
   assert.equal(takeRefusal('running', 'face_rejected'), null)
 })
@@ -64,6 +69,9 @@ test('reports use frozen take references, enforce ownership, deduplicate races a
     assert.equal((await resolveReferenceReport(first.id)).status, 'resolved')
     const reopened = await reportReference('report-a', generationId, takeId, { assetId: asset.id })
     assert.notEqual(reopened.id, first.id)
+    await db`UPDATE generation_takes SET error_code = 'OutputAudioSensitiveContentDetected.PolicyViolation' WHERE id = ${takeId}`
+    assert.equal((await referenceReportTargets('report-a', generationId, takeId)).eligible, false)
+    await assert.rejects(reportReference('report-a', generationId, takeId, { assetId: asset.id }), { data: { code: 'not_refused' } })
     await db`UPDATE generation_takes SET error_code = 'provider_connection_lost' WHERE id = ${takeId}`
     assert.equal((await referenceReportTargets('report-a', generationId, takeId)).eligible, false)
     await assert.rejects(reportReference('report-a', generationId, takeId, { assetId: asset.id }), { data: { code: 'not_refused' } })

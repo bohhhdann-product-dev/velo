@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { join } from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { audioConfig, quoteAudio, soundtrackRequest, seedAudioProvider, audioScriptPrefill, validateAudioScript, SEED_AUDIO_MODEL } from '../../server/services/audio/provider'
-import { mediaToolPath, mediaToolsAvailable, runMediaTool, withMediaFiles, normalizeVoice, replaceSoundtrack, probeMedia, audioDemuxer } from '../../server/services/audio/ffmpeg'
+import { mediaToolPath, mediaToolsAvailable, runMediaTool, withMediaFiles, normalizeVoice, replaceSoundtrack, probeMedia, audioDemuxer, muteVideo } from '../../server/services/audio/ffmpeg'
+import { bindAudioVoices, hasSpokenWords, NO_DIALOGUE_INSTRUCTION } from '../../server/services/audio/script'
+import { AUDIO_SCRIPT_LIMIT, audioFailureKind } from '../../app/entities/studio/audio'
+import { prepareMutedVideo } from '../../server/services/audio/delivery'
+import { localStorage } from '../../server/services/storage'
 const validOutput = 'https://ark-content-generation-v2-ap-southeast-1.tos-ap-southeast-1.volces.com/audio.wav'
 
 test('native tools resolve lazily with explicit paths first and missing packages do not crash readiness', async () => {
@@ -39,6 +43,24 @@ test('audio request preserves script, names roles and enforces reference and pro
   assert.throws(() => soundtrackRequest(SEED_AUDIO_MODEL, script, 'http://localhost/video.mp4'))
   assert.throws(() => soundtrackRequest(SEED_AUDIO_MODEL, script, 'https://example.com/video.mp4', ['https://attacker.com/audio']))
 })
+test('silent scripts explicitly forbid invented speech while quoted dialogue and Ukrainian lines remain unchanged', () => {
+  for (const script of ['Quiet footsteps.', "It's raining in the girls' room.", "п'ять кроків, вітер", 'She whispers softly.']) {
+    assert.equal(hasSpokenWords(script), false, script)
+    assert.equal(bindAudioVoices(script, []), `${script}\n\n${NO_DIALOGUE_INSTRUCTION}`)
+  }
+  for (const script of ['Mara says "Hello."', "Mara: 'I can't wait.'", 'Марія: «Привіт.»', 'Мара каже: Добрий день.',
+    'Mara whispers: Hello there.', 'Мара: “Привіт.”', 'Mara: „Hello.“', 'Mara: {Hello.}', 'Mara: ‘It’s me.’']) {
+    assert.equal(hasSpokenWords(script), true, script)
+    assert.equal(bindAudioVoices(script, []), script)
+  }
+  const full = 'x'.repeat(AUDIO_SCRIPT_LIMIT), voices = Array.from({ length: 6 }, (_, i) => `${'N'.repeat(59)}${i}`)
+  assert.ok([...bindAudioVoices(validateAudioScript(full), voices)].length <= 10000)
+  assert.throws(() => validateAudioScript(`${full}x`), { code: 'invalid_audio_script' })
+  assert.throws(() => validateAudioScript('😀'.repeat(AUDIO_SCRIPT_LIMIT + 1)))
+  assert.equal(audioFailureKind('SpeechContentNotSpecifiedByPrompt'), 'speech')
+  assert.equal(audioFailureKind('OutputAudioSensitiveContentDetected.PolicyViolation'), 'moderation')
+  assert.equal(audioFailureKind('provider_connection_lost'), 'other')
+})
 test('provider never retries an ambiguous paid POST or accepts an untrusted output URL', async () => {
   const env = { ...process.env }
   try {
@@ -46,6 +68,8 @@ test('provider never retries an ambiguous paid POST or accepts an untrusted outp
     const input = { model: SEED_AUDIO_MODEL, script: 'Footsteps, no music.', videoUrl: 'https://example.com/video.mp4', voiceUrls: [] }
     let calls = 0
     const broken = seedAudioProvider(async () => { calls++; throw new Error('socket lost') })
+    await assert.rejects(broken.create({...input, script:'x'.repeat(10001)}),{outcome:'rejected',code:'invalid_audio_script'})
+    assert.equal(calls,0,'Invalid local input must never be classified as an uncertain paid POST')
     await assert.rejects(broken.create(input), { outcome: 'unknown', code: 'audio_submission_unknown' }); assert.equal(calls, 1)
     const refused = seedAudioProvider(async () => new Response(JSON.stringify({ error: { code: 'InputSensitiveContentDetected' } }), { status: 400 }))
     await assert.rejects(refused.create(input), { outcome: 'rejected', code: 'InputSensitiveContentDetected' })
@@ -73,6 +97,28 @@ test('real media tools normalize voice and replace only the soundtrack with dura
     const facts = await probeMedia(result); assert.ok(Math.abs(facts.durationMs-4000) < 50)
     const hashes = await Promise.all([source,result].map(path => runMediaTool('ffmpeg',['-v','error','-i',path,'-map','0:v:0','-c:v','copy','-f','hash','-hash','sha256','-'])))
     assert.equal(hashes[0],hashes[1], 'The compressed video packets must be unchanged')
+    const silent = await muteVideo(video), silentPath = join(dir, 'silent.mp4')
+    await writeFile(silentPath, silent)
+    assert.deepEqual((await probeMedia(silentPath)).streams.map(s => s.codec_type), ['video'])
+    const silentHash = await runMediaTool('ffmpeg',['-v','error','-i',silentPath,'-map','0:v:0','-c:v','copy','-f','hash','-hash','sha256','-'])
+    assert.equal(silentHash, hashes[0], 'Muted delivery must preserve every compressed picture packet')
+    const silentAgain = await muteVideo(silent)
+    const remixedSilent = await replaceSoundtrack(silentAgain, normalized.bytes)
+    assert.equal(remixedSilent.durationMs, 4000, 'Already-silent videos can receive their first soundtrack')
+    const storage = localStorage(join(dir, 'private'))
+    const sourceKey = 'media/00000000-0000-4000-8000-000000000001/source.mp4'
+    await storage.put(sourceKey, video, 'video/mp4')
+    let temporaryKey = ''
+    const prepared = await prepareMutedVideo(storage, sourceKey, async key => { temporaryKey = key; return `https://private.example/${key}` })
+    assert.notEqual(temporaryKey, sourceKey)
+    assert.deepEqual(await storage.get(sourceKey), video)
+    assert.deepEqual(await storage.get(temporaryKey), silent)
+    assert.equal(prepared.url, `https://private.example/${temporaryKey}`)
+    await prepared.dispose()
+    await assert.rejects(storage.get(temporaryKey), { code: 'ENOENT' })
+    await assert.rejects(prepareMutedVideo(storage, sourceKey, async key => { temporaryKey = key; throw new Error('signing unavailable') }), /signing unavailable/)
+    await assert.rejects(storage.get(temporaryKey), { code: 'ENOENT' }, 'A signing failure also removes the uploaded copy')
   })
   await assert.rejects(normalizeVoice(Buffer.from('not audio')), { statusCode:400 })
+  await assert.rejects(muteVideo(Buffer.from('not video')), { statusCode:400 })
 })

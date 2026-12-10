@@ -108,6 +108,22 @@ export async function normalizeVoice(bytes: Buffer) {
     return { bytes: normalized, durationMs: Math.min(10_000, durationMs) }
   })
 }
+/** A replacement soundtrack is conditioned on the picture only. Preserve its compressed packets. */
+export async function muteVideo(video: Buffer) {
+  if (!video.length || video.length > 200 * 1024 * 1024) fail(413, 'video_too_large', 'This video exceeds the size limit.')
+  return withMediaFiles(async directory => {
+    const source = join(directory, 'source.mp4'), output = join(directory, 'silent.mp4')
+    await writeFile(source, video, { mode: 0o600 })
+    const { streams } = await probeMedia(source)
+    const stream = streams.find(s => s.codec_type === 'video')
+    if (!stream?.width || !stream.height || stream.width * stream.height > 3840 * 2160)
+      fail(400, 'media_unreadable', 'Choose a video no larger than 4K.')
+    await runMediaTool('ffmpeg', ['-v', 'error', '-nostdin', '-threads', '1', ...INPUT, '-i', source,
+      '-map', '0:V:0', '-c:v', 'copy', '-an', '-map_metadata', '-1', '-movflags', '+faststart', '-f', 'mp4', output], 60_000)
+    if ((await stat(output)).size > 200 * 1024 * 1024) throw new Error('audio_source_too_large')
+    return readFile(output)
+  })
+}
 export async function replaceSoundtrack(video: Buffer, audio: Buffer) {
   if (audioDemuxer(audio) !== 'wav' || audio.length > 128 * 1024 * 1024) fail(502, 'invalid_audio_output', 'The provider returned an unsupported soundtrack.')
   return withMediaFiles(async directory => {

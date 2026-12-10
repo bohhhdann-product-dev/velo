@@ -1,9 +1,12 @@
 import { generationConfig } from '../generation/config'
 import { ProviderFailure } from '../generation/provider'
 import { providerOutputUrl } from '../provider-download'
+import { AUDIO_SCRIPT_LIMIT } from '../../../app/entities/studio/audio'
+import { validateProviderAudioScript } from './script'
+export { validateAudioScript, bindAudioVoices } from './script'
 export const SEED_AUDIO_MODEL = 'dola-seed-audio-1-5-261128'
 export const AUDIO_PRICING_VERSION = 'seed-audio-2026-12-06-v1'
-export const MAX_AUDIO_SCRIPT = 10_000
+export const MAX_AUDIO_SCRIPT = AUDIO_SCRIPT_LIMIT
 export function audioConfig() {
   const ark = generationConfig()
   const model = process.env.ARK_AUDIO_MODEL?.trim() || SEED_AUDIO_MODEL
@@ -25,20 +28,11 @@ export function audioScriptPrefill(prompt: string) {
   const budget = MAX_AUDIO_SCRIPT - instruction.length - 32
   return `${instruction}\n\n${[...prompt].slice(0, budget).join('')}`.trim()
 }
-export function validateAudioScript(value: unknown) {
-  if (typeof value !== 'string' || !value.trim() || [...value.trim()].length > MAX_AUDIO_SCRIPT)
-    throw new ProviderFailure('rejected', 'invalid_audio_script')
-  return value.trim()
-}
-export function bindAudioVoices(script: string, names: string[]) {
-  const binding = names.length ? `Voice references: ${names.map((name, i) => `${name} (@Audio ${i + 1})`).join(', ')}.\n\n` : ''
-  return validateAudioScript(binding + script)
-}
 export function soundtrackRequest(model: string, script: string, videoUrl: string, voiceUrls: string[] = []) {
   const video = new URL(videoUrl)
   if (video.protocol !== 'https:' || video.username || video.password || voiceUrls.length > 6) throw new ProviderFailure('rejected', 'invalid_audio_reference')
   if (voiceUrls.some(url => !/^data:audio\/wav;base64,[A-Za-z0-9+/]+=*$/.test(url))) throw new ProviderFailure('rejected', 'invalid_audio_reference')
-  return { model, content: [ { type: 'text', text: validateAudioScript(script) },
+  return { model, content: [ { type: 'text', text: validateProviderAudioScript(script) },
     { type: 'video_url', video_url: { url: videoUrl }, role: 'reference_video' },
     ...voiceUrls.map(url => ({ type: 'audio_url', audio_url: { url }, role: 'reference_audio' })) ],
     output_format: 'wav', audio_config: { sample_rate: 44100 } }
@@ -49,10 +43,12 @@ export function seedAudioProvider(fetcher: typeof fetch = fetch): SoundtrackProv
   return { async create(input) {
     const config = audioConfig()
     if (!config.enabled || input.model !== config.model) throw new ProviderFailure('rejected', 'audio_disabled')
+    // Local validation precedes the network attempt; it cannot become an ambiguous paid response.
+    const body = JSON.stringify(soundtrackRequest(input.model, input.script, input.videoUrl, input.voiceUrls))
     let response: Response
     try { response = await fetcher(config.baseUrl + '/contents/generations', { method: 'POST',
       headers: { Authorization: `Bearer ${config.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(soundtrackRequest(input.model, input.script, input.videoUrl, input.voiceUrls)),
+      body,
       signal: AbortSignal.timeout(180_000), redirect: 'error' }) }
     catch { throw new ProviderFailure('unknown', 'audio_submission_unknown') }
     let data: any

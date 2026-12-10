@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import postgres from 'postgres'
 import { migrate } from '../../scripts/migrate.mjs'
 import { getDb, closeDb } from '../../server/utils/db'
 import { getStorage } from '../../server/services/storage'
-import { assetIsUsed, deleteAsset, lockOwner } from '../../server/services/media'
+import { assetIsUsed, deleteAsset, lockOwner, cleanupMedia } from '../../server/services/media'
 import { persistGeneratedMedia } from '../../server/services/generated-media'
 import { getWallet } from '../../server/services/billing'
 import { createAudioFix, getTakeAudio, selectTakeAudio, cancelQueuedAudio } from '../../server/services/audio/service'
@@ -17,6 +17,8 @@ import { uploadCharacterVoice, removeCharacterVoice, getCharacterVoice, pinChara
 import { ProviderFailure, type GenerationManifest } from '../../server/services/generation/provider'
 import { quoteAudio } from '../../server/services/audio/provider'
 import { runMediaTool, withMediaFiles } from '../../server/services/audio/ffmpeg'
+import { prepareMutedVideo } from '../../server/services/audio/delivery'
+import { NO_DIALOGUE_INSTRUCTION } from '../../server/services/audio/script'
 const databaseUrl = process.env.VELA_TEST_DATABASE_URL
 
 test('audio ownership, exact retry, wallet settlement, version race, ambiguous request and voice pins', { skip: !databaseUrl }, async () => {
@@ -53,9 +55,16 @@ test('audio ownership, exact retry, wallet settlement, version race, ambiguous r
   assert.deepEqual(first,replay);assert.equal((await getWallet(owner)).reservedTokens,105)
   await assert.rejects(createAudioFix(owner,takeId,{...request,script:'Different'}),{statusCode:409})
   await assert.rejects(createAudioFix(owner,takeId,{...request,requestId:randomUUID()}),{statusCode:409,data:{code:'audio_active'}})
-  let calls=0
-  const deps={provider:{async create(){calls++;return {url:'https://example.com/audio.wav',durationMs:4000}}},videoUrl:async()=> 'https://example.com/source.mp4',download:async()=>media.sound}
+  let calls=0, disposed=0
+  const temporaryKeys: string[] = []
+  const deps={provider:{async create(){calls++;return {url:'https://example.com/audio.wav',durationMs:4000}}},video:async()=> {
+   const prepared=await prepareMutedVideo(storage,asset.source_key,async key=>{temporaryKeys.push(key);return `https://example.com/${key}`})
+   return {...prepared,dispose:async()=>{disposed++;await prepared.dispose()}}
+  },download:async()=>media.sound}
   await Promise.all([runAudioWorkerOnce(deps),runAudioWorkerOnce(deps)]);assert.equal(calls,1)
+  assert.equal(disposed,1);await assert.rejects(storage.get(temporaryKeys[0]!),{code:'ENOENT'})
+  const [scriptRow]=await db`SELECT script FROM take_audio_fixes WHERE id=${first.fixId}`
+  assert.equal(scriptRow!.script,`${request.script}\n\n${NO_DIALOGUE_INSTRUCTION}`,'Provider instructions are appended once, after admission')
   await selectTakeAudio(owner,takeId,{audioFixId:null});await runAudioWorkerOnce(deps)
   let result=await getTakeAudio(owner,takeId)
   assert.equal(result.fixes[0]!.status,'done');assert.equal(result.activeFixId,null);assert.equal(result.activeAssetId,asset.id)
@@ -66,6 +75,7 @@ test('audio ownership, exact retry, wallet settlement, version race, ambiguous r
   await selectTakeAudio(owner,takeId,{audioFixId:null})
   const rejected=await createAudioFix(owner,takeId,{...request,requestId:randomUUID()})
   await runAudioWorkerOnce({...deps,provider:{async create(){throw new ProviderFailure('rejected','InputSensitiveContentDetected')}}})
+  assert.equal(disposed,2,'A provider refusal removes the temporary video')
   assert.equal((await getTakeAudio(owner,takeId)).fixes.find(f=>f.id===rejected.fixId)!.status,'failed')
   assert.equal((await getWallet(owner)).reservedTokens,0,'A definitive refusal returns the reservation')
   const deletedGeneration=randomUUID(), deletedTake=randomUUID()
@@ -79,8 +89,16 @@ test('audio ownership, exact retry, wallet settlement, version race, ambiguous r
   assert.equal(deletedFix!.status,'done');assert.equal(deletedFix!.active_fix_id,null);assert.ok(deletedFix!.deleted_at,'A late result does not revive a deleted generation')
   const next=await createAudioFix(owner,takeId,{...request,requestId:randomUUID()})
   await runAudioWorkerOnce({...deps,provider:{async create(){calls++;throw new ProviderFailure('unknown','timeout')}}})
+  assert.equal(disposed,4,'An ambiguous paid response still removes its input copy, without resubmitting')
   assert.equal((await getTakeAudio(owner,takeId)).fixes.find(f=>f.id===next.fixId)!.status,'unknown')
   assert.equal(await runAudioWorkerOnce(deps),false);assert.equal(calls,3);assert.equal((await getWallet(owner)).reservedTokens,105)
+  // If a process dies before finally, the existing private-media sweep can find and remove its unreferenced copy.
+  const orphan=await prepareMutedVideo(storage,asset.source_key,async key=>{temporaryKeys.push(key);return `https://example.com/${key}`})
+  const orphanKey=temporaryKeys.at(-1)!, yesterday=new Date(Date.now()-25*3600_000)
+  await utimes(join(dir,orphanKey),yesterday,yesterday)
+  assert.ok((await cleanupMedia()).orphanKeys.includes(orphanKey))
+  await cleanupMedia({dryRun:false});await assert.rejects(storage.get(orphanKey),{code:'ENOENT'})
+  await orphan.dispose();assert.deepEqual(await storage.get(asset.source_key),media.video)
   const cdoc={name:'Mara',handle:'mara',face:{photos:{},notes:'',approved:false},body:{photos:{},notes:'',approved:false},revision:0,sheetAssetId:null,characterVersionId:null,savedAt:null}
   await db`INSERT INTO characters(id,owner_id,document) VALUES ('mara',${owner},${db.json(cdoc)})`
   const upload={bytes:media.sound,name:'mara.wav',requestId:randomUUID()}, voice=await uploadCharacterVoice(owner,'mara',upload)
@@ -110,5 +128,37 @@ test('audio ownership, exact retry, wallet settlement, version race, ambiguous r
   assert.equal(cancelled!.status,'failed');assert.equal(cancelled!.token_state,'released')
   await assert.rejects(selectTakeAudio(owner,takeId,{audioFixId:null}),{statusCode:403})
   await assert.rejects(uploadCharacterVoice(owner,'mara',{...upload,requestId:randomUUID()}),{statusCode:403})
+  // A version is a usable result, not a failed attempt. Keep earlier versions visible after many failures.
+  await db`UPDATE app_users SET blocked_at=NULL WHERE id=${owner}`
+  await db`INSERT INTO token_ledger(id,owner_id,kind,amount,reserved_delta,idempotency_key,label)
+    VALUES (${randomUUID()},${owner},'welcome',1000,0,'cap-fixture-grant','Synthetic test balance')`
+  const capGeneration=randomUUID(),capTake=randomUUID()
+  await db`INSERT INTO generations(id,owner_id,project_id,generator_id,draft,manifest)
+    VALUES (${capGeneration},${owner},'audio-project','cap-fixture',${db.json(manifest.draft)},${db.json(manifest as any)})`
+  await db`INSERT INTO generation_takes(id,generation_id,status,output_asset_id) VALUES (${capTake},${capGeneration},'done',${asset.id})`
+  await db`INSERT INTO take_audio_sources(take_id,original_asset_id,duration_ms) VALUES (${capTake},${asset.id},4000)`
+  for (let i=0;i<60;i++) await db`INSERT INTO take_audio_fixes(id,take_id,owner_id,request_id,fingerprint,script,provider_model,source_asset_id,duration_ms,status,price_tokens,token_state,output_asset_id,created_at,source_revision)
+    VALUES (${randomUUID()},${capTake},${owner},${randomUUID()},${`fixture-${i}`},'Rain.',${'dola-seed-audio-1-5-261128'},${asset.id},4000,
+      ${i<9?'done':'failed'},0,${i<9?'spent':'released'},${i<9?asset.id:null},${new Date(Date.now()-100000+i*1000)},0)`
+  assert.equal((await getTakeAudio(owner,capTake)).fixes.filter(f=>f.status==='done').length,9)
+  const contenders=await Promise.allSettled([1,2].map(()=>createAudioFix(owner,capTake,{...request,requestId:randomUUID()})))
+  assert.equal(contenders.filter(c=>c.status==='fulfilled').length,1,'Only one concurrent tenth version can be admitted')
+  assert.equal(contenders.filter(c=>c.status==='rejected'&&c.reason.data?.code==='audio_active').length,1)
+  await runAudioWorkerOnce({...deps,provider:{async create(){throw new ProviderFailure('rejected','SpeechContentNotSpecifiedByPrompt')}}})
+  const tenthRequest={...request,requestId:randomUUID()},tenth=await createAudioFix(owner,capTake,tenthRequest)
+  await runAudioWorkerOnce(deps);await runAudioWorkerOnce(deps)
+  assert.equal((await getTakeAudio(owner,capTake)).fixes.filter(f=>f.status==='done').length,10)
+  const heldBefore=(await getWallet(owner)).reservedTokens
+  await assert.rejects(createAudioFix(owner,capTake,{...request,requestId:randomUUID()}),{data:{code:'audio_version_limit'}})
+  assert.equal((await getWallet(owner)).reservedTokens,heldBefore,'The cap rejects before another reservation')
+  assert.deepEqual(await createAudioFix(owner,capTake,tenthRequest),tenth,'A replay at the cap still answers its existing request')
+  const legacyRequest={...request,requestId:randomUUID(),script:`  Mara (@Audio 1): "Hello." ${'x'.repeat(9450)}\n `}
+  const legacyId=randomUUID(),legacyFingerprint=createHash('sha256').update(JSON.stringify([capTake,legacyRequest.script.trim(),105,request.pricingVersion])).digest('hex')
+  await db`INSERT INTO take_audio_fixes(id,take_id,owner_id,request_id,fingerprint,script,provider_model,source_asset_id,duration_ms,status,price_tokens,token_state,output_asset_id,source_revision)
+    VALUES (${legacyId},${capTake},${owner},${legacyRequest.requestId},${legacyFingerprint},${`Voice references: Mara (@Audio 1).\n\n${legacyRequest.script.trim()}`},
+      ${'dola-seed-audio-1-5-261128'},${asset.id},4000,'done',105,'spent',${asset.id},0)`
+  assert.deepEqual(await createAudioFix(owner,capTake,legacyRequest),{fixId:legacyId},'Accepted legacy scripts keep their raw trimmed fingerprint, even beyond the new editor limit and with later voice binding')
+  assert.deepEqual(await createAudioFix(owner,capTake,{...legacyRequest,script:legacyRequest.script.trim()}),{fixId:legacyId})
+  await assert.rejects(createAudioFix(owner,capTake,{...legacyRequest,script:`${legacyRequest.script} changed`}),{data:{code:'mutation_id_reused'}})
  } finally {await closeDb();await admin`DROP SCHEMA ${admin(schema)} CASCADE`;await admin.end();await rm(dir,{recursive:true,force:true});process.env=env}
 })

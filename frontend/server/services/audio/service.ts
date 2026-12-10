@@ -12,6 +12,7 @@ import { audioConfig, audioScriptPrefill, quoteAudio, validateAudioScript, bindA
 import { audioDeliveryConfigured } from './delivery'
 import { inspectVideoBytes, mediaToolsAvailable } from './ffmpeg'
 import { currentCharacterVoices, type VoicedManifest } from './voices'
+import { AUDIO_SCRIPT_LIMIT, AUDIO_VERSION_LIMIT } from '../../../app/entities/studio/audio'
 export const AUDIO_ACTIVE = ['queued', 'preparing', 'submitting', 'ingesting', 'unknown']
 export async function ownedAudioTake(db: Db, ownerId: string, takeId: string) {
   if (!ASSET_ID.test(takeId)) fail(404, 'not_found', 'Video take not found.')
@@ -40,7 +41,9 @@ export async function getTakeAudio(ownerId: string, takeId: string) {
   const facts = tools ? await sourceFacts(ownerId, row) : null
   const policy = await getAccountPolicy(getDb(), ownerId)
   const fixes = await getDb()`SELECT id, status, script, output_asset_id, error_code, price_tokens, created_at FROM take_audio_fixes
-    WHERE take_id = ${takeId} AND owner_id = ${ownerId} ORDER BY created_at DESC, id DESC LIMIT 50`
+    WHERE take_id = ${takeId} AND owner_id = ${ownerId} AND (status <> 'failed' OR id IN (
+      SELECT id FROM take_audio_fixes WHERE take_id = ${takeId} AND owner_id = ${ownerId} AND status = 'failed' ORDER BY created_at DESC, id DESC LIMIT 10
+    )) ORDER BY created_at DESC, id DESC`
   const reason = !config.enabled ? 'audio_disabled' : !audioDeliveryConfigured() ? 'audio_delivery_unavailable' : !tools ? 'audio_tools_unavailable' : null
   return { takeId, script: audioScriptPrefill(row.manifest.draft.prompt), enabled: !reason, reason,
     quote: facts ? quoteAudio(facts.durationMs, policy.discountPercent) : null,
@@ -53,14 +56,16 @@ export async function getTakeAudio(ownerId: string, takeId: string) {
 }
 function checkedScript(script: unknown, voices: string[] = []) {
   try { return bindAudioVoices(validateAudioScript(script), voices) }
-  catch { fail(400, 'invalid_audio_script', 'Write an audio script up to 10,000 characters, including its voice labels.') }
+  catch { fail(400, 'invalid_audio_script', `Write an audio script up to ${AUDIO_SCRIPT_LIMIT.toLocaleString('en-US')} characters.`) }
 }
 const startSchema = z.object({ requestId: z.string().uuid(), script: z.string().min(1).max(20_000),
   expectedPriceTokens: z.number().int().nonnegative(), pricingVersion: z.string().max(100) }).strict()
 export async function createAudioFix(ownerId: string, takeId: string, input: unknown) {
   const parsed = startSchema.safeParse(input)
   if (!parsed.success) fail(400, 'invalid_audio_request', 'Review the audio script and price before starting.')
-  const value = parsed.data, script = checkedScript(value.script)
+  const value = parsed.data
+  // Keep the raw edit as the idempotency input; provider instructions are added exactly once after voices are pinned.
+  const script = value.script.trim()
   const fingerprint = createHash('sha256').update(JSON.stringify([takeId, script, value.expectedPriceTokens, value.pricingVersion])).digest('hex')
   const lookup = async (db: Db) => {
     const [row] = await db`SELECT id, fingerprint FROM take_audio_fixes WHERE owner_id = ${ownerId} AND request_id = ${value.requestId}`
@@ -70,6 +75,7 @@ export async function createAudioFix(ownerId: string, takeId: string, input: unk
   await assertAccountActive(getDb(), ownerId)
   await ownedAudioTake(getDb(), ownerId, takeId)
   const replay = await lookup(getDb()); if (replay) return { fixId: replay.id as string }
+  checkedScript(script) // A previously accepted request may predate the shorter editor limit.
   const config = audioConfig()
   if (!config.enabled) fail(503, 'audio_disabled', 'Audio generation is not enabled yet.')
   if (!audioDeliveryConfigured()) fail(503, 'audio_delivery_unavailable', 'Private video delivery is not configured yet.')
@@ -89,8 +95,8 @@ export async function createAudioFix(ownerId: string, takeId: string, input: unk
       fail(409, 'price_changed', 'The audio price changed. Review the updated quote before starting.')
     const [active] = await tx`SELECT 1 FROM take_audio_fixes WHERE take_id = ${takeId} AND status IN ${tx(AUDIO_ACTIVE)}`
     if (active) fail(409, 'audio_active', 'This take already has an active or unconfirmed audio edit.')
-    const [count] = await tx`SELECT count(*)::int AS count FROM take_audio_fixes WHERE take_id = ${takeId}`
-    if (count!.count >= 50) fail(429, 'audio_limit', 'This take has reached its audio version limit.')
+    const [count] = await tx`SELECT count(*)::int AS count FROM take_audio_fixes WHERE take_id = ${takeId} AND status <> 'failed'`
+    if (count!.count >= AUDIO_VERSION_LIMIT) fail(429, 'audio_version_limit', `This take already has ${AUDIO_VERSION_LIMIT} improved audio versions. Choose one of its saved versions.`)
     const [ownerCount] = await tx`SELECT count(*)::int AS count FROM take_audio_fixes WHERE owner_id = ${ownerId} AND status IN ${tx(AUDIO_ACTIVE)}`
     if (ownerCount!.count >= 3) fail(429, 'audio_limit', 'Wait for your current audio edits to finish.')
     if ((await balances(tx, ownerId)).availableTokens < quote.totalTokens) fail(402, 'insufficient_tokens', 'Not enough tokens. Add tokens to continue.')
