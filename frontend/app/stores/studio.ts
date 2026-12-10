@@ -833,6 +833,17 @@ export const useStudioStore = defineStore('studio', () => {
     }
     return null
   }
+  function connectionLoops(edges: CanvasEdge[], fromId: string, toId: string) {
+    const pending = [toId], seen = new Set<string>()
+    while (pending.length) {
+      const id = pending.pop()!
+      if (id === fromId) return true
+      if (seen.has(id)) continue
+      seen.add(id)
+      for (const edge of edges) if (edge.from === id) pending.push(edge.to)
+    }
+    return false
+  }
   function connectionError(
     projectId: string,
     fromId: string,
@@ -862,14 +873,7 @@ export const useStudioStore = defineStore('studio', () => {
       return 'Frame inputs are only available on video generators.'
     if (workspace.live && !caps.referenceModes.includes(slot ? 'start-end' : 'images'))
       return slot ? 'This model does not support start/end frames.' : 'This model does not support reference images.'
-    const seen = new Set<string>()
-    const reachesSource = (id: string): boolean => {
-      if (id === fromId) return true
-      if (seen.has(id)) return false
-      seen.add(id)
-      return target.edges.filter((e) => e.from === id && e.id !== ignoreEdgeId).some((e) => reachesSource(e.to))
-    }
-    if (reachesSource(toId)) return 'This connection would create a loop.'
+    if (connectionLoops(target.edges.filter(edge => edge.id !== ignoreEdgeId), fromId, toId)) return 'This connection would create a loop.'
     const selectedTakeId = source?.type === 'take' ? (takeId ?? source.takeId) : undefined
     const other = target.edges.filter((e) => e.to === toId && e.id !== ignoreEdgeId && !((slot && e.slot === slot)
       || (e.from === fromId && (source?.type === 'take' ? e.takeId ?? source.takeId : undefined) === selectedTakeId && Boolean(e.slot) !== Boolean(slot))))
@@ -1498,6 +1502,9 @@ export const useStudioStore = defineStore('studio', () => {
         || (source.type === 'reference' && source.characterVersionId !== input.characterVersionId))
         return { ok: false, error: 'An original reference is no longer available. Restore it before preparing this take.' }
     }
+    const retainedEdges = target.edges.filter(edge => edge.to !== generator.id)
+    if (inputs.some(input => connectionLoops(retainedEdges, input.nodeId, generator.id)))
+      return { ok: false, error: 'This connection would create a loop.' }
     const aliases = canvasMentions(target.nodes), renamed = new Map<string, string>()
     for (const input of inputs) {
       const alias = aliases.find(item => item.nodeId === input.nodeId && item.takeId === input.takeId)
@@ -1505,7 +1512,7 @@ export const useStudioStore = defineStore('studio', () => {
     }
     checkpoint(target.id)
     generator.draft = { ...generation.draft, prompt: replaceMentions(generation.draft.prompt, renamed), sound: false, count: 1 }
-    target.edges = target.edges.filter(edge => edge.to !== generator.id)
+    target.edges = retainedEdges
     target.edges.push(...inputs.map(input => ({ id: makeId('edge'), from: input.nodeId, to: generator.id,
       ...(input.slot ? { slot: input.slot } : {}), ...(input.scene ? { scene: true } : {}), ...(input.takeId ? { takeId: input.takeId } : {}) })))
     delete videoQuoteStates.value[generator.id]

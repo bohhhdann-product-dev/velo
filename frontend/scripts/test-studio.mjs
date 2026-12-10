@@ -1009,4 +1009,28 @@ assert.equal(named.prepareSilentTake(refusedId).ok, false, 'General moderation h
 assert.equal(named.credits, beforeTokens)
 console.log('PASS: sound-only recovery restores frozen prompt, inputs and version, one output, Undo, no charge/dispatch, safe refusal after deletion or stale identity')
 
+// A once-valid frozen reference can point downstream after the canvas is rewired.
+const cycleProject = named.createProject('Rewired sound recovery')
+const generatorB = cycleProject.nodes[0]
+generatorB.draft = { ...defaultDraft(), mode: 'video', modelId: 'seedance-2-5', prompt: 'Keep this edit', sound: true }
+const generatorA = named.addGeneratorNode(cycleProject.id, 0, 0, 'image')
+const resultA = { id: 'cycle-result-a', type: 'take', x: 0, y: 100, takeId: 'cycle-take-a', generationId: 'cycle-job-a' }
+const resultB = { id: 'cycle-result-b', type: 'take', x: 400, y: 100, takeId: 'cycle-take-b', generationId: 'cycle-job-b' }
+cycleProject.nodes.push(resultA, resultB)
+for (const [job, takeId, generatorId, assetId] of [['cycle-job-a', 'cycle-take-a', generatorA.id, 'cycle-asset-a'], ['cycle-job-b', 'cycle-take-b', generatorB.id, 'cycle-asset-b']])
+  named.generations.push({ id: job, projectId: cycleProject.id, generatorId, createdAt: 0, draft: defaultDraft(), priceCredits: 0,
+    takes: [{ id: takeId, generationId: job, assetId, status: 'done', url: '/result.png', posterUrl: null, favorite: false }] })
+named.generations.push({ id: 'cycle-refused-job', projectId: cycleProject.id, generatorId: generatorB.id, createdAt: 1,
+  draft: { ...generatorB.draft, prompt: 'Original failed prompt' }, priceCredits: 0,
+  referenceInputs: [{ nodeId: resultA.id, takeId: resultA.takeId, assetId: 'cycle-asset-a' }],
+  takes: [{ id: 'cycle-refused-take', generationId: 'cycle-refused-job', status: 'failed', refusal: 'sound', url: null, posterUrl: null, favorite: false }] })
+cycleProject.edges = [{ id: 'a-output', from: generatorA.id, to: resultA.id },
+  { id: 'b-output', from: generatorB.id, to: resultB.id }, { id: 'back-reference', from: resultB.id, to: generatorA.id, takeId: resultB.takeId }]
+const beforeCycle = JSON.stringify(cycleProject), historyBeforeCycle = JSON.stringify(named.history[cycleProject.id])
+assert.deepEqual(named.prepareSilentTake('cycle-refused-take'), { ok: false, error: 'This connection would create a loop.' })
+assert.equal(JSON.stringify(cycleProject), beforeCycle, 'Cycle refusal leaves prompt and connections untouched')
+assert.equal(JSON.stringify(named.history[cycleProject.id]), historyBeforeCycle, 'Cycle refusal creates no undo step')
+assert.equal(named.credits, beforeTokens)
+console.log('PASS: frozen sound recovery rejects a newly formed cycle atomically')
+
 }

@@ -110,7 +110,11 @@ test('model controls persist into admitted manifests with ownership checks and r
     const pinned = await admitted(await grouped())
     assert.deepEqual(pinned.manifest.references.map((ref: { assetId: string }) => ref.assetId),
       [0, 1, 3, 4, 5, 6, 7, 8, 2].map(index => assets[index]!.id))
-    assert.equal(pinned.manifest.prompt, 'Image 1 is the first frame.\nImage 9 is the last frame.\nShow image 2')
+    assert.ok(pinned.manifest.prompt.startsWith('Image 1 is the first frame.\nImage 9 is the last frame.\n'))
+    assert.ok(pinned.manifest.prompt.endsWith('\nShow image 2'))
+    assert.deepEqual([...pinned.manifest.prompt.matchAll(/image (\d+) is an earlier generated image\./g)]
+      .map(match => Number(match[1])).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    'Every distinct generated still keeps its correctly numbered continuity guidance')
     const overPinnedLimit = await grouped(true)
     await assert.rejects(quoteSavedGeneration('controls-owner', overPinnedLimit.id,
       { generatorId: 'generator', expectedRevision: overPinnedLimit.revision }), { statusCode: 400, data: { code: 'too_many_references' } })
