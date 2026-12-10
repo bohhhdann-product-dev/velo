@@ -19,6 +19,7 @@ let original = ''
 let attempted = false
 let active = true
 onBeforeUnmount(() => { active = false })
+watch(() => props.editable, editable => { if (!editable && !saving.value) editing.value = false })
 
 async function begin() {
   original = props.name
