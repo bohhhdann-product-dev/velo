@@ -1,4 +1,9 @@
 export const charactersUk: Record<string, string> = {
+  'Character name': 'Ім’я персонажа',
+  'Rename character': 'Перейменувати персонажа',
+  'Save name': 'Зберегти ім’я',
+  'Could not save the name. Try again.': 'Не вдалося зберегти ім’я. Спробуйте ще раз.',
+  'Discard changes': 'Скасувати зміни',
   'Could not load references.': 'Не вдалося завантажити референси.',
   'Loading references…': 'Завантажуємо референси…',
   'Edit reference sheet with AI': 'Редагувати аркуш персонажа з AI',

@@ -6,7 +6,7 @@ import { ArrowRight, Check, Download, Layers, LoaderCircle, RefreshCw } from 'lu
 import { toast } from 'vue-sonner'
 import VButton from '~/shared/ui/VButton.vue'
 import VModal from '~/shared/ui/VModal.vue'
-import { characterPhotos, type Character } from '~/entities/character/types'
+import { characterPhotos, publishedCharacter, type Character } from '~/entities/character/types'
 import { composeCharacterSheet } from '~/entities/character/sheet'
 import { useCharactersStore } from '~/stores/characters'
 import { useStudioStore } from '~/stores/studio'
@@ -27,6 +27,7 @@ const error = shallowRef('')
 const previewOpen = shallowRef(false)
 const facePhotos = computed(() => characterPhotos(props.character, 'face'))
 const bodyPhotos = computed(() => characterPhotos(props.character, 'body'))
+const editingPublished = computed(() => !props.character.savedAt && !!publishedCharacter(props.character))
 const downloadUrl = computed(() =>
   props.character.sheetAssetId
     ? `/api/assets/${encodeURIComponent(props.character.sheetAssetId)}/file?variant=source`
@@ -170,7 +171,7 @@ async function save() {
         >
         <template v-else-if="!character.savedAt"
           ><VButton variant="primary" :disabled="busy" @click="save"
-            >{{ returning && !useBlockedReason ? t('Save & use character') : t('Save character')
+            >{{ editingPublished ? t('Save changes') : returning && !useBlockedReason ? t('Save & use character') : t('Save character')
             }}<ArrowRight class="size-4" /></VButton
           ><button class="rebuild-sheet" :disabled="busy" @click="build">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': busy }" />{{

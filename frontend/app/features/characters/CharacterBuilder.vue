@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import CharacterPhotoStage from './CharacterPhotoStage.vue'
 import CharacterSheet from './CharacterSheet.vue'
+import CharacterNameTitle from './CharacterNameTitle.vue'
 import CharacterOutputs from './CharacterOutputs.vue'
 import CharacterVoiceField from './CharacterVoiceField.vue'
 import CharacterSheetEdit from './CharacterSheetEdit.vue'
@@ -83,6 +84,14 @@ async function discardDraft() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : 'Could not discard the draft.' }
   finally { pending.value = false }
 }
+async function rename(name: string) {
+  const id = props.id
+  const current = characters.find(id)
+  if (!current || characters.busy[id]) throw new Error('Please wait for the current action.')
+  if (current.name !== name) characters.updateIdentity(id, { name })
+  if (characters.saveStates[id]?.status === 'error') await characters.retrySave(id)
+  else await characters.flush(id)
+}
 async function nextIdentity() {
   error.value = characters.identityError(props.id)
   if (error.value || pending.value) return
@@ -156,7 +165,8 @@ function saved() {
         >
         <div class="character-title-row">
           <div>
-            <h1>{{ character.name || t('New character') }}</h1>
+            <CharacterNameTitle :key="character.id" :name="character.name" :editable="!published"
+              :blocked="pending || characters.busy[id]" :save="rename" />
             <span class="character-status"
               ><i :class="{ saved: character.savedAt }" />{{
                 character.savedAt
@@ -184,7 +194,7 @@ function saved() {
       </p>
       <div v-if="editingPublished" class="published-notice">
         <div><strong>{{ t('Editing a saved character') }}</strong><p>{{ t('Your saved version stays available in prompts until you save these changes.') }}</p></div>
-        <VButton :disabled="pending || uploading || characters.busy[id]" @click="discardDraft">{{ t('Discard draft') }}</VButton>
+        <VButton :disabled="pending || uploading || characters.busy[id]" @click="discardDraft">{{ t('Discard changes') }}</VButton>
       </div>
       <nav class="character-steps" :aria-label="t('Character creation steps')">
         <button

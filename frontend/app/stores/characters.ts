@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRaw, watch } from 'vue'
 import { useWorkspaceStore } from '~/stores/workspace'
 import { createSaveQueue, type SaveState } from '~/shared/persistence/saveQueue'
 import { createDraftRecovery } from '~/shared/persistence/recovery'
@@ -288,7 +288,7 @@ export const useCharactersStore = defineStore('characters', () => {
     if (workspace.live) return action(id, 'discard')
     const local = find(id)
     if (!local?.published) return
-    Object.assign(local, structuredClone(local.published))
+    Object.assign(local, structuredClone(toRaw(local.published)))
   }
   const find = (id: string) => items.value.find((c) => c.id === id)
   function create() {
